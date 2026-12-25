@@ -23,69 +23,6 @@ function toTexture(c: HTMLCanvasElement, srgb = true) {
   return t;
 }
 
-const hex = (c: number) => '#' + c.toString(16).padStart(6, '0');
-
-function grain(g: CanvasRenderingContext2D, w: number, h: number, amount: number) {
-  const d = g.getImageData(0, 0, w, h);
-  for (let i = 0; i < d.data.length; i += 4) {
-    const n = (rnd() - 0.5) * amount;
-    d.data[i] += n;
-    d.data[i + 1] += n;
-    d.data[i + 2] += n;
-  }
-  g.putImageData(d, 0, 0);
-}
-
-// Soft stains that wrap around the edges so the texture tiles.
-function stains(g: CanvasRenderingContext2D, s: number, n: number, color: string, min: number, max: number) {
-  for (let i = 0; i < n; i++) {
-    const x = rnd() * s, y = rnd() * s, r = min + rnd() * (max - min);
-    for (const ox of [-s, 0, s]) for (const oy of [-s, 0, s]) {
-      if (x + ox + r < 0 || x + ox - r > s || y + oy + r < 0 || y + oy - r > s) continue;
-      const gr = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
-      gr.addColorStop(0, color);
-      gr.addColorStop(1, 'rgba(0,0,0,0)');
-      g.fillStyle = gr;
-      g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
-    }
-  }
-}
-
-/** Builds a normal map from the brightness of a height canvas. */
-function normalFrom(height: HTMLCanvasElement, strength: number) {
-  const { width: w, height: h } = height;
-  const src = height.getContext('2d')!.getImageData(0, 0, w, h).data;
-  const [c, g] = canvas(w, h);
-  const out = g.createImageData(w, h);
-  const at = (x: number, y: number) => src[(((y + h) % h) * w + ((x + w) % w)) * 4] / 255;
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const dx = (at(x - 1, y) - at(x + 1, y)) * strength;
-    const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
-    const l = Math.hypot(dx, dy, 1), i = (y * w + x) * 4;
-    out.data[i] = (dx / l * 0.5 + 0.5) * 255;
-    out.data[i + 1] = (dy / l * 0.5 + 0.5) * 255;
-    out.data[i + 2] = (1 / l * 0.5 + 0.5) * 255;
-    out.data[i + 3] = 255;
-  }
-  g.putImageData(out, 0, 0);
-  return toTexture(c, false);
-}
-
-export function fabric() {
-  const s = 128, [c, g] = canvas(s);
-  g.fillStyle = '#fff';
-  g.fillRect(0, 0, s, s);
-  stains(g, s, 16, 'rgba(90,90,80,0.38)', 14, 34);
-  stains(g, s, 10, 'rgba(50,50,44,0.34)', 10, 24);
-  for (let i = 0; i < s; i += 2) {
-    g.fillStyle = 'rgba(0,0,0,0.05)';
-    g.fillRect(0, i, s, 1);
-    g.fillRect(i, 0, 1, s);
-  }
-  grain(g, s, s, 22);
-  return toTexture(c);
-}
-
 export function softDot() {
   const s = 64, [c, g] = canvas(s);
   const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);

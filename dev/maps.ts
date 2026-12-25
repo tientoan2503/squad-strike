@@ -1,8 +1,8 @@
 // Map viewer for checking the art: /dev/maps.html?id=depot&q=mid, then view([x,y,z],[x,y,z],fov) in the console.
 import '@fontsource/big-shoulders-display/900';
 import * as THREE from 'three';
-import { Quality, type Level } from '../src/quality';
-import { World } from '../src/world';
+import { Quality, type Level } from '../src/render/quality';
+import { World } from '../src/world/world';
 const p = new URLSearchParams(location.search), r = new THREE.WebGLRenderer({ antialias: true });
 r.toneMapping = THREE.ACESFilmicToneMapping;
 r.setSize(innerWidth, innerHeight);

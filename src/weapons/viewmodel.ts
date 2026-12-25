@@ -1,9 +1,13 @@
 import * as THREE from 'three';
-import { AGENTS, WEAPONS } from './defs';
-import { flash } from './textures';
-import { Light, Mood, Rig, bodyMaterial, kitOf, own, relight, skin, whenKit, type Kit } from './agentmesh';
-import type { Gun } from './guns';
-import { cloakAlly, gripOf, holdArm, magHome, makeGun, type Probe } from './soldier';
+import { AGENTS, WEAPONS } from '../core/defs';
+import { flash } from '../effects/textures';
+import { gripOf, holdArm } from '../characters/arms';
+import { kitOf, whenKit, type Kit } from '../characters/kit';
+import { Light, own, relight, type Probe } from '../characters/light';
+import { Mood, bodyMaterial } from '../characters/materials';
+import { Rig, skin } from '../characters/rig';
+import { cloakAlly } from '../characters/soldier';
+import { magHome, makeGun, type Gun } from './guns';
 
 const v = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 

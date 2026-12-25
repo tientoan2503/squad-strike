@@ -1,5 +1,5 @@
 // Typed view of the shared balance tables.
-import * as C from '../shared/config.js';
+import * as C from '../../shared/config.js';
 
 export interface Weapon {
   name: string; kind: string; dmg: number; head: number; rpm: number; mag: number; reload: number; auto: boolean;
@@ -17,7 +17,7 @@ export const PROJ = C.PROJ as Record<string, { speed: number; up: number; grav: 
 export const LIMITS = C.LIMITS as Record<string, number>;
 export const boost = C.boost as (ids: Iterable<string>, stat: 'speed' | 'rate' | 'reload') => number;
 export const partDamage = C.partDamage as (w: Weapon, part: string) => number;
-export { F, MOVE, PLAYER, SHIELD, SMOKE, FIRE, MIRE, BLIZZARD, WALL, DRUM, LOCK, BUG, TURRET, TARGETS, SQUAD, MAX_PLAYERS, nadeCount } from '../shared/config.js';
+export { F, MOVE, PLAYER, SHIELD, SMOKE, FIRE, MIRE, BLIZZARD, WALL, DRUM, LOCK, BUG, TURRET, TARGETS, SQUAD, MAX_PLAYERS, nadeCount } from '../../shared/config.js';
 
 /** Colours follow the viewer: your own side is always blue, everyone to shoot at is always red. */
 export const OWN = 0x3ec1ff, FOE = 0xff4a3d;

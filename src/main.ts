@@ -3,27 +3,27 @@ import '@fontsource/be-vietnam-pro/600.css';
 import '@fontsource/be-vietnam-pro/700.css';
 import '@fontsource/big-shoulders-display/700';
 import '@fontsource/big-shoulders-display/900';
-import './style.css';
+import './styles/base.css';
+import './styles/menu.css';
+import './styles/hud.css';
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { sound } from './audio';
-import { AGENTS, FOE, LIMITS, OWN, TEAMS } from './defs';
-import { url } from './files';
-import { Hud } from './hud';
-import { LiveLink } from './live';
-import { Match, type Player, type RoomInfo } from './match';
-import { Net } from './net';
-import { LEVELS, Quality } from './quality';
+import { sound } from './audio/audio';
+import { AGENTS, FOE, LIMITS, OWN, TEAMS } from './core/defs';
+import { url } from './core/files';
+import { Hud } from './ui/hud';
+import { LiveLink } from './net/live';
+import { Match, type Player, type RoomInfo } from './match/match';
+import { Net } from './net/net';
+import { Pipeline } from './render/pipeline';
+import { LEVELS, Quality } from './render/quality';
 import { MAPS } from '../shared/maps.js';
-import { loadGuns } from './guns';
-import { Soldier, loadAgents } from './soldier';
-import { Stage } from './stage';
-import { load, save } from './store';
-import { Ui } from './ui';
-import { MAP_INFO, World } from './world';
+import { loadGuns } from './weapons/guns';
+import { loadAgents } from './characters/kit';
+import { Soldier } from './characters/soldier';
+import { Stage } from './world/stage';
+import { load, save } from './core/store';
+import { Ui } from './ui/ui';
+import { MAP_INFO, World } from './world/world';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 /** The artifact build has no server: players connect through the page itself. */
@@ -120,7 +120,7 @@ async function boot() {
     if (!cam.position.lengthSq()) stage.update(0.016);
     world.update(cam);
     match.vm.setAgent(ui.agent);
-    draw(cam, true);
+    view.draw(cam, true);
     g.removeFromParent();
     s.dispose();
     renderer.info.reset();
@@ -265,49 +265,11 @@ async function boot() {
 
   /* ---------- Rendering ---------- */
 
-  let composer: EffectComposer | null = null, bloom: UnrealBloomPass | null = null;
-  const main = new RenderPass(world.scene, stage.camera), gun = new RenderPass(match.vm.scene, match.vm.camera), output = new OutputPass();
-  gun.clear = false;
-  gun.clearDepth = true;
-  /** Low quality draws straight to the screen; the others go through a buffer with a wider range of light. */
-  function pipeline() {
-    composer?.dispose();
-    bloom?.dispose();
-    composer = bloom = null;
-    const { post, bloom: glow } = quality.spec;
-    if (!post) return;
-    composer = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: post }));
-    composer.addPass(main);
-    composer.addPass(gun);
-    if (glow) composer.addPass((bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.32, 0.5, 1.1)));
-    composer.addPass(output);
-  }
-  function draw(cam: THREE.PerspectiveCamera, arms: boolean) {
-    if (composer) {
-      main.camera = cam;
-      gun.enabled = arms;
-      composer.render();
-      return;
-    }
-    renderer.setRenderTarget(null);
-    renderer.render(world.scene, cam);
-    if (!arms) return;
-    renderer.autoClear = false;
-    renderer.clearDepth();
-    renderer.render(match.vm.scene, match.vm.camera);
-    renderer.autoClear = true;
-  }
-  function resize() {
-    const w = innerWidth, h = innerHeight;
-    renderer.setPixelRatio(quality.scale);
-    renderer.setSize(w, h, false);
-    composer?.setPixelRatio(quality.scale);
-    composer?.setSize(w, h);
-    for (const c of [stage.camera, match.camera, match.vm.camera]) { c.aspect = w / h; c.updateProjectionMatrix(); }
-  }
+  const view = new Pipeline(renderer, quality, world.scene, match.vm);
+  const resize = () => view.resize([stage.camera, match.camera]);
   quality.onScale = resize;
   quality.onLevel = async () => {
-    pipeline();
+    view.build();
     resize();
     if (!world.id) return;
     await world.dress();
@@ -315,7 +277,6 @@ async function boot() {
     warm();
   };
   addEventListener('resize', resize);
-  pipeline();
   resize();
 
   let last = performance.now(), frames = 0, since = last;
@@ -329,14 +290,14 @@ async function boot() {
     renderer.info.reset();
     if (match.active) {
       match.update(dt);
-      draw(match.camera, match.vm.visible);
+      view.draw(match.camera, match.vm.visible);
       return;
     }
     stage.update(dt);
     ui.names(stage.labels());
     if (room.phase === 'end') ui.endCount((endAt - net.now()) / 1000);
     if (room.phase === 'pick') ui.draftCount((match.endsAt - net.now()) / 1000);
-    draw(stage.camera, false);
+    view.draw(stage.camera, false);
   });
   if (import.meta.env.DEV) Object.assign(window, { ss: { match, net, stage, world, players, quality, room: () => room, renderer, MAPS } });
 

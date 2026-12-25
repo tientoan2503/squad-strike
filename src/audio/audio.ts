@@ -1,4 +1,4 @@
-import { load, save } from './store';
+import { load, save } from '../core/store';
 /** Every sound is synthesised, so there are no audio files to load. */
 type Pos = { x: number; y: number; z: number } | null;
 

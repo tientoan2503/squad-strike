@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { NADE_DT, stepNade, wallBox } from '../shared/map.js';
-import { Light, relight } from './agentmesh';
-import { BLIZZARD, DRUM, FIRE, FOE, LOCK, MIRE, OWN, PROJ, SHIELD, SMOKE, WALL } from './defs';
+import { NADE_DT, stepNade, wallBox } from '../../shared/map.js';
+import { Light, relight } from '../characters/light';
+import { BLIZZARD, DRUM, FIRE, FOE, LOCK, MIRE, OWN, PROJ, SHIELD, SMOKE, WALL } from '../core/defs';
 import type { Fx } from './fx';
 import { ball, bake, box, cyl, torus } from './geo';
-import type { Msg } from './net';
+import type { Msg } from '../net/net';
 import { puffs } from './textures';
-import { newProbe, type World } from './world';
+import { newProbe, type World } from '../world/world';
 
 /** Everything players throw or deploy: walls, shields, turrets, mines, smoke, fire and projectiles. */
 export interface Ent { id: number; kind: string; by: number; team: string; x: number; y: number; z: number; yaw: number; until: number; skin?: string; obj: THREE.Object3D; born: number; hostile: boolean; light?: Light; box?: { min: number[]; max: number[]; k: string }; beat: number }

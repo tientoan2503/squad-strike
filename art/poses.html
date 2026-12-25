@@ -5,10 +5,10 @@
 <!-- Hands the game's own standing pose and guns to art/agentpose.py. Open /art/poses.html on the dev server; it saves poses.json. -->
 <script type="module">
 import * as THREE from 'three';
-import { AGENTS } from '/src/defs.ts';
-import { kitOf } from '/src/agentmesh.ts';
-import { loadGuns } from '/src/guns.ts';
-import { Soldier, loadAgents } from '/src/soldier.ts';
+import { AGENTS } from '/src/core/defs.ts';
+import { kitOf, loadAgents } from '/src/characters/kit.ts';
+import { loadGuns } from '/src/weapons/guns.ts';
+import { Soldier } from '/src/characters/soldier.ts';
 
 const q = new URLSearchParams(location.search), want = q.get('ids')?.split(',') ?? Object.keys(AGENTS), out = {};
 await Promise.all([loadAgents(want), loadGuns()]);

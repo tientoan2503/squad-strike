@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Soldier, type Probe } from './soldier';
+import type { Probe } from '../characters/light';
+import { Soldier } from '../characters/soldier';
 import type { World } from './world';
 
 export interface Actor { key: string; agent: string; tint: number; label: string }

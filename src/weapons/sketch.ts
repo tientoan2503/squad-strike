@@ -1,113 +1,15 @@
 import * as THREE from 'three';
-import { WEAPONS } from './defs';
-import { file, picture } from './files';
-import { add, bake, ball, box, cyl, plate, torus } from './geo';
+import { add, ball, bake, box, cyl, plate, torus } from '../effects/geo';
+import type { Gun } from './guns';
 
-/** Guns point along -z. The origin is the pistol grip, where the right hand holds. */
-export interface Gun {
-  group: THREE.Group;
-  mag: THREE.Group;
-  bolt: THREE.Group;
-  muzzle: THREE.Vector3;
-  gripL: THREE.Vector3;
-  /** Point the eye lines up with when aiming. */
-  sight: THREE.Vector3;
-}
-
-// ---------------------------------------------------------------- weapon files (made by art/guns.py)
-
-type V3 = [number, number, number];
-interface Piece { g: 'body' | 'mag' | 'bolt'; lod: 0 | 1; kind: 'tex' | 'glow' | 'glass'; c: number; n: number; min: V3; size: V3; p: [number, number]; nor: [number, number]; uv?: [number, number]; i: [number, number] }
-interface Head { id: string; places: Record<'muzzle' | 'gripL' | 'sight' | 'home', V3>; parts: Piece[] }
-interface Kit { head: Head; geo: THREE.BufferGeometry[]; skin: THREE.MeshStandardMaterial }
-
-const kits = new Map<string, Kit>();
-/** Beyond this many metres the simple meshes are drawn. */
-const FAR = 7;
-
-/** Fetches every weapon. Await it before the first soldier or first-person view is made; a weapon that fails to load is drawn in its plain form. */
-export async function loadGuns(onProgress?: (k: number) => void) {
-  const ids = Object.keys(WEAPONS);
-  let n = 0;
-  await Promise.all(ids.map(async (id) => {
-    if (!kits.has(id)) await fetchKit(id).then((k) => kits.set(id, k), (e) => console.warn(String(e)));
-    onProgress?.(++n / ids.length);
-  }));
-}
-
-async function texture(path: string, space: string) {
-  const t = new THREE.Texture(await picture(path) as unknown as HTMLImageElement);
-  t.flipY = false; // the picture arrives already flipped
-  t.colorSpace = space;
-  t.anisotropy = 8;
-  t.needsUpdate = true;
-  return t;
-}
-async function fetchKit(id: string): Promise<Kit> {
-  const [text, map, normalMap, surface] = await Promise.all([
-    file(`guns/${id}.json`).then((r) => r.json() as Promise<string[]>), texture(`guns/${id}_c.webp`, THREE.SRGBColorSpace),
-    texture(`guns/${id}_n.webp`, THREE.NoColorSpace), texture(`guns/${id}_m.webp`, THREE.NoColorSpace)]);
-  const s = atob(text.join('')), zip = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) zip[i] = s.charCodeAt(i);
-  const buf = await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
-  const size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))) as Head;
-  const skin = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1 });
-  return { head, geo: head.parts.map((p) => geometry(buf, 4 + size, p)), skin };
-}
-function geometry(buf: ArrayBuffer, at: number, h: Piece) {
-  const g = new THREE.BufferGeometry(), q = new Uint16Array(buf, at + h.p[0], h.p[1]), p = new Float32Array(h.n * 3);
-  for (let i = 0; i < p.length; i++) p[i] = h.min[i % 3] + (q[i] / 65535) * h.size[i % 3];
-  // Three bytes per normal are padded to four, the alignment graphics cards want.
-  const s = new Int8Array(buf, at + h.nor[0], h.nor[1]), nor = new Int8Array(h.n * 4);
-  for (let i = 0; i < h.n; i++) for (let k = 0; k < 3; k++) nor[i * 4 + k] = s[i * 3 + k];
-  g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 4, true));
-  if (h.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Uint16Array(buf, at + h.uv[0], h.uv[1]), 2, true));
-  g.setIndex(new THREE.BufferAttribute(new Uint16Array(buf, at + h.i[0], h.i[1]), 1));
-  return g;
-}
-
-const panes = new Map<number, THREE.MeshStandardMaterial>();
-/** Tinted glass of a sight, or a light: neither needs a texture. */
-function pane(kind: string, c: number) {
-  let m = panes.get(c);
-  if (!m) panes.set(c, (m = kind === 'glow' ? glow(c, 1.6) : new THREE.MeshStandardMaterial({ color: c, transparent: true, opacity: 0.1, roughness: 0.04, metalness: 0.2, depthWrite: false })));
-  return m;
-}
-function assemble({ head, geo, skin }: Kit): Gun {
-  const group = new THREE.Group(), mag = new THREE.Group(), bolt = new THREE.Group(), at = head.places;
-  group.add(mag, bolt);
-  for (const [name, into] of [['mag', mag], ['bolt', bolt], ['body', group]] as const) {
-    const lod = new THREE.LOD(), near = new THREE.Group(), far = new THREE.Group();
-    // Shadows are drawn on layer 2 and should use the same choice of mesh.
-    lod.layers.enable(2);
-    head.parts.forEach((p, i) => {
-      if (p.g !== name) return;
-      const m = new THREE.Mesh(geo[i], p.kind === 'tex' ? skin : pane(p.kind, p.c));
-      m.castShadow = p.kind === 'tex';
-      m.receiveShadow = true;
-      (p.lod ? far : near).add(m);
-    });
-    if (!near.children.length) continue;
-    lod.addLevel(near, 0);
-    lod.addLevel(far, FAR, 0.08);
-    into.add(lod);
-  }
-  mag.userData.keep = bolt.userData.keep = true;
-  mag.position.set(...at.home);
-  mag.userData.home = mag.position.clone();
-  return { group, mag, bolt, muzzle: vec(...at.muzzle), gripL: vec(...at.gripL), sight: vec(...at.sight) };
-}
-
-// ---------------------------------------------------------------- plain forms, drawn when a file is missing
-
+/** Plain forms of the weapons, drawn when a file is missing. */
 const worn = { userData: { worn: true } };
 const steel = new THREE.MeshStandardMaterial({ ...worn, color: 0x3a3e44, metalness: 0.85, roughness: 0.38 });
 const black = new THREE.MeshStandardMaterial({ ...worn, color: 0x1d1f22, metalness: 0.35, roughness: 0.55 });
 const rubber = new THREE.MeshStandardMaterial({ ...worn, color: 0x141516, roughness: 0.88 });
 const brass = new THREE.MeshStandardMaterial({ ...worn, color: 0xb98a3a, metalness: 0.9, roughness: 0.3 });
 const paint = (c: number) => new THREE.MeshStandardMaterial({ ...worn, color: c, metalness: 0.25, roughness: 0.55 });
-const glow = (c: number, k = 2.2) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: c, emissiveIntensity: k });
+export const glow = (c: number, k = 2.2) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: c, emissiveIntensity: k });
 const lens = new THREE.MeshStandardMaterial({ color: 0x0c1830, metalness: 1, roughness: 0.08 });
 const H = Math.PI / 2;
 
@@ -164,12 +66,7 @@ function stockTele(g: THREE.Object3D, mat: THREE.Material, y: number, z: number)
 
 const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
-/** The master copy of a weapon. Copies share its geometry and textures. */
-export function buildGun(id: string): Gun {
-  const kit = kits.get(id);
-  return kit ? assemble(kit) : sketch(id);
-}
-function sketch(id: string): Gun {
+export function sketch(id: string): Gun {
   const g = new THREE.Group(), mag = new THREE.Group(), bolt = new THREE.Group();
   mag.userData.keep = bolt.userData.keep = true;
   g.add(mag, bolt);

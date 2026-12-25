@@ -1,5 +1,5 @@
-import { css } from './dom';
-import { FOE, OWN } from './defs';
+import { css } from '../core/dom';
+import { FOE, OWN } from '../core/defs';
 
 /** Looping diagrams of what each skill does, seen from above: you on the left, enemies on the right. */
 const W = 330, H = 132, LOOP = 3200, MID = H / 2;

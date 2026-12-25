@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { MAPS } from '../shared/maps.js';
-import type { Probe } from './agentmesh';
-import { picture } from './files';
+import { MAPS } from '../../shared/maps.js';
+import type { Probe } from '../characters/light';
+import { picture } from '../core/files';
 import { loadMapData, type MapData, type Sign } from './mapdata';
 import { mapMaterial, shared } from './mapshader';
-import type { Quality } from './quality';
-import { leaves, letters } from './textures';
+import type { Quality } from '../render/quality';
+import { leaves, letters } from '../effects/textures';
 
 export interface MapInfo {
   id: string; name: string; desc: string; size: string; half: { x: number; z: number };

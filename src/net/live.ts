@@ -1,6 +1,6 @@
-import { Hub } from '../server/hub.js';
-import { LIMITS, TICK_MS } from '../shared/config.js';
-import { MAPS, MAP_IDS } from '../shared/maps.js';
+import { Hub } from '../../server/hub.js';
+import { LIMITS, TICK_MS } from '../../shared/config.js';
+import { MAPS, MAP_IDS } from '../../shared/maps.js';
 import type { Link, Msg } from './net';
 
 /*

@@ -1,4 +1,4 @@
-import { el } from './dom';
+import { el } from '../core/dom';
 
 /** Line drawings on a 24 by 24 grid, one per skill. A leading "f" fills the shape. */
 const P: Record<string, string[]> = {

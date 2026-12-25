@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOXES, SOLIDS } from '../shared/map.js';
+import { BOXES, SOLIDS } from '../../shared/map.js';
 import { flash, puffs, softDot } from './textures';
 
 const MAX = 2600;

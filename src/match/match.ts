@@ -1,16 +1,16 @@
 import * as THREE from 'three';
-import { BOXES, lineOfSight, moveBody, overlaps, rayShield, rayWorld, useMap } from '../shared/map.js';
-import { rayPlayer } from '../shared/hit.js';
-import { sound } from './audio';
-import { AGENTS, F, FOE, MOVE, OWN, PLAYER, SHIELD, WEAPONS, boost, nadeCount } from './defs';
-import { load } from './store';
-import { Fx } from './fx';
-import type { Blip, Hud, Tag } from './hud';
-import type { Msg, Net } from './net';
-import { Soldier } from './soldier';
-import { Things } from './things';
-import { ViewModel } from './viewmodel';
-import { newProbe, type World } from './world';
+import { lineOfSight, moveBody, overlaps, rayShield, rayWorld, useMap } from '../../shared/map.js';
+import { rayPlayer } from '../../shared/hit.js';
+import { sound } from '../audio/audio';
+import { AGENTS, F, FOE, MOVE, OWN, PLAYER, SHIELD, WEAPONS, boost, nadeCount } from '../core/defs';
+import { load } from '../core/store';
+import { Fx } from '../effects/fx';
+import type { Blip, Hud, Tag } from '../ui/hud';
+import type { Msg, Net } from '../net/net';
+import { Soldier } from '../characters/soldier';
+import { Things } from '../effects/things';
+import { ViewModel } from '../weapons/viewmodel';
+import { newProbe, type World } from '../world/world';
 
 export interface Player { id: number; name: string; agent: string; next: string; team: string; bot: boolean; alive: boolean; locked: boolean; k: number; d: number; a: number }
 export interface RoomInfo { code: string; mode: string; map: string; phase: string; host: number; score: { red: number; blue: number }; left: number; limit: number }
@@ -63,7 +63,7 @@ export class Match {
   private pull: { to: THREE.Vector3; until: number; stuck: number } | null = null;
   private walked = 0;
   private seq = 0; private sentAt = 0;
-  private hp = 100; private armor = 0; private alive = false; private feet = 0;
+  private hp = 100; private armor = 0; private alive = false;
   private slot = 0; private ammo = [0, 0]; private nades = 0; private reloadAt = 0; private boltAt = 0;
   private nextShot = 0; private heat = 0;
   private readyAt = [0, 0, 0, 0]; private asked = [0, 0, 0, 0]; private rang = [true, true, true, true];

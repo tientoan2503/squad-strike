@@ -1,6 +1,6 @@
-import { MAPS } from '../shared/maps.js';
-import { AGENTS, FOE, KEYS, OWN, ROLES, WEAPONS } from './defs';
-import { css, el } from './dom';
+import { MAPS } from '../../shared/maps.js';
+import { AGENTS, FOE, KEYS, OWN, ROLES, WEAPONS } from '../core/defs';
+import { css, el } from '../core/dom';
 import { icon } from './icons';
 
 export const CAUSES: Record<string, string> = {

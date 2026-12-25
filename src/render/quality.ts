@@ -1,4 +1,4 @@
-import { load, save } from './store';
+import { load, save } from '../core/store';
 
 export type Level = 'low' | 'mid' | 'high';
 /** scale: most pixels per screen pixel. post: draw through a high-range buffer with this many samples; 0 draws straight to the screen. */

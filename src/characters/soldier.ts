@@ -1,21 +1,11 @@
 import * as THREE from 'three';
-import { AGENTS, F } from './defs';
-import { Light, Mood, Rig, basis, bodyMaterial, kitOf, outlineMaterial, own, relight, skin, whenKit, type Kit, type Probe } from './agentmesh';
-import { buildGun, type Gun } from './guns';
-
-export { loadAgents } from './agentmesh';
-export type { Probe } from './agentmesh';
-
-const guns = new Map<string, Gun>();
-/** A copy of a gun that shares geometry with every other copy. */
-export function makeGun(id: string): Gun {
-  let g = guns.get(id);
-  if (!g) guns.set(id, (g = buildGun(id)));
-  const group = g.group.clone();
-  const at = (o: THREE.Object3D) => group.children[g!.group.children.indexOf(o)] as THREE.Group;
-  return { ...g, group, mag: at(g.mag), bolt: at(g.bolt) };
-}
-export const magHome = (id: string) => guns.get(id)!.mag.userData.home as THREE.Vector3;
+import { AGENTS, F } from '../core/defs';
+import { magHome, makeGun, type Gun } from '../weapons/guns';
+import { bend, gripOf, holdArm } from './arms';
+import { kitOf, whenKit, type Kit } from './kit';
+import { Light, own, relight, type Probe } from './light';
+import { Mood, bodyMaterial, outlineMaterial } from './materials';
+import { Rig, skin } from './rig';
 
 const cloakMat = new THREE.MeshStandardMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.09, roughness: 0.05, metalness: 0.6, depthWrite: false });
 export const cloakAlly = new THREE.MeshStandardMaterial({ color: 0xc9a8ff, transparent: true, opacity: 0.34, roughness: 0.2, depthWrite: false });
@@ -23,40 +13,7 @@ export const cloakAlly = new THREE.MeshStandardMaterial({ color: 0xc9a8ff, trans
 const scanMat = new THREE.MeshBasicMaterial({ color: 0xff3b24, transparent: true, opacity: 0.55, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const D = V(), P = V(), AX = V(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), Q = new THREE.Quaternion();
-
-/** Elbow or knee position for a two-bone limb. Also pulls the target in when it is out of reach. */
-export function bend(a: THREE.Vector3, t: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3, out: THREE.Vector3) {
-  const d = D.subVectors(t, a), max = (l1 + l2) * 0.999;
-  let len = d.length();
-  if (len > max) { d.multiplyScalar(max / len); t.copy(a).add(d); len = max; }
-  d.divideScalar(len || 1);
-  const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len || 1), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
-  P.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
-  return out.copy(a).addScaledVector(d, x).addScaledVector(P, h);
-}
-
-/** How each hand sits on a gun, in the gun's own frame (it points along -z): fingers, back of the hand, and wrist relative to the grip. */
-export const GRIP = {
-  right: { along: V(0.10, -0.42, -0.9), back: V(1, 0.05, 0.05), wrist: V(0.030, 0.012, 0.075) },
-  left: { along: V(0.80, 0.34, -0.50), back: V(-0.38, -0.92, -0.05), wrist: V(-0.058, -0.048, 0.036) },
-  /** Left hand wrapped around the right one, for pistols. */
-  cup: { along: V(0.42, -0.16, -0.90), back: V(-0.90, -0.24, -0.38), wrist: V(-0.050, -0.030, 0.068) },
-};
-/** The grip that hand `i` takes on a gun. */
-export const gripOf = (i: number, weapon: string) => (!i ? GRIP.right : weapon === 'pistol' ? GRIP.cup : GRIP.left);
-
-/** Puts one arm on the gun: hand first, then elbow and shoulder follow. `space` takes the gun's frame to the rig's. */
-export function holdArm(rig: Rig, i: number, shoulder: THREE.Vector3, grip: THREE.Vector3, space: THREE.Matrix4, pole: THREE.Vector3, h = i ? GRIP.left : GRIP.right) {
-  const hand = rig.bone['hand' + i];
-  basis(T5.copy(h.along).transformDirection(space), T6.copy(h.back).transformDirection(space), hand.quaternion);
-  const wrist = hand.position.copy(grip).add(h.wrist).applyMatrix4(space);
-  const el = bend(shoulder, wrist, rig.len.upper, rig.len.fore, pole, T4);
-  // The point of the elbow faces away from the line between shoulder and wrist.
-  const front = T5.addVectors(shoulder, wrist).multiplyScalar(-0.5).add(el).normalize().addScaledVector(pole, 0.15);
-  rig.limb('upper' + i, shoulder, el, front);
-  rig.limb('fore' + i, el, wrist, front);
-}
+const AX = V(), T1 = V(), T2 = V(), T3 = V(), T4 = V();
 
 export interface Pose { vx: number; vz: number; pitch: number; flags: number }
 

@@ -1,10 +1,10 @@
 // Weapon viewer. ?guns=ar,smg &mode=views (side, three-quarter, first person) | fp (one large first-person picture each) | rig (animation steps) &ads=1 &far=1 (views only: the simple meshes) &agent=loi &w=600 &h=380
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { WEAPONS } from '../src/defs';
-import { loadGuns } from '../src/guns';
-import { loadAgents, makeGun } from '../src/soldier';
-import { ViewModel } from '../src/viewmodel';
+import { WEAPONS } from '../src/core/defs';
+import { loadGuns, makeGun } from '../src/weapons/guns';
+import { loadAgents } from '../src/characters/kit';
+import { ViewModel } from '../src/weapons/viewmodel';
 
 const q = new URLSearchParams(location.search), ids = (q.get('guns') || Object.keys(WEAPONS).join()).split(','), mode = q.get('mode') ?? 'views', agent = q.get('agent') ?? 'loi', ads = +(q.get('ads') ?? 0);
 const W = +(q.get('w') ?? 600), H = +(q.get('h') ?? 380), cols = mode === 'views' ? 3 : mode === 'rig' ? 4 : +(q.get('cols') ?? 1), rows = mode === 'fp' ? Math.ceil(ids.length / cols) : ids.length;

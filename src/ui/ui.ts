@@ -1,12 +1,12 @@
-import { sound } from './audio';
-import { AGENTS, FOE, KEYS, LIMITS, OWN, ROLES, SQUAD, TEAMS, WEAPONS } from './defs';
+import { sound } from '../audio/audio';
+import { AGENTS, FOE, KEYS, LIMITS, OWN, ROLES, SQUAD, TEAMS, WEAPONS } from '../core/defs';
 import { demo } from './demo';
-import { css, el } from './dom';
-import { url } from './files';
+import { css, el } from '../core/dom';
+import { url } from '../core/files';
 import { icon, level } from './icons';
-import type { Player, RoomInfo } from './match';
-import { LEVELS, type Level } from './quality';
-import { MAP_INFO } from './world';
+import type { Player, RoomInfo } from '../match/match';
+import { LEVELS, type Level } from '../render/quality';
+import { MAP_INFO } from '../world/world';
 
 export interface RoomRow { code: string; mode: string; map: string; phase: string; n: number; host: string }
 export const MODES: Record<string, string> = { tdm: 'Đấu đội', squad: 'Chọn vai 5v5', ffa: 'Hỗn chiến' };

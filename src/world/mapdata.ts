@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { packed, picture } from './files';
+import { packed, picture } from '../core/files';
 
 export interface Group { m: string; flat: number; s: number; v: number; i: number }
 export interface Sign { t: string; p: [number, number, number]; ry: number; s: number; c: number; flat?: number; neon?: number }
