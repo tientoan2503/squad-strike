@@ -13,57 +13,124 @@ both = lambda v, c, r: near(v, c, r) + near(v, c * V(-1, 1, 1), r)
 
 # ---------------------------------------------------------------- shared pieces
 
-def head(a, skin, lip=0x9a5348, blush=.5, stubble=0, liner=0, extra=None):
+def head(a, skin, lip=0x9a5348, blush=.5, stubble=0, shade=None, freckles=0, age=0, full=1.0, extra=None):
+    """shade: colour of the eyelids. freckles, age (lines and folds): 0..1. full: thickness of the lips."""
     m, z0 = a.mark, a.j['neck'][2]
     o = a.subject('head', lambda c: (c[:, 2] > z0 - .075) & (abs(c[:, 0]) < .14))
-    K.modify(o, 'SUBSURF', levels=1, render_levels=1)
+    K.modify(o, 'SUBSURF', levels=2, render_levels=2)
     K.apply(o)
     base = lin(skin)
+    deep, warm, light = base * V(.56, .42, .40), base * V(1.10, .70, .64), np.minimum(base * 1.22 + .02, 1)
+    spots = np.random.default_rng(3)
+    dots = [(s * spots.uniform(.004, .040), spots.uniform(-.034, -.008), spots.uniform(.0009, .0017)) for s in (1, -1) for _ in range(16)]
+    def line(v, p, q, wide):
+        """A painted stroke in the front view, fading out toward its ends."""
+        p, q = V(*p), V(*q)
+        x = v[:, [0, 2]]
+        t = np.clip(((x - p) @ (q - p)) / ((q - p) @ (q - p)), 0, 1)
+        return np.exp(-(np.linalg.norm(x - p - t[:, None] * (q - p), axis=1) / wide) ** 2) * np.sin(np.pi * np.clip(t, .08, .92)) * (v[:, 1] < -.03)
     def paint(v, c):
-        red = both(v, m['cheek'], (.022, .03, .02)) + near(v, m['nose'], (.018, .02, .016)) * .8 + both(v, m['ear'], (.02, .04, .04)) * .8
-        c = mix(c, base * V(1.12, .72, .66), np.clip(red * blush * .6, 0, 1))
-        c = mix(c, base * V(.62, .5, .5), np.clip(both(v, a.eye + V(0, -.004, 0), (.024, .03, .012)) * .55, 0, 1))
-        c = mix(c, lin(lip), np.clip(near(v, m['mouth'], (.023, .03, .0085)) * 1.5 - .35, 0, .8))
-        c = mix(c, base * .3, np.clip(near(v, m['mouth'], (.026, .03, .0016)) * .8, 0, 1))
+        e = a.eye
+        # Planes of the face: warm in the middle, shaded under the cheekbones, brow and jaw, light on the ridges.
+        c = mix(c, warm, np.clip((both(v, m['cheek'] + V(-.006, 0, -.006), (.020, .04, .014)) + near(v, m['nose'], (.016, .02, .012)) * .7 + both(v, m['ear'], (.02, .04, .04)) * .7) * blush * .7, 0, 1))
+        c = mix(c, deep, np.clip(both(v, m['cheek'] + V(.010, .02, -.030), (.014, .05, .016)) * .42 + both(v, e + V(-.009, 0, .011), (.012, .03, .007)) * .45 + near(v, m['chin'] + V(0, .03, -.026), (.05, .05, .012)) * .5, 0, .7))
+        c = mix(c, light, np.clip(near(v, m['nose'] + V(0, 0, .014), (.0042, .03, .022)) * .5 + both(v, m['cheek'] + V(.002, 0, .008), (.014, .04, .006)) * .35 + near(v, m['chin'], (.012, .03, .008)) * .25, 0, 1))
+        c = mix(c, lin(shade) if shade else deep, np.clip(both(v, e + V(.002, 0, .0095), (.017, .03, .0055)) * (.9 if shade else .5), 0, .8))
+        c = mix(c, deep, np.clip(both(v, e + V(-.002, 0, -.0125), (.013, .03, .0035)) * (.22 + .4 * age), 0, 1))
+        # Lips: two clean shapes that meet in a dark line.
+        mz, w = m['mouth'][2], abs(m['corner'][0]) * .86
+        x = np.clip(abs(v[:, 0]) / w, 0, 1.2)
+        rise = np.where(v[:, 0] > 0, 1, -1) * 0 + x ** 2 * (a.corner_up[0] * (v[:, 0] > 0) + a.corner_up[1] * (v[:, 0] <= 0))
+        z = v[:, 2] - mz - rise
+        up, dn = .0072 * full * (1 - x ** 2.2) * (1 - .22 * np.exp(-(x / .13) ** 2)), .0088 * full * (1 - x ** 2.6)
+        front = (v[:, 1] < m['corner'][1] + .02) * (x < 1)
+        c = mix(c, lin(lip) * .80, front * smoothstep(-.0004, .0004, z) * (1 - smoothstep(up - .0008, up + .0008, z)) * .85)
+        c = mix(c, lin(lip), front * smoothstep(-.0004, .0004, -z) * (1 - smoothstep(dn - .0008, dn + .0008, -z)) * .85)
+        c = mix(c, light, np.clip(near(v, m['mouth'] + V(0, 0, -.0050), (.009, .03, .0016)), 0, 1) * .35)
+        c = mix(c, base * .16, np.exp(-(z / .00085) ** 2) * (x < 1.06) * front ** 0 * (v[:, 1] < m['corner'][1] + .02) * .9)
+        c = mix(c, deep, np.clip(near(v, m['mouth'] + V(0, 0, -.0125), (.013, .03, .0026)), 0, 1) * .45)
         if stubble:
-            jaw = np.clip((m['nostril'][2] - v[:, 2]) / .012, 0, 1) * np.clip((v[:, 2] - m['chin'][2] + .05) / .03, 0, 1) * np.clip((.03 - v[:, 1]) / .03, 0, 1)
-            c = mix(c, base * V(.4, .42, .46), jaw * stubble * (1 - np.clip(near(v, m['mouth'], (.024, .03, .009)) * 1.6, 0, 1)))
-        for s in (1, -1):
-            d = v - a.eye * V(s, 1, 1)
-            rim = (np.linalg.norm(d, axis=1) < a.eye_r * (1.10 + liner * .16)) * (d[:, 1] < .002) * (d[:, 2] > -.002 - .004 * liner)
-            c = mix(c, V(.012, .009, .009), rim * (.55 + .4 * liner))
+            jaw = np.clip((m['nostril'][2] - v[:, 2]) / .010, 0, 1) * np.clip((v[:, 2] - m['chin'][2] + .05) / .03, 0, 1) * np.clip((.03 - v[:, 1]) / .03, 0, 1) * np.clip((m['cheek'][2] - .020 + (abs(v[:, 0]) - .04) * .7 - v[:, 2]) / .010, 0, 1)
+            c = mix(c, base * V(.40, .42, .46), jaw * stubble * (1 - np.clip(near(v, m['mouth'], (.026, .03, .009)) * 1.8, 0, 1)))
+        for x_, z_, r in dots:
+            if freckles: c = mix(c, base * V(.62, .42, .34), freckles * (np.hypot(v[:, 0] - x_, v[:, 2] - m['nose'][2] - z_ - .030) < r) * (v[:, 1] < -.08) * .7)
+        if age:
+            k = 0
+            for s in (1, -1):
+                k = k + line(v, (s * .017, m['nostril'][2] + .004), (s * .037, m['mouth'][2] - .004), .0017) + line(v, (s * (e[0] + .019), e[2] + .001), (s * (e[0] + .033), e[2] + .007), .0010) + line(v, (s * (e[0] + .019), e[2] - .002), (s * (e[0] + .033), e[2] - .004), .0010)
+                k = k + line(v, (s * (e[0] - .012), e[2] - .013), (s * (e[0] + .014), e[2] - .016), .0012) * .8
+            for h in (.016, .026): k = k + line(v, (-.036, m['brow'][2] + h), (.036, m['brow'][2] + h), .0013) * .8
+            c = mix(c, deep, np.clip(k * age, 0, .85))
         return extra(v, c) if extra else c
-    a.add(o, 'skin', skin, lo=2600, uvk=1.8, paint=paint)
+    a.add(o, 'skin', skin, lo=3000, uvk=2.5, paint=paint)
     return o
 
 
-def eyes(a, iris):
+def lid_line(a, s, n=13):
+    """Points along the edge of the upper eyelid, from the nose outward, and the directions they face."""
+    e, r = a.eye * V(s, 1, 1), a.eye_ball
+    half, pts, out = .0150 * a.eye_k * a.scale, [], []
+    for t in np.linspace(-.96, 1.0, n):
+        x = e[0] + s * half * t
+        edge = e[2] - .004 + .004 * t
+        for z in np.arange(e[2] + .016, e[2] - .006, -.0003):
+            h, _, _, _ = a.tree.ray_cast(Vector((x, e[1] - .08, z)), Vector((0, 1, 0)), .16)
+            d = r * r - (x - e[0]) ** 2 - (z - e[2]) ** 2
+            if h is None or h[1] > e[1] - math.sqrt(max(d, 0)) + .0006:
+                edge = z
+                break
+        y = e[1] - math.sqrt(max(r * r - (x - e[0]) ** 2 - (edge - e[2]) ** 2, (r * .35) ** 2))
+        pts.append(V(x, y - .0012, edge))
+        out.append(unit(V((x - e[0]) * .8, -r, (edge - e[2]) * .6)))
+    pts = np.array(pts)
+    for _ in range(2): pts[1:-1] = pts[:-2] * .25 + pts[1:-1] * .5 + pts[2:] * .25
+    return pts, np.array(out)
+
+
+def lashes(a, color=0x120d0e, width=.0030, wing=.004):
+    """One dark shape along the upper lid. wing: how far it is drawn out and up past the corner."""
     for s in (1, -1):
-        c, r = a.eye * V(s, 1, 1), a.eye_r * 1.02
-        o = K.place(K.lathe([(0, -r)] + [(r * math.sin(t), -r * math.cos(t)) for t in np.linspace(0, math.pi, 23)[1:-1]] + [(0, r)], 24, 'eye'), c, axes=((1, 0, 0), (0, 0, 1), (0, -1, 0)))
+        pts, out = lid_line(a, s)
+        if wing:
+            h, n_, _, _ = a.tree.ray_cast(Vector(pts[-1] + V(s * wing, -.05, wing * .62)), Vector((0, 1, 0)), .12)
+            if h is not None: pts, out = np.vstack([pts, np.array(h) + np.array(n_) * .0008]), np.vstack([out, np.array(n_)])
+        a.add(K.clump(pts, out, width, thick=.45, tip=.10, root=.45, belly=.62), 'hair', color, bone='head')
+
+
+def eyes(a, iris, glow=0):
+    for s in (1, -1):
+        c, r = a.eye * V(s, 1, 1), a.eye_ball
+        o = K.place(K.lathe([(0, -r)] + [(r * math.sin(t), -r * math.cos(t)) for t in np.linspace(0, math.pi, 35)[1:-1]] + [(0, r)], 40, 'eye'), c, axes=((1, 0, 0), (0, 0, 1), (0, -1, 0)))
         def col(v, c=c, s=s):
-            d = np.linalg.norm((v - c - V(-s * .0006, 0, 0))[:, [0, 2]], axis=1) / r
-            k = np.where((v - c)[:, 1] < 0, d, 9)
-            out = np.broadcast_to(lin(0xe9e4de), v.shape).copy()
-            out = mix(out, lin(iris) * .22, 1 - smoothstep(.66, .74, k))
-            out = mix(out, lin(iris) * (1.25 - .6 * np.clip((v - c)[:, 2:] / r + .3, 0, 1)), 1 - smoothstep(.54, .62, k))
-            out = mix(out, V(.004, .004, .005), 1 - smoothstep(.26, .33, k))
-            glint = np.linalg.norm((v - c)[:, [0, 2]] / r - V(-.26, .30), axis=1)
-            return mix(out, V(1, 1, 1), (1 - smoothstep(.09, .14, glint)) * (k < 9))
-        a.add(o, 'eye', col, lo=90, bone='head', uvk=2.2)
+            p = (v - c) / r
+            d = np.where(p[:, 1] < 0, np.hypot(p[:, 0] + s * .02, p[:, 2]), 9)
+            out = mix(np.broadcast_to(lin(0xece6e2), v.shape), lin(0x8f8791), smoothstep(.10, .62, p[:, 2]) * .75)
+            low = np.clip(.5 - p[:, 2] / .9, 0, 1)
+            ring = lin(iris) * (.35 + 1.35 * low ** 1.4)[:, None] + low[:, None] ** 3 * .10
+            out = mix(out, lin(iris) * .10, 1 - smoothstep(.70, .75, d))
+            out = mix(out, ring, 1 - smoothstep(.60, .67, d))
+            out = mix(out, V(.004, .004, .006), 1 - smoothstep(.27, .32, d))
+            glint = np.hypot(p[:, 0] + .24, p[:, 2] - .26)
+            return mix(out, V(1, 1, 1), (1 - smoothstep(.11, .15, glint)) * (d < 9))
+        a.add(o, 'eye', col, lo=160, bone='head', uvk=3.4, glow=glow)
 
 
-def brows(a, color, width=.011, arch=.004, drop=.0):
+def brows(a, color, width=.0085, arch=.003, rise=.003, low=.004, long=.040, gap=None):
+    """rise: how much higher the outer end sits; negative for a gentle, sloping brow. low: how far they sit down toward the eyes. gap: 0..1, a cut through the left one."""
     m = a.mark['brow']
     for s in (1, -1):
         pts, nn = [], []
-        for t in np.linspace(0, 1, 7):
-            q = V(s * (.012 + .040 * t) * a.scale, m[1] - .03, m[2] + arch * math.sin(t * math.pi * .8) - drop * t)
+        for t in np.linspace(0, 1, 11):
+            q = V(s * (.0115 + long * t) * a.scale, m[1] - .03, m[2] - low + arch * math.sin(t * math.pi * .9) + rise * t - .0035 * max(0, t - .72) / .28)
             h, n, _, _ = a.tree.ray_cast(Vector(q), Vector((0, 1, 0)), .12)
             if h is None: continue
-            pts.append(np.array(h) + np.array(n) * .0012)
+            pts.append(np.array(h) + np.array(n) * .0007)
             nn.append(np.array(n))
-        a.add(K.clump(np.array(pts), np.array(nn), width, thick=.35, tip=.25, root=.8), 'hair', color, bone='head')
+        pts, nn = np.array(pts), np.array(nn)
+        cut = [(0, len(pts))] if gap is None or s < 0 else [(0, int(gap * 10) + 1), (int(gap * 10) + 2, len(pts))]
+        for i, (p, q) in enumerate(cut):
+            last = q == len(pts)
+            a.add(K.clump(pts[p:q], nn[p:q], width * (1 if i == 0 else .72), thick=.16, tip=.12 if last else .9, root=.72, belly=.30), 'hair', color, bone='head')
 
 
 def trousers(a, color, ease=.13, loose=.020, hem=.215, lo=1700, paint=None, kind='cloth', seams=(), pockets=None):
@@ -137,8 +204,9 @@ def gloves(a, color, fingers=None):
         a.add(K.ring(K.bvh(o), w - al * .022, al, width=.026, thick=.005, n=18, reach=.12), 'rubber', 0x1b1c1f)
 
 
-def jacket(a, color, hem, collar, cuff=.86, offset=.018, ease=.09, lo=1900, paint=None, kind='cloth', seams=(), cuffs=0x1d1e22, over=None):
-    """seams: planes (point, normal, where) along which panels meet; paint can change colour there. over: what the hem has to cover."""
+def jacket(a, color, hem, collar, cuff=.86, offset=.018, ease=.09, lo=1900, paint=None, kind='cloth', seams=(), cuffs=0x1d1e22, over=None, band=None):
+    """band: colour of a knitted neckband that finishes the collar.
+    seams: planes (point, normal, where) along which panels meet; paint can change colour there. over: what the hem has to cover."""
     sc, z0 = a.scale, a.j['neck'][2]
     body = lambda where: lambda x, y, z: where(*a.aside((x, y, z))[0])
     o = K.garment(a.body, 'jacket', lambda c: (c[:, 2] > hem - .08) & (c[:, 2] < z0 + .1) | ((abs(c[:, 0]) > .25 * sc) & (c[:, 2] > .85 * sc)),
@@ -151,6 +219,10 @@ def jacket(a, color, hem, collar, cuff=.86, offset=.018, ease=.09, lo=1900, pain
     if over: K.clear(o, over, .006, 2, keep=(K.coords(o)[:, 2] > hem + .10) | (abs(a.aside(K.coords(o))[:, 0]) > .25 * sc))
     for p, n, where in seams: K.score(o, p, n, body(where), groove=.0025)
     a.add(o, kind, color, lo=lo, paint=paint and (lambda v, c: paint(a.aside(v), c)))
+    if band:
+        # Wide enough to hide the cut edge of the cloth underneath.
+        mid = V(0, a.j['neck'][1] * .5 - .004, z0 + collar + .002)
+        a.add(K.ring(a.tree, mid, (0, -.25, 1), width=.044, thick=.012, n=32, lift=offset + .002, reach=.12, smooth=14), 'knit', band)
     t = K.bvh(o)
     for s in (1, -1):
         e, w = a.joint('elbow', s), a.joint('wrist', s)
@@ -288,15 +360,17 @@ def headset(a, color, glow, skull, mic=True):
 
 
 def moustache(a, color, width=.018, droop=.012, length=.042):
+    """Two rows of overlapping locks combed out from under the nose."""
     m = a.mark
     for s in (1, -1):
-        pts, nn = [], []
-        for t in np.linspace(0, 1, 7):
-            q = V(s * (.002 + length * t), m['mouth'][1] - .04, (m['nostril'][2] + m['mouth'][2]) / 2 - droop * t * t)
-            h, n = hit(a.tree, q, (0, 1, 0), .14)
-            pts.append(h + n * .003)
-            nn.append(n)
-        a.add(K.clump(np.array(pts), np.array(nn), width, thick=.7, tip=.15, root=.9), 'hair', color, bone='head')
+        for row, (start, up, w, k) in enumerate(((.000, .0030, .78, .80), (.000, -.0035, .74, .90), (.008, -.0005, .72, 1.0))):
+            pts, nn = [], []
+            for t in np.linspace(0, 1, 8):
+                q = V(s * (start - .003 + (length * k - start) * t), m['mouth'][1] - .04, (m['nostril'][2] + m['mouth'][2]) / 2 + .0010 + up * (1 - t * .6) - droop * t ** 2.2)
+                h, n = hit(a.tree, q, (0, 1, 0), .14)
+                pts.append(h + n * (.0022 + .0012 * row))
+                nn.append(n)
+            a.add(K.clump(np.array(pts), np.array(nn), width * w, thick=.42, tip=.10, root=.72, belly=.4), 'hair', color, bone='head')
 
 
 def beard(a, color, length=.03, grey=None, lo=500):
@@ -328,11 +402,13 @@ def locks(a, skull, color, rows, paint=None, bone='head', lift=(.004, .02), stic
 # ---------------------------------------------------------------- Lôi
 
 def loi(base):
-    a = Agent('loi', base, 1.0, face=dict(eyes=1.10, lid=.20, tilt=.0022, slim=.005, chin=.004, nose=.93, lips=.0015, brow=.002))
+    a = Agent('loi', base, 1.0, face=dict(eyes=1.20, lid=.52, tilt=.0030, slim=.012, chin=.006, nose=.90, bridge=.0022, lips=.0010, brow=.003, low=.955, smile=.0012, smirk=.0034, cheeks=.002, hollow=.002))
     skin, orange, dark, grey = 0xd8a27c, 0xe0702c, 0x24272c, 0x3b3f46
-    head(a, skin, blush=.45)
-    eyes(a, 0x6b4526)
-    brows(a, 0x1c1613, .0095, .0045, drop=.001)
+    plaster = lambda v, c: mix(c, lin(0xe9dcc6), (abs(v[:, 2] - a.mark['nose'][2] - .017 - v[:, 0] * .12) < .0042) * (abs(v[:, 0]) < .0165) * (v[:, 1] < -.05) * .95)
+    head(a, skin, blush=.5, lip=0xa8604f, extra=plaster)
+    eyes(a, 0xd98a2b)
+    lashes(a, width=.0024, wing=.0025)
+    brows(a, 0x1c1613, .0100, .0020, rise=.0065, low=.0060, gap=.62)
     legs = K.bvh(trousers(a, grey, pockets=0x33373d))
     boots(a, 0x2a2c30, trim=orange)
     gloves(a, dark, fingers=skin)
@@ -345,7 +421,7 @@ def loi(base):
     trunk = lambda x, y, z: abs(x) < .235
     low = lambda x, y, z: abs(x) < .2 and z < z0 - .16
     seams = [((0, 0, z0 - .17), (0, 0, 1), trunk), ((0, 0, z0 - .158), (0, 0, 1), trunk), ((.108, 0, 0), (1, 0, 0), low), ((-.108, 0, 0), (1, 0, 0), low)] + [a.sleeve_cut(s, .42) for s in (1, -1)]
-    j = jacket(a, orange, hem, .035, paint=cloth, seams=seams)
+    j = jacket(a, orange, hem, .012, paint=cloth, seams=seams, band=dark)
     t = K.bvh(j)
     a.add(K.ring(t, (0, .0, hem + .012), (0, 0, 1), width=.045, thick=.007, n=36), 'knit', dark)
     a.add(K.ring(a.tree, (0, .0, hem - .055), (0, 0, 1), width=.042, thick=.018, n=36), 'leather', 0x1a1b1e)
@@ -398,11 +474,12 @@ def loi(base):
 # ---------------------------------------------------------------- Bóng
 
 def bong(base):
-    a = Agent('bong', base, 1.0, face=dict(eyes=1.16, lid=.16, tilt=.0030, slim=.008, nose=.9, lips=.001))
+    a = Agent('bong', base, 1.0, face=dict(eyes=1.30, lid=.50, tilt=.0050, slim=.016, chin=.002, nose=.84, bridge=.0030, lips=.001, low=.93, cheeks=.002))
     skin, violet, ink, plum = 0xe2b596, 0x8a5bd6, 0x1d1a26, 0x3a2c58
-    head(a, skin, lip=0x8d3f55, liner=1)
-    eyes(a, 0x9a6cf0)
-    brows(a, 0x17121c, .0075, .005)
+    head(a, skin, lip=0x8d3f55, shade=0x6d4a8c, blush=.4)
+    eyes(a, 0xa678ff)
+    lashes(a, width=.0044, wing=.0095)
+    brows(a, 0x17121c, .0070, .0030, rise=.0075, low=.0060)
     legs = K.bvh(trousers(a, ink, loose=.018, ease=.11, hem=.285))
     boots(a, 0x17151d, trim=violet, top=.33)
     gloves(a, ink)
@@ -454,11 +531,12 @@ def bong(base):
 # ---------------------------------------------------------------- Cú Vọ
 
 def cuvo(base):
-    a = Agent('cuvo', base, 1.01, face=dict(eyes=1.0, lid=.28, nose=1.08, chin=.004, cheeks=.004, brow=.005, jaw=.003))
+    a = Agent('cuvo', base, 1.01, face=dict(eyes=1.06, lid=.60, nose=1.10, bridge=.0016, chin=.005, cheeks=.005, brow=.006, slim=.006, hollow=.006, low=1.0, smile=-.001))
     skin, green, dark, khaki = 0xb98560, 0x5f9a5e, 0x2c3a2c, 0x77704f
-    head(a, skin, blush=.5, stubble=.5, extra=lambda v, c: mix(c, lin(skin) * .7, np.clip(both(v, a.eye + V(.018, 0, -.012), (.012, .03, .006)), 0, 1) * .5))
-    eyes(a, 0x7a7a3a)
-    brows(a, 0x8d8a84, .014, .003, drop=.004)
+    head(a, skin, blush=.45, stubble=.5, age=1)
+    eyes(a, 0x9a8f3a)
+    lashes(a, 0x2a211c, width=.0020, wing=0)
+    brows(a, 0x8d8a84, .0125, .0015, rise=.0035, low=.0060)
     beard(a, 0x8a8780, .030, 0xa8a59d)
     moustache(a, 0x9c9991, .018, .014)
     skull, z0, m = K.Scalp(a.body), a.j['neck'][2], a.mark
@@ -524,11 +602,12 @@ def cuvo(base):
 # ---------------------------------------------------------------- Ưng
 
 def ung(base):
-    a = Agent('ung', base, .985, face=dict(eyes=1.17, lid=.12, tilt=.0018, slim=.008, smile=.0025, nose=.9, lips=.001, cheeks=.001))
+    a = Agent('ung', base, .985, face=dict(eyes=1.36, lid=.24, tilt=.0026, slim=.015, chin=.002, nose=.82, bridge=.0030, lips=.0010, cheeks=.0015, low=.92, smile=.0040))
     skin, blue, navy, fleece = 0xd9a781, 0x3a80d0, 0x1f2a3d, 0xe8dcc4
-    head(a, skin, lip=0xa85a52, liner=.7, blush=.7)
-    eyes(a, 0x3b6fb0)
-    brows(a, 0x2b1c14, .0085, .005)
+    head(a, skin, lip=0xb8655c, blush=.95, freckles=1)
+    eyes(a, 0x4a92dd)
+    lashes(a, width=.0034, wing=.0050)
+    brows(a, 0x2b1c14, .0072, .0042, rise=.0030, low=.0035)
     legs = K.bvh(trousers(a, navy, hem=.255, pockets=0x18212f))
     boots(a, 0x2b2420, trim=0xb8bcc4, top=.30)
     gloves(a, 0x4a3324)
@@ -611,13 +690,14 @@ def voithep(base):
         for s in (1, -1): a.hand[s]['W'] = a.hand[s]['W'] + V(s * .045, 0, 0)
         for n_ in ('hip', 'knee', 'ankle', 'toe'): a.j[n_] = a.j[n_] * V(1.10, 1, 1)
         return out
-    a = Agent('voithep', base, 1.07, shape=big, face=dict(eyes=.98, lid=.34, nose=1.16, jaw=.008, chin=.008, cheeks=.003, brow=.007, lips=.001))
+    a = Agent('voithep', base, 1.07, shape=big, face=dict(eyes=1.02, lid=.55, nose=1.18, jaw=.010, chin=.010, cheeks=.003, brow=.009, lips=.001, low=1.0))
     skin, tan, steel, dark = 0xa9714b, 0xb08a4a, 0x545a60, 0x24262a
     m, z0 = a.mark, a.j['neck'][2]
     scar = lambda v, c: mix(c, lin(0xc58a6c), (abs((v[:, 0] - a.eye[0] - .012) + (v[:, 2] - a.eye[2]) * .35) < .0026) * (abs(v[:, 2] - a.eye[2] - .004) < .042) * (v[:, 1] < -.05) * .8)
-    head(a, skin, blush=.4, stubble=.55, extra=scar)
-    eyes(a, 0x4a3020)
-    brows(a, 0x14100e, .016, .002, drop=.002)
+    head(a, skin, blush=.35, stubble=.55, age=.45, extra=scar)
+    eyes(a, 0x7a4d2a)
+    lashes(a, width=.0020, wing=0)
+    brows(a, 0x14100e, .0135, .0010, rise=.0020, low=.0065, gap=.5)
     moustache(a, 0x14100e, .024, .026, .046)
     skull = K.Scalp(a.body)
     haircap(a, skull, 0x5d4234, offset=.0012)
@@ -667,12 +747,13 @@ def voithep(base):
 # ---------------------------------------------------------------- Rơ Le
 
 def role(base):
-    a = Agent('role', base, .99, face=dict(eyes=1.02, lid=.25, nose=1.10, slim=.004, ears=.004, chin=.002, brow=.004))
+    a = Agent('role', base, .99, face=dict(eyes=1.12, lid=.46, nose=1.10, bridge=.0024, slim=.009, ears=.004, chin=.002, brow=.003, cheeks=.004, hollow=.003, low=.985, smile=.0035))
     skin, yellow, blue, dark = 0xd0986f, 0xe5b022, 0x37475c, 0x25282d
-    head(a, skin, blush=.75, stubble=.25, extra=lambda v, c: mix(c, lin(skin) * .66, np.clip(both(v, a.eye + V(.016, 0, -.014), (.014, .03, .005)) + near(v, a.mark['brow'] * V(0, 1, 1) + V(0, 0, .03), (.04, .03, .003)), 0, 1) * .5))
-    eyes(a, 0x55708a)
+    head(a, skin, blush=.8, stubble=.2, age=.9)
+    eyes(a, 0x5f8fb8)
+    lashes(a, 0x3a3230, width=.0018, wing=0)
     grey = 0xb9b7b2
-    brows(a, 0x8e8b86, .015, .004, drop=.003)
+    brows(a, 0x8e8b86, .0125, .0040, rise=-.0010, low=.0030)
     moustache(a, grey, .024, .010, .044)
     skull, z0, m = K.Scalp(a.body), a.j['neck'][2], a.mark
     line = ((0, 25, 45, 62, 76, 88, 100, 112, 135, 180), (42, 46, 36, 14, -6, 8, 6, -15, -35, -45))
@@ -694,7 +775,7 @@ def role(base):
             c = mix(c, lin(0xe9edf0), (v[:, 0] * s > .2) * (u > .02) * (u < .16) * 1.0)
             c = mix(c, lin(blue), (v[:, 0] * s > .2) * (u >= .16) * 1.0)
         return c
-    j = jacket(a, yellow, hem, .035, offset=.022, ease=.10, paint=cloth, seams=[((0, 0, z), (0, 0, 1), trunk) for z in bands] + [((s * .128, 0, 0), (1, 0, 0), lambda x, y, z: abs(x) < .2 and z < bands[0]) for s in (1, -1)] + [a.sleeve_cut(s, u) for s in (1, -1) for u in (.02, .16)], over=legs)
+    j = jacket(a, yellow, hem, .012, band=dark, offset=.022, ease=.10, paint=cloth, seams=[((0, 0, z), (0, 0, 1), trunk) for z in bands] + [((s * .128, 0, 0), (1, 0, 0), lambda x, y, z: abs(x) < .2 and z < bands[0]) for s in (1, -1)] + [a.sleeve_cut(s, u) for s in (1, -1) for u in (.02, .16)], over=legs)
     t = K.bvh(j)
     a.add(K.ring(t, (0, 0, hem + .010), (0, 0, 1), width=.052, thick=.014, n=36), 'leather', 0x5a3c22)
     # Tool belt.
@@ -751,7 +832,7 @@ def role(base):
 # ---------------------------------------------------------------- Hoả Hổ
 
 def hoaho(base):
-    a = Agent('hoaho', base, 1.02, face=dict(eyes=1.02, lid=.32, tilt=.002, nose=1.04, jaw=.005, chin=.006, brow=.006, cheeks=.003))
+    a = Agent('hoaho', base, 1.02, face=dict(eyes=1.10, lid=.66, tilt=.0034, nose=1.04, bridge=.0010, jaw=.007, chin=.009, brow=.009, cheeks=.004, hollow=.004, low=.975, smile=-.0024))
     skin, red, black, ash = 0xc08a62, 0xcf3f28, 0x1f1e20, 0x4a4541
     m, z0 = a.mark, a.j['neck'][2]
     def tiger(v, c):
@@ -762,9 +843,10 @@ def hoaho(base):
                 k += (abs(v[:, 2] - (a.eye[2] - .020 + z + (u - .05) * sl)) < .0055 * np.clip((u - .030) / .035, 0, 1)) * (u > .030) * (v[:, 1] < .0) * (u < .09)
         for z, wd in ((.030, .016), (.042, .022), (.054, .015)): k += (abs(v[:, 2] - (m['brow'][2] + z - .02 + abs(v[:, 0]) * .35)) < .0036) * (abs(v[:, 0]) < wd) * (v[:, 1] < 0)
         return mix(c, lin(0x9c2416), np.clip(k, 0, 1) * .92)
-    head(a, skin, blush=.35, stubble=.6, extra=tiger)
-    eyes(a, 0xb5651d)
-    brows(a, 0x120e0c, .014, .002, drop=-.004)
+    head(a, skin, blush=.3, stubble=.65, age=.25, extra=tiger)
+    eyes(a, 0xe07a1c)
+    lashes(a, width=.0024, wing=.0015)
+    brows(a, 0x120e0c, .0135, .0005, rise=.0105, low=.0085)
     skull, ink = K.Scalp(a.body), 0x181210
     haircap(a, skull, ink, fade=lambda v, c: mix(c, lin(skin) * .5, .55 * np.clip((38 - skull.angles(v)[1]) / 30, 0, 1)))
     knot = skull.point(180, 74)[0] + V(0, .012, .022)
@@ -788,7 +870,7 @@ def hoaho(base):
             for k in range(3): c = mix(c, lin(black), (v[:, 0] * s > .19) * (abs(u + .75 - k * .24 - (v[:, 1] * 1.6)) < .045 * np.clip((v[:, 1] + .02) / -.05 + 1.2, 0, 1)) * 1.0)
         return mix(c, lin(black), (abs(v[:, 0]) < .055) * (v[:, 1] < 0) * (v[:, 2] < z0 - .05) * 1.0)
     front = lambda x, y, z: abs(x) < .1 and y < 0 and z < z0 - .04
-    j = jacket(a, red, hem, .045, offset=.020, ease=.09, paint=cloth, seams=[((s * .055, 0, 0), (1, 0, 0), front) for s in (1, -1)] + [a.sleeve_cut(s, .35) for s in (1, -1)])
+    j = jacket(a, red, hem, .014, band=black, offset=.020, ease=.09, paint=cloth, seams=[((s * .055, 0, 0), (1, 0, 0), front) for s in (1, -1)] + [a.sleeve_cut(s, .35) for s in (1, -1)])
     t = K.bvh(j)
     a.add(K.ring(t, (0, 0, hem + .02), (0, 0, 1), width=.055, thick=.012, n=36), 'leather', 0x33251c)
     h, n = hit(K.bvh(a.parts[-1].hi), (0, -.6, hem + .02), (0, 1, 0))
@@ -832,12 +914,13 @@ def hoaho(base):
 # ---------------------------------------------------------------- Sương
 
 def suong(base):
-    a = Agent('suong', base, 1.02, face=dict(eyes=1.17, lid=.26, tilt=.0024, slim=.009, nose=.9, lips=.001, cheeks=.002))
+    a = Agent('suong', base, 1.02, face=dict(eyes=1.30, lid=.66, tilt=.0040, slim=.018, chin=.004, nose=.84, bridge=.0034, lips=.0012, cheeks=.0045, hollow=.004, low=.945, smile=0))
     skin, white, ice, slate = 0xefc6ae, 0xe9eef3, 0x79c4e6, 0x3a4656
     m, z0 = a.mark, a.j['neck'][2]
-    head(a, skin, lip=0xb8626e, liner=.9, blush=.8)
-    eyes(a, 0x63b8e8)
-    brows(a, 0xa9b4bf, .0075, .005)
+    head(a, skin, lip=0xb06a7a, shade=0x7fb4d6, blush=.45)
+    eyes(a, 0x7fd0f5)
+    lashes(a, 0x37424f, width=.0036, wing=.0065)
+    brows(a, 0x9aa8b6, .0066, .0034, rise=.0050, low=.0040)
     skull, silver = K.Scalp(a.body), 0xf4f9fe
     haircap(a, skull, 0xd3e2f0, offset=.008)
     legs = K.bvh(trousers(a, slate, loose=.010, ease=.08, hem=.315))
@@ -906,12 +989,13 @@ def suong(base):
 # ---------------------------------------------------------------- Sen
 
 def sen(base):
-    a = Agent('sen', base, .98, face=dict(eyes=1.20, lid=.08, slim=.007, smile=.003, nose=.88, lips=.0015, cheeks=.002))
+    a = Agent('sen', base, .98, face=dict(eyes=1.42, lid=.12, tilt=.0006, slim=.010, nose=.80, bridge=.0030, lips=.0014, cheeks=.0010, low=.90, smile=.0042))
     skin, teal, white, ink = 0xe0ae8a, 0x2fb3a4, 0xf0f4f3, 0x2b3a40
     m, z0 = a.mark, a.j['neck'][2]
-    head(a, skin, lip=0xb8606a, liner=.6, blush=.8)
-    eyes(a, 0x5a3a26)
-    brows(a, 0x1a1412, .0080, .005)
+    head(a, skin, lip=0xc4686e, blush=1.1, shade=0xb98a7c)
+    eyes(a, 0x8a5a34)
+    lashes(a, width=.0036, wing=.0040)
+    brows(a, 0x1a1412, .0072, .0034, rise=-.0012, low=.0025)
     legs = K.bvh(trousers(a, ink, loose=.012, ease=.09))
     boots(a, 0xe4e9e8, trim=teal, sole=0x24484a, top=.27)
     gloves(a, 0x2a8f84)
@@ -924,7 +1008,7 @@ def sen(base):
             u = a.on_arm(v, s)
             c = mix(c, lin(teal), (v[:, 0] * s > .17) * (u > .30) * (u < .40) * 1.0)
         return c
-    j = jacket(a, white, hem, .035, offset=.016, ease=.08, paint=cloth, seams=[((0, 0, yoke), (0, 0, 1), trunk)] + [((s * .085, 0, 0), (1, 0, 0), lambda x, y, z: abs(x) < .16 and z < yoke) for s in (1, -1)] + [a.sleeve_cut(s, u) for s in (1, -1) for u in (.30, .40)])
+    j = jacket(a, white, hem, .012, band=0x2f4a4e, offset=.016, ease=.08, paint=cloth, seams=[((0, 0, yoke), (0, 0, 1), trunk)] + [((s * .085, 0, 0), (1, 0, 0), lambda x, y, z: abs(x) < .16 and z < yoke) for s in (1, -1)] + [a.sleeve_cut(s, u) for s in (1, -1) for u in (.30, .40)])
     t = K.bvh(j)
     a.add(K.ring(t, (0, 0, hem + .012), (0, 0, 1), width=.040, thick=.007, n=36), 'leather', ink)
     # Long split panels, front and back, like an áo dài.
@@ -1001,12 +1085,19 @@ def brocade(name, ground, main, second, light, scale=1):
 
 
 def cong(base):
-    a = Agent('cong', base, 1.01, face=dict(eyes=1.02, lid=.28, nose=1.10, jaw=.003, chin=.003, cheeks=.004, brow=.004, lips=.0015))
+    a = Agent('cong', base, 1.01, face=dict(eyes=1.14, lid=.46, tilt=.0014, nose=1.08, bridge=.0008, jaw=.003, chin=.005, cheeks=.005, brow=.004, lips=.0018, hollow=.002, low=.965, smile=.0044))
     skin, rose, indigo, bronze = 0xa86f48, 0xd6588a, 0x232a4a, 0xc08a3e
     m, z0 = a.mark, a.j['neck'][2]
-    head(a, skin, blush=.35, stubble=.75, lip=0x8a4a40)
-    eyes(a, 0x3d2717)
-    brows(a, 0x16110f, .014, .003, drop=.002)
+    def gold(v, c):
+        k = 0
+        for s in (1, -1):
+            for i in range(4): k = k + (np.hypot(v[:, 0] - s * (a.eye[0] - .010 + i * .0085), v[:, 2] - a.eye[2] + .0185 - i * .0012) < .0017)
+        k = k + (abs(v[:, 0]) < .0024) * (v[:, 2] < a.mark['mouth'][2] - .010) * (v[:, 2] > a.mark['chin'][2] - .012)
+        return mix(c, lin(0xf0b955), np.clip(k, 0, 1) * (v[:, 1] < -.04) * .95)
+    head(a, skin, blush=.35, stubble=.35, lip=0x9a5648, full=1.15, extra=gold)
+    eyes(a, 0x7a4a24)
+    lashes(a, width=.0028, wing=.0015)
+    brows(a, 0x16110f, .0110, .0030, rise=.0040, low=.0045)
     H = lambda c: (np.array([(c >> 16) & 255, (c >> 8) & 255, c & 255]) / 255)
     weave = brocade('weave', H(0x1a1d33), H(rose), H(0xf0c05a), H(0xf5ece0), 7.5)
     skull, ink = K.Scalp(a.body), 0x1b1513

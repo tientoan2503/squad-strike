@@ -9,6 +9,7 @@ import type { Blip, Hud, Tag } from '../ui/hud';
 import type { Msg, Net } from '../net/net';
 import { Soldier } from '../characters/soldier';
 import { Things } from '../effects/things';
+import { handling } from '../weapons/handling';
 import { ViewModel } from '../weapons/viewmodel';
 import { newProbe, type World } from '../world/world';
 
@@ -293,7 +294,7 @@ export class Match {
       if (!r) return;
       r.s.fire();
       const from = r.s.muzzleWorld(V());
-      this.fx.muzzle(from, m.w === 'shotgun' || m.w === 'sniper' ? 0.8 : 0.5);
+      this.fx.muzzle(from, handling(m.w).flash * 2);
       sound.shot(m.w, from);
       if (WEAPONS[m.w]?.bolt) sound.bolt(from, WEAPONS[m.w].bolt!);
       for (const e of m.e) this.impact(from, e, m.x ? 0x9f7bff : undefined);
@@ -424,7 +425,7 @@ export class Match {
       this.hud.died(m.k === me ? null : k ?? null, m.w, m.hp, m.head);
       this.hud.scoped(false);
       this.dropCorpse();
-      this.corpse = new Soldier(this.self.agent, OWN, this.wid);
+      this.corpse = new Soldier(this.self.agent, OWN, { weapon: this.wid });
       this.corpse.root.position.copy(this.p);
       this.corpse.root.rotation.y = this.yaw;
       this.corpse.setLight(this.world.probe(this.p.x, this.p.y + 1, this.p.z, this.light));
@@ -468,7 +469,8 @@ export class Match {
     let r = this.remotes.get(m.id);
     if (r && r.s.agent !== m.agent) { this.forget(m.id); r = undefined; }
     if (!r) {
-      r = { s: new Soldier(m.agent, this.hostile(m.id) ? FOE : OWN), x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: 0, hp: m.hp, walked: 0, ground: 0, seen: false, dead: false };
+      const foe = this.hostile(m.id);
+      r = { s: new Soldier(m.agent, foe ? FOE : OWN, { outlined: foe }), x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: 0, hp: m.hp, walked: 0, ground: 0, seen: false, dead: false };
       this.world.scene.add(r.s.root);
       this.remotes.set(m.id, r);
     }
@@ -660,6 +662,7 @@ export class Match {
 
     const muzzle = this.ads > 0.7 ? eye.clone().addScaledVector(fwd, 0.6).addScaledVector(up, -0.06) : this.vm.muzzleWorld(this.camera);
     this.fx.light(arr(muzzle), 0xffb060, 12, 26);
+    this.fx.wisp(muzzle, fwd);
     for (const d of dirs) this.impact(muzzle, this.trace(eye, d, pierce), pierce ? 0x9f7bff : undefined);
     if (this.ammo[this.slot] === 0) setTimeout(() => { if (this.alive && this.ammo[this.slot] === 0) this.reload(); }, 250);
   }

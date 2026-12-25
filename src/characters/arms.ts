@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WEAPONS } from '../core/defs';
 import { basis, type Rig } from './rig';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -20,10 +21,10 @@ export const GRIP = {
   right: { along: V(0.10, -0.42, -0.9), back: V(1, 0.05, 0.05), wrist: V(0.030, 0.012, 0.075) },
   left: { along: V(0.80, 0.34, -0.50), back: V(-0.38, -0.92, -0.05), wrist: V(-0.058, -0.048, 0.036) },
   /** Left hand wrapped around the right one, for pistols. */
-  cup: { along: V(0.42, -0.16, -0.90), back: V(-0.90, -0.24, -0.38), wrist: V(-0.050, -0.030, 0.068) },
+  cup: { along: V(0.34, 0.30, -0.89), back: V(-0.92, -0.10, -0.38), wrist: V(-0.034, -0.026, 0.050) },
 };
 /** The grip that hand `i` takes on a gun. */
-export const gripOf = (i: number, weapon: string) => (!i ? GRIP.right : weapon === 'pistol' ? GRIP.cup : GRIP.left);
+export const gripOf = (i: number, weapon: string) => (!i ? GRIP.right : WEAPONS[weapon]?.sidearm ? GRIP.cup : GRIP.left);
 
 /** Puts one arm on the gun: hand first, then elbow and shoulder follow. `space` takes the gun's frame to the rig's. */
 export function holdArm(rig: Rig, i: number, shoulder: THREE.Vector3, grip: THREE.Vector3, space: THREE.Matrix4, pole: THREE.Vector3, h = i ? GRIP.left : GRIP.right) {

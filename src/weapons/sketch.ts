@@ -1,14 +1,15 @@
 import * as THREE from 'three';
 import { add, ball, bake, box, cyl, plate, torus } from '../effects/geo';
+import { worn } from '../render/surface';
 import type { Gun } from './guns';
 
 /** Plain forms of the weapons, drawn when a file is missing. */
-const worn = { userData: { worn: true } };
-const steel = new THREE.MeshStandardMaterial({ ...worn, color: 0x3a3e44, metalness: 0.85, roughness: 0.38 });
-const black = new THREE.MeshStandardMaterial({ ...worn, color: 0x1d1f22, metalness: 0.35, roughness: 0.55 });
-const rubber = new THREE.MeshStandardMaterial({ ...worn, color: 0x141516, roughness: 0.88 });
-const brass = new THREE.MeshStandardMaterial({ ...worn, color: 0xb98a3a, metalness: 0.9, roughness: 0.3 });
-const paint = (c: number) => new THREE.MeshStandardMaterial({ ...worn, color: c, metalness: 0.25, roughness: 0.55 });
+const rubbed = { userData: { patch: worn } };
+const steel = new THREE.MeshStandardMaterial({ ...rubbed, color: 0x3a3e44, metalness: 0.85, roughness: 0.38 });
+const black = new THREE.MeshStandardMaterial({ ...rubbed, color: 0x1d1f22, metalness: 0.35, roughness: 0.55 });
+const rubber = new THREE.MeshStandardMaterial({ ...rubbed, color: 0x141516, roughness: 0.88 });
+const brass = new THREE.MeshStandardMaterial({ ...rubbed, color: 0xb98a3a, metalness: 0.9, roughness: 0.3 });
+const paint = (c: number) => new THREE.MeshStandardMaterial({ ...rubbed, color: c, metalness: 0.25, roughness: 0.55 });
 export const glow = (c: number, k = 2.2) => new THREE.MeshStandardMaterial({ color: 0x000000, emissive: c, emissiveIntensity: k });
 const lens = new THREE.MeshStandardMaterial({ color: 0x0c1830, metalness: 1, roughness: 0.08 });
 const H = Math.PI / 2;
@@ -73,6 +74,7 @@ export function sketch(id: string): Gun {
   let muzzle = vec(0, 0.06, -0.6), gripL = vec(0, 0.01, -0.32), sight = vec(0, 0.13, 0);
 
   switch (id) {
+    case 'carbine':
     case 'ar': {
       const body = paint(0x5b5f4a);
       box(g, black, 0.046, 0.05, 0.22, { y: 0.045, z: -0.04 });
@@ -93,6 +95,7 @@ export function sketch(id: string): Gun {
       gripL = vec(0, 0.015, -0.3);
       break;
     }
+    case 'drumgun':
     case 'smg': {
       const body = paint(0xd9a72a);
       box(g, black, 0.044, 0.07, 0.3, { y: 0.055, z: -0.06 });

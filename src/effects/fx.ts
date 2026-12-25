@@ -181,6 +181,13 @@ export class Fx {
     this.flashes.push({ s, t: 0 });
     this.light([p.x, p.y, p.z], 0xffb060, 14, 26);
   }
+  /** Thin smoke leaving a barrel along `dir`. */
+  wisp(p: THREE.Vector3, dir: THREE.Vector3) {
+    for (let i = 0; i < 2; i++) {
+      const v = rnd(0.5, 1.6);
+      this.spark({ x: p.x, y: p.y, z: p.z, vx: dir.x * v + rnd(-0.15, 0.15), vy: dir.y * v + rnd(0.1, 0.45), vz: dir.z * v + rnd(-0.15, 0.15), max: rnd(0.35, 0.8), size: 0.16, grow: 0.4, drag: 3, r: 0.5, g: 0.5, b: 0.5, a: 0.045 });
+    }
+  }
   ring(p: V3, color: number, radius: number, dur = 0.6) {
     const m = new THREE.Mesh(new THREE.RingGeometry(1 - Math.min(0.14, 0.8 / radius), 1, radius > 15 ? 96 : 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
     m.rotation.x = -Math.PI / 2;

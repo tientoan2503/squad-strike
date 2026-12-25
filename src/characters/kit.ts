@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { file, picture } from '../core/files';
+import { LOOKS } from './looks';
+import { physique } from './physique';
 
 /** Character files, made by art/agents.py. */
 export type V3 = [number, number, number];
@@ -55,8 +57,10 @@ async function load(id: string): Promise<Kit> {
   const base = `agents/${id}`;
   const [buf, color, detail] = await Promise.all([unpack(`${base}.json`), texture(`${base}_c.webp`, THREE.SRGBColorSpace), texture(`${base}_n.webp`, THREE.NoColorSpace)]);
   const size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))) as Head;
-  const near = geometry(buf, 4 + size, head, head.near);
-  return { id, bones: head.bones, joints: head.joints, near, far: geometry(buf, 4 + size, head, head.far), arms: armsOf(near, head.bones), color, detail };
+  const near = geometry(buf, 4 + size, head, head.near), far = geometry(buf, 4 + size, head, head.far), { joints, reshape } = physique(head.joints, head.bones, LOOKS[id].slim);
+  reshape(near);
+  reshape(far);
+  return { id, bones: head.bones, joints, near, far, arms: armsOf(near, head.bones), color, detail };
 }
 
 function geometry(buf: ArrayBuffer, at: number, h: Head, part: Part) {

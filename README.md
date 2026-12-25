@@ -49,9 +49,9 @@ Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-art
 - `src/`: phần chạy trong trình duyệt, chia theo chức năng:
   - `core/`: kiểu dữ liệu, lưu cài đặt, tải file. `net/`: WebSocket và đường truyền qua artifact (`live.ts`).
   - `match/`: điều khiển và vòng lặp trận. `ui/`: sảnh, HUD, icon, demo kỹ năng. `styles/`: CSS của từng phần.
-  - `characters/`: tải nhân vật, xương, vật liệu, chuyển động. `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất.
-  - `world/`: bản đồ, ánh sáng, sân khấu ở sảnh. `effects/`: hạt, đạn, khói, lửa, đồ đặt ra sân. `render/`: các bước dựng hình và mức chất lượng.
-- `dev/`: trang xem riêng từng khẩu súng và bản đồ khi chỉnh hình.
+  - `characters/`: tải nhân vật, xương, vật liệu, chuyển động; `looks.ts` là màu, cách phối mảng và độ thon của từng người, `physique.ts` nắn dáng khi tải. `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất, vỏ đạn; `finishes.ts` là màu sơn, `handling.ts` là cách từng khẩu loé lửa và thay đạn.
+  - `world/`: bản đồ, ánh sáng, sân khấu ở sảnh. `effects/`: hạt, đạn, khói, lửa, đồ đặt ra sân. `render/`: các bước dựng hình, mức chất lượng, đoạn shader dùng chung (`surface.ts`).
+- `dev/`: trang xem riêng từng khẩu súng và bản đồ khi chỉnh hình. `faces.html` dựng lại chân dung ở sảnh; đổi `looks.ts` thì mở trang này, lưu ảnh vào `public/agents`.
 - `art/`: script Blender dựng hình. `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng. Kết quả nằm trong `public/`.
 
 Sửa khối va chạm trong `shared/maps.js` thì phải chạy lại `art/maps.py` cho bản đồ đó, nếu không hình và va chạm sẽ lệch nhau.

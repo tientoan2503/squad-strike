@@ -111,7 +111,7 @@ async function boot() {
   /** Draws one of everything once, so nothing has to be prepared in the middle of a fight. */
   function warm() {
     if (!world.id) return;
-    const g = match.things.sample(), at = world.stage, s = new Soldier(ui.agent, FOE), cam = stage.camera;
+    const g = match.things.sample(), at = world.stage, s = new Soldier(ui.agent, FOE, { outlined: true }), cam = stage.camera;
     g.position.copy(at);
     s.root.position.copy(at);
     s.reveal(true);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { AGENTS, F } from '../core/defs';
+import { AGENTS, F, WEAPONS } from '../core/defs';
+import { handling } from '../weapons/handling';
 import { magHome, makeGun, type Gun } from '../weapons/guns';
 import { bend, gripOf, holdArm } from './arms';
 import { kitOf, whenKit, type Kit } from './kit';
@@ -41,6 +42,7 @@ export class Soldier {
   private fall = 1;
   private cloak = 0;
   private tint = 0;
+  private outlined: boolean;
   private distant = false;
   private gone = false;
   private skins = new Map<THREE.Mesh, THREE.Material>();
@@ -52,8 +54,9 @@ export class Soldier {
   private made = new Map<THREE.Material, THREE.Material>();
   private head = V(0, 1.62, 0);
 
-  /** tint: colour of the outline and the team accents; 0 for no outline and the agent's own colour. */
-  constructor(agent: string, tint: number, weapon = AGENTS[agent].weapons[0]) {
+  /** tint: colour of the team accents, 0 for the agent's own. outlined: draws a thin line in that colour around the figure. */
+  constructor(agent: string, tint: number, { weapon = AGENTS[agent].weapons[0], outlined = false } = {}) {
+    this.outlined = outlined;
     this.agent = agent;
     this.body.rotation.y = Math.PI;
     this.root.add(this.body);
@@ -95,13 +98,13 @@ export class Soldier {
     this.tint = tint;
     this.mood.u.team.value.setHex(tint || AGENTS[this.agent].color);
     if (!this.rig) return;
-    if (tint && !this.line) {
+    if (this.outlined && !this.line) {
       this.line = skin((this.distant ? this.far : this.near).geometry, outlineMaterial(), this.rig);
       this.line.receiveShadow = false;
       this.body.add(this.line);
     }
     if (!this.line) return;
-    this.line.visible = !!tint && !this.cloak;
+    this.line.visible = !this.cloak;
     (this.line.material as THREE.MeshBasicMaterial).color.setHex(tint);
   }
   /** Light at the soldier's position. Cheap enough to call every frame. `sun` is not used here: the sun's shadow map already covers it. */
@@ -150,7 +153,7 @@ export class Soldier {
     if (mode === this.cloak) return;
     this.cloak = mode;
     this.caster = mode || !this.rig ? null : this.body;
-    if (this.line) this.line.visible = !mode && !!this.tint;
+    if (this.line) this.line.visible = !mode;
     if (!mode) {
       for (const [m, mat] of this.skins) m.material = mat;
       this.skins.clear();
@@ -224,7 +227,7 @@ export class Soldier {
 
     /* Gun: held in a frame at shoulder height that follows the aim, not the torso twist. */
     const mid = T1.set(0, (j.shoulder[0][1] + j.shoulder[1][1]) / 2 - j.waist[1], 0).applyMatrix4(torso.matrix);
-    const g = this.gun.group, pistol = this.weapon === 'pistol', low = Math.max(c.sprint * (1 - c.ads), this.relaxed), r = this.reload;
+    const g = this.gun.group, pistol = !!WEAPONS[this.weapon].sidearm, low = Math.max(c.sprint * (1 - c.ads), this.relaxed), r = this.reload;
     if (r.d) { r.t += dt; if (r.t >= r.d) r.d = 0; }
     const rk = r.d ? Math.sin(Math.min(1, r.t / r.d) * Math.PI) : 0;
     const off = T2.set(
@@ -238,14 +241,14 @@ export class Soldier {
     g.rotation.set(-aim, Math.PI + low * 0.75, rk * 0.5 + low * 0.25, 'YXZ');
     g.updateMatrix();
     const home = magHome(this.weapon), out = r.d ? Math.max(0, Math.sin((r.t / r.d) * Math.PI * 1.25)) : 0;
-    this.gun.mag.position.set(home.x, home.y - out * 0.16, home.z);
+    const mag = this.gun.mag.position.set(...handling(this.weapon).mag).multiplyScalar(out * 0.67).add(home);
 
     /* Arms */
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, grip = T2.set(0, 0, 0);
       if (i) {
         grip.copy(this.gun.gripL);
-        if (out > 0) grip.lerp(T3.set(home.x, home.y - 0.04 - out * 0.16, home.z), Math.min(1, out * 2));
+        if (out > 0) grip.lerp(T3.copy(mag).setY(mag.y - 0.04), Math.min(1, out * 2));
       }
       holdArm(rig, i, onTorso(j.shoulder[i], T1), grip, g.matrix, T3.set(side * (i ? 0.55 : 0.95), -1, -0.25).normalize(), gripOf(i, out > 0 ? '' : this.weapon));
     }

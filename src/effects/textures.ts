@@ -34,10 +34,24 @@ export function softDot() {
   return toTexture(c);
 }
 
+const hash = (x: number, y: number) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+function noise(x: number, y: number) {
+  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+  return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v;
+}
+function pixels(d: Uint8Array, n: number, srgb = false) {
+  const t = new THREE.DataTexture(d, n, n);
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.needsUpdate = true;
+  return t;
+}
+
 /** Red: a soft round dot. Green: a ragged billow for smoke and flame. */
 export function puffs() {
-  const n = 128, d = new Uint8Array(n * n * 4), hash = (x: number, y: number) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
-  const noise = (x: number, y: number) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (hash(i, j) * (1 - u) + hash(i + 1, j) * u) * (1 - v) + (hash(i, j + 1) * (1 - u) + hash(i + 1, j + 1) * u) * v; };
+  const n = 128, d = new Uint8Array(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const u = (x + 0.5) / n * 2 - 1, v = (y + 0.5) / n * 2 - 1, r = Math.hypot(u, v), i = (y * n + x) * 4;
     let f = 0, a = 0.5, k = 2.6;
@@ -47,38 +61,24 @@ export function puffs() {
     d[i + 1] = 255 * body * Math.min(1, Math.max(0, (1 - r) * 6)) * (0.55 + f * 0.9 > 1 ? 1 : 0.55 + f * 0.9);
     d[i + 3] = 255;
   }
-  const t = new THREE.DataTexture(d, n, n);
-  t.magFilter = THREE.LinearFilter;
-  t.minFilter = THREE.LinearMipmapLinearFilter;
-  t.generateMipmaps = true;
-  t.needsUpdate = true;
-  return t;
+  return pixels(d, n);
 }
 
+/** Burning gas at a muzzle: a white core with ragged, uneven tongues. */
 export function flash() {
-  const s = 128, [c, g] = canvas(s);
-  g.translate(64, 64);
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + rnd() * 0.4, l = 34 + rnd() * 28;
-    g.save();
-    g.rotate(a);
-    const gr = g.createLinearGradient(0, 0, l, 0);
-    gr.addColorStop(0, 'rgba(255,240,190,1)');
-    gr.addColorStop(1, 'rgba(255,140,40,0)');
-    g.fillStyle = gr;
-    g.beginPath();
-    g.moveTo(0, -9);
-    g.lineTo(l, 0);
-    g.lineTo(0, 9);
-    g.fill();
-    g.restore();
+  const n = 128, d = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const u = ((x + 0.5) / n) * 2 - 1, v = ((y + 0.5) / n) * 2 - 1, r = Math.hypot(u, v), c = u / (r || 1), s = v / (r || 1);
+    // Tongues depend on the angle only; the ragged part on the place.
+    const tongue = noise(c * 2.6 + 5, s * 2.6 + 9) ** 2.6, ragged = noise(u * 7 + 3, v * 7) * 0.6 + noise(u * 15, v * 15 + 8) * 0.4;
+    const reach = 0.3 + tongue * 0.95, heat = Math.max(0, 1 - r / reach) * (0.55 + ragged * 0.9) * Math.min(1, Math.max(0, 1 - r) * 5);
+    const k = Math.min(1, heat * 1.6), i = (y * n + x) * 4;
+    d[i] = 255 * Math.min(1, k * 1.5);
+    d[i + 1] = 255 * Math.min(1, k * k * 1.25);
+    d[i + 2] = 255 * Math.min(1, k ** 3.2);
+    d[i + 3] = 255 * Math.min(1, k * 2);
   }
-  const gr = g.createRadialGradient(0, 0, 0, 0, 0, 30);
-  gr.addColorStop(0, 'rgba(255,255,240,1)');
-  gr.addColorStop(1, 'rgba(255,190,90,0)');
-  g.fillStyle = gr;
-  g.fillRect(-32, -32, 64, 64);
-  return toTexture(c);
+  return pixels(d, n, true);
 }
 
 /** Leaf clusters for the trees, in four quarters: broad, bamboo, palm, needles. Alpha outside the leaves is cut away. */

@@ -1,4 +1,4 @@
-"""The nine weapons. Run with
+"""The weapons. Run with
   Blender -b --factory-startup -P art/guns.py -- [ids...]     writes public/guns/<id>.json and three textures each.
 GUN_OUT and GUN_SIZE in the environment change the folder and the texture size.
 """
@@ -631,7 +631,186 @@ def pistol():
     return g, m
 
 
-ALL = dict(ar=ar, smg=smg, pdw=pdw, lmg=lmg, shotgun=shotgun, br=br, dmr=dmr, sniper=sniper, pistol=pistol)
+def carbine():
+    """Sương Giá: a sealed ice-blue body that runs into one long silencer, with frost glowing in its vents and in the magazine."""
+    m = BASE | dict(shell=shell(0x7f9bab, under=0x6f8794), shell2=shell(0xb4bec4, wear=.2), accent=shell(0x3fb6e8, wear=.2), ice=dict(c=0x5fa9c6, r=.16, m=.1, wear=.05, um=0, under=0xd8f4ff, edge=.8), poly=BASE['poly'] | dict(c=0x2b3640))
+    g = Gun('carbine', muzzle=(0, .062, -.640), gripL=(0, .014, -.285), home=(0, 0, -.1))
+    grip(g)
+    g.part('core', lambda q: bar(octa(.038, .030, .095, .5, .3), -.110, .200), 'metal')
+    g.part('lower', lambda q: prism(poly((-.132, .056), (-.118, .034, .008), (-.030, .022, .010), (.030, .026), (.058, .026), (.064, -.014, .004), (.136, -.022, .004), (.142, .030), (.170, .040), (.176, .056)), .042, rim=.004), 'poly', cut=[lambda q: box(.030, .08, .064, 0, -.02, .098)])
+    # One unbroken line from the back of the receiver down to the fore-end
+    g.part('shell', lambda q: prism(poly((-.150, .064, .004), (-.128, .046, .006), (.020, .040), (.150, .036), (.330, .036, .010), (.372, .058, .006), (.352, .092, .008), (.120, .0985), (-.110, .0985, .010), (-.150, .082, .006)), .0520, rim=.0130, where=lambda f, u: u > .062), 'shell',
+           cut=[lambda q: prism(poly((-.010, .066, .003), (.060, .066, .003), (.070, .087, .003), (-.010, .087, .003)), .03, .030)] +
+               [lambda q, s=s: both(lambda k: prism(s, .012, k * .026)) for s in slots(.212, .330, 4, .052, .080, .018, .42, .003)])
+    g.part('port', lambda q: prism(poly((-.008, .068), (.060, .068), (.068, .085), (-.008, .085)), .004, .0210), 'steel', bevel=.0008)
+    g.part('inner', lambda q: bar(octa(.036, .046, .086, .5), .190, .345), 'dark', bevel=0, uvk=.4)
+    g.plain('glow', 0x7fdcff, lambda q: both(lambda s: box(.0010, .0030, .108, s * .0196, .066, .271)), 0)
+    g.part('belly', lambda q: prism(poly((.172, .038), (.330, .038), (.316, .022, .006), (.206, .016, .010)), .034, rim=.007), 'rubber')
+    # Silencer: a tapering eight-sided can, two rings of frost white
+    g.part('neck', tube([(.350, .0170), (.392, .0170)], .062, lo=14), 'metal', bevel=.0008)
+    g.part('can', lambda q: bar([(x, .062 + y) for x, y in ring(0, 0, .0250, 8, math.pi / 8)], .386, .632, end=[(x, .062 + y) for x, y in ring(0, 0, .0215, 8, math.pi / 8)]), 'shell2', bevel=.0020,
+           cut=[lambda q: lathe([(.606, .0085), (.66, .0085)], .062, 0, 40 if q else 14)])
+    g.part('cap', lambda q: bar([(x, .062 + y) for x, y in ring(0, 0, .0232, 8, math.pi / 8)], .622, .640), 'poly', bevel=.0015, cut=[lambda q: lathe([(.60, .0080), (.66, .0080)], .062, 0, 40 if q else 14)])
+    g.part('band', lambda q: bar([(x, .062 + y) for x, y in ring(0, 0, .0262, 8, math.pi / 8)], .398, .416), 'accent', bevel=.0012)
+    rail(g, -.086, .160, .0985)
+    # A thin stock drawn in one curve
+    g.part('stock', lambda q: prism(poly((-.140, .050, .004), (-.140, .092, .006), (-.284, .090, .005), (-.288, -.044, .006), (-.258, -.046, .010), (-.262, .020, .020), (-.220, .058, .020), (-.170, .056, .010)), .034, rim=.009), 'shell')
+    g.part('strut', lambda q: prism(poly((-.136, .050), (-.150, .034, .004), (-.262, -.020, .004), (-.268, -.034), (-.254, -.034), (-.140, .022, .006), (-.120, .040)), .018, rim=.004), 'metal')
+    pad(g, -.304, -.048, .092, .034)
+    mag = lambda q: [*curve([(.060, .030), (.062, -.040), (.076, -.100), (.098, -.150)], 14 if q else 6), *curve([(.156, -.128), (.140, -.084), (.132, -.036), (.130, .030)], 14 if q else 6)]
+    g.part('magbody', lambda q: prism(mag(q), .0265, rim=.005), 'ice', group='mag', bevel=.001)
+    g.part('magfoot', lambda q: prism(poly((.090, -.146), (.156, -.120), (.164, -.136, .004), (.096, -.163, .004)), .033, rim=.004), 'shell2', group='mag')
+    g.part('handle', lambda q: merge(box(.018, .0080, .012, -.032, .078, .024), lathe([(-.044, .0062), (-.034, .0062)], .078, 0, 28 if q else 10, axis='x', at=.024)), 'accent', group='bolt', bevel=.0012)
+    sight = reflex(g, .040, .1047, 'ring', 0x7fe4ff)
+    g.paint('shell2', lambda f, u, x: (f + u * .9 > .196) & (f + u * .9 < .214), 'shell')
+    g.paint('accent', lambda f, u, x: (f + u * .9 > .220) & (f + u * .9 < .2255), 'shell')
+    # Snowflake: three crossing strokes
+    def flake(f, u, x):
+        a, b = f + .100, u - .071
+        r, t = np.hypot(a, b), np.arctan2(b, a)
+        return (r < .0125) & (abs(np.sin(t * 3)) * r < .0024)
+    g.paint('shell2', flake, 'shell')
+    g.seam(-.060, only='shell', lean=.4)
+    g.line([(-.130, .057), (.140, .050)], 'lr', only='shell')
+    for f, u in ((-.138, .072), (.160, .046)): g.screw(f, u, .0036, 'lr', 'shell')
+    g.text('03', .006, .0500, .0165, 'l', 'shell2', 'shell')
+    g.text('03', -.030, .0500, .0165, 'r', 'shell2', 'shell')
+    g.places['sight'] = sight
+    return g, m
+
+
+def drumgun():
+    """Trống Đồng: a short, round-shouldered gun built around its magazine, a bronze drum with a star at its heart."""
+    m = BASE | dict(shell=shell(0x8f4460), shell2=shell(0x2d2536, wear=.3), accent=shell(0xf0c060, wear=.2), bronze=dict(c=0xb07c3a, r=.38, m=.55, wear=.35, under=0xe8c078, edge=.6), relief=dict(c=0x5a3a1c, r=.6, m=.3, wear=0))
+    g = Gun('drumgun', muzzle=(0, .062, -.500), gripL=(0, -.010, -.262), home=(0, 0, -.122))
+    grip(g)
+    g.part('core', lambda q: bar(octa(.042, .028, .094, .5, .3), -.110, .220), 'metal')
+    g.part('lower', lambda q: prism(poly((-.120, .056), (-.108, .034, .006), (-.030, .022, .010), (.030, .026), (.074, .026), (.080, .010, .004), (.164, .010, .004), (.170, .030), (.206, .038), (.212, .056)), .046, rim=.005), 'poly', cut=[lambda q: box(.032, .08, .070, 0, 0, .122)])
+    g.part('shell', lambda q: prism(poly((-.140, .062, .010), (-.110, .044, .010), (.040, .038), (.200, .038, .008), (.226, .062, .010), (.204, .0965, .014), (-.106, .0965, .020), (-.140, .084, .010)), .0580, rim=.0150, where=lambda f, u: u > .058), 'shell',
+           cut=[lambda q: prism(poly((.004, .062, .004), (.076, .062, .004), (.076, .084, .004), (.004, .084, .004)), .03, .033)])
+    g.part('port', lambda q: prism(poly((.006, .064), (.076, .064), (.076, .082), (.006, .082)), .004, .0232), 'steel', bevel=.0008)
+    # Barrel: cooling rings under a bronze cap
+    prof = [(.212, .0190)]
+    for i in range(9): prof += [(.222 + i * .0215, .0170), (.223 + i * .0215, .0245), (.2325 + i * .0215, .0245), (.2335 + i * .0215, .0170)]
+    g.part('rings', tube(prof + [(.424, .0170)], .062, lo=18), 'metal', bevel=.0008, lo_bevel=False)
+    g.part('barrel', tube([(.420, .0135), (.450, .0135)], .062), 'metal', bevel=.0007)
+    g.part('bell', tube([(.440, .0160), (.456, .0190), (.484, .0222), (.500, .0262)], .062, lo=20, hi=64), 'bronze', bevel=.0012, cut=[lambda q: lathe([(.470, .0110), (.501, .0200)], .062, 0, 48 if q else 16)])
+    g.part('post', lambda q: prism(poly((.404, .080), (.420, .080), (.417, .104, .003), (.408, .104, .003)), .0060), 'poly')
+    g.part('fore', lambda q: prism(poly((.222, .044), (.300, .044), (.302, .030, .006), (.284, .004, .014), (.286, -.050, .010), (.270, -.066, .008), (.246, -.064, .008), (.240, -.040, .012), (.244, .000, .014), (.226, .026, .006)), .034, rim=.010, rseg=3 if q else 2), 'shell2', bevel=.001, lo_bevel=False)
+    for i in range(3): g.line([(.23, -.010 - i * .017), (.30, -.010 - i * .017)], 'lr', .0040, 'fore')
+    rail(g, -.080, .150, .0965)
+    # Stock
+    g.part('stock', lambda q: prism(poly((-.120, .044, .006), (-.120, .088, .008), (-.262, .084, .008), (-.268, -.050, .010), (-.232, -.054, .012), (-.196, .010, .024), (-.150, .034, .014)), .044, rim=.014), 'shell2')
+    g.part('butt', lambda q: prism(poly((-.258, .086, .004), (-.272, .086, .006), (-.278, -.054, .006), (-.262, -.054, .004)), .046, rim=.006), 'bronze')
+    # The drum
+    F, U, R = .122, -.052, .0660
+    turn = lambda prof: lambda q: lathe(prof, U, 0, 72 if q else 28, axis='x', at=F)
+    g.part('drum', turn([(-.0270, R - .008), (-.0235, R - .001), (-.0195, R), (.0195, R), (.0235, R - .001), (.0270, R - .008)]), 'bronze', group='mag', bevel=.0012)
+    g.part('heads', lambda q: both(lambda s: lathe(sorted([(s * .0260, .0540), (s * .0292, .0525)]), U, 0, 72 if q else 28, axis='x', at=F)), 'bronze', group='mag', bevel=.0010)
+    g.part('boss', lambda q: both(lambda s: lathe(sorted([(s * .0285, .0090), (s * .0325, .0070)]), U, 0, 40 if q else 14, axis='x', at=F)), 'steel', group='mag', bevel=.0010)
+    g.part('tower', lambda q: prism(poly((.094, -.010), (.150, -.010), (.150, .040), (.094, .040)), .0280, rim=.003), 'poly', group='mag')
+    polar = lambda f, u: (np.hypot(f - F, u - U), np.arctan2(u - U, f - F))
+    def star(f, u, x):
+        r, t = polar(f, u)
+        k = abs((t / (2 * math.pi) * 12) % 1 - .5) * 2
+        return (r < .012 + .0125 * k ** 1.3)
+    def circles(f, u, x):
+        r, t = polar(f, u)
+        teeth = (r > .0330) & (r < .0400) & (abs((t / (2 * math.pi) * 28) % 1 - .5) * 2 > (r - .0330) / .0070)
+        dots = np.hypot(r - .0455, (((t / (2 * math.pi) * 30) % 1) - .5) * 2 * math.pi * .0455 / 30) < .0021
+        return teeth | dots | (abs(r - .0305) < .0009) | (abs(r - .0420) < .0008) | (abs(r - .0492) < .0009)
+    g.paint('relief', circles, 'heads')
+    g.paint('accent', star, 'heads')
+    g.bump(lambda P, N: np.where(abs(N[:, 0]) < .3, np.cos(np.arctan2(P[:, 2] - U, P[:, 1] - F) * 40) * .0006, 0), 'drum')
+    g.part('handle', lambda q: merge(box(.018, .0085, .012, -.034, .078, .040), lathe([(-.047, .0068), (-.036, .0068)], .078, 0, 28 if q else 10, axis='x', at=.040)), 'accent', group='bolt', bevel=.0012)
+    sight = reflex(g, .026, .1027, 'arch', 0xffc24a)
+    # Livery: a woven band of diamonds, the pattern of Tempo's jacket
+    row = lambda f, u, u0, h: abs(((f + 1) / .018) % 1 - .5) * 2 + abs(u - u0) / h
+    g.paint('shell2', lambda f, u, x: abs(u - .0535) < .0072, 'shell')
+    g.paint('accent', lambda f, u, x: (row(f, u, .0535, .0062) < .85) & (row(f, u, .0535, .0062) > .40), 'shell')
+    g.paint('accent', lambda f, u, x: abs(f + .140 - (u - .06) * .4) < .0026, 'stock')
+    g.seam(-.060, only='shell', lean=-.2)
+    for f, u in ((-.126, .072), (.206, .066)): g.screw(f, u, .0038, 'lr', 'shell')
+    g.text('08', -.040, .0680, .0170, 'l', 'accent', 'shell')
+    g.text('08', -.040, .0680, .0170, 'r', 'accent', 'shell')
+    g.places['sight'] = sight
+    return g, m
+
+
+def revolver():
+    """Sấm Rền: a long eight-sided barrel, a heavy six-shot cylinder and a walnut handle."""
+    m = BASE | dict(shell=shell(0x6e4229, wear=.3), shell2=shell(0x3d2a20, wear=.3), accent=shell(0xe8c070, wear=.2), frame=dict(c=0x5c6670, r=.36, m=.70, wear=.5, under=0xb8c0c8, edge=.6))
+    g = Gun('revolver', muzzle=(0, .080, -.262), gripL=(-.012, -.025, -.008), home=(0, .0665, -.066))
+    C = .0665
+    out = lambda q: poly((-.040, .070, .008), (.006, .064, .006), (.014, .030, .010), (.010, .004, .012), (.004, -.034, .016), (.004, -.074, .010), (-.006, -.088, .008), (-.050, -.082, .010), (-.052, -.066, .010), (-.034, -.018, .024), (-.040, .024, .012), (-.054, .052, .008))
+    g.part('grip', lambda q: prism(out(q), .0330, rim=.0100, rseg=6 if q else 2, where=lambda f, u: u < .050), 'shell', bevel=.001, lo_bevel=False)
+    def scales(P, N):
+        x, fo, u = P.T
+        a, b = (fo * .9 + u * .42) * 480, (fo * .42 - u * .9) * 480
+        return ((abs((a + b) % 2 - 1) + abs((a - b) % 2 - 1)) / 2 - .5) * .0010 * (abs(N[:, 0]) > .6) * step(-.066, -.058, u) * (1 - step(-.012, -.004, u))
+    g.bump(scales, 'grip')
+    g.part('medal', lambda q: both(lambda s: lathe(sorted([(s * .0150, .0062), (s * .0176, .0055)]), .012, 0, 32 if q else 12, axis='x', at=-.012)), 'accent', bevel=.0006)
+    g.part('frame', lambda q: prism(poly((-.044, .058, .006), (-.020, .040, .008), (.030, .036, .006), (.100, .038, .004), (.112, .050, .004), (.112, .092), (.100, .1000), (-.004, .1000, .004), (-.024, .090, .006), (-.046, .078, .008)), .0290, rim=.0055, where=lambda f, u: u > .080 or u < .044 or f < .03), 'frame',
+           cut=[lambda q: prism(poly((.040, .0435, .002), (.0925, .0435, .002), (.0925, .0920, .002), (.040, .0920, .002)), .1)])
+    g.part('guard', lambda q: prism(strap_line([(.010, .012), (.022, -.002), (.050, -.005), (.070, .002), (.078, .018), (.080, .040)], .0055), .0120), 'frame', bevel=.0014)
+    g.part('trigger', lambda q: prism(strap_line(curve([(.042, .042), (.034, .024), (.043, .006)], 12 if q else 6), .0055), .0076), 'steel', bevel=.0012)
+    # Barrel: flat sides, a full lug underneath, vents under the top rib
+    g.part('barrel', lambda q: bar(octa(.0270, .066, .0945, .6, .4), .106, .262), 'frame', bevel=.0014, cut=[lambda q: lathe([(.236, .0072), (.30, .0072)], .080, 0, 40 if q else 14)])
+    g.part('lug', lambda q: prism(poly((.104, .042, .004), (.226, .046, .008), (.250, .066, .006), (.104, .068)), .0205, rim=.005), 'shell2')
+    g.part('rib', lambda q: prism(poly((.094, .0930), (.258, .0930), (.252, .1020, .003), (.094, .1020)), .0105), 'frame', cut=[lambda q, s=s: prism(s, .1) for s in slots(.112, .244, 5, .0945, .0990, 0, .35, .001)])
+    g.part('bore', tube([(.225, .0075), (.240, .0075)], .080, lo=10), 'dark', bevel=0, uvk=.4)
+    # Cylinder: turns about u = C
+    flutes = [lambda q, i=i: lathe([(.070, .0052), (.100, .0052)], C + .0262 * math.sin(i * math.pi / 3), .0262 * math.cos(i * math.pi / 3), 24 if q else 8) for i in range(6)]
+    g.part('cylinder', tube([(.0440, .0205), (.0460, .0232), (.0850, .0232), (.0890, .0205)], C, lo=24, hi=72), 'frame', group='mag', cut=flutes, bevel=.0008)
+    g.part('cases', lambda q: merge(*[lathe([(.0418, .0058), (.0445, .0058)], C + .0145 * math.sin((i + .5) * math.pi / 3), .0145 * math.cos((i + .5) * math.pi / 3), 20 if q else 8) for i in range(6)]), 'brass', group='mag', bevel=0)
+    g.part('rod', tube([(.030, .0040), (.100, .0040)], C, lo=8), 'steel', group='mag', bevel=0)
+    g.part('hammer', lambda q: prism(poly((-.018, .072), (-.014, .098, .003), (-.030, .108, .003), (-.046, .110, .003), (-.044, .102, .003), (-.034, .096, .005), (-.034, .072)), .0082, rim=.0015), 'steel', group='bolt', bevel=.0008)
+    g.part('rear', lambda q: prism(poly((.000, .0990), (.018, .0990), (.014, .1085), (.000, .1085)), .0200), 'metal', bevel=.0008, cut=[lambda q: box(.0066, .012, .1, 0, .1105, .01)])
+    g.part('front', lambda q: prism(poly((.226, .1010), (.252, .1010), (.246, .1110, .002), (.240, .1110)), .0042), 'accent', bevel=.0006)
+    g.paint('accent', lambda f, u, x: (abs(f - .114) < .0016) | (abs(f - .119) < .0009), 'barrel')
+    # Lightning along the barrel
+    zig = lambda f: .0800 + .0042 * (np.abs(((f - .130) / .026) % 1 - .5) * 4 - 1)
+    g.paint('accent', lambda f, u, x: (abs(u - zig(f)) < .0012) & (f > .130) & (f < .222) & (abs(x) > .012), 'barrel')
+    for f, u in ((.028, .046), (-.012, .066), (.104, .046)): g.screw(f, u, .0030, 'lr', 'frame')
+    g.places['sight'] = (0, .1068, 0)
+    return g, m
+
+
+def mpistol():
+    """Liên Thanh: a square machine pistol with a caged muzzle, a stub of a brace and a magazine twice the length of its handle."""
+    m = BASE | dict(shell=shell(0xa27c42), shell2=shell(0x3a3f45, wear=.35), accent=shell(0xf4efe2, wear=.2))
+    g = Gun('mpistol', muzzle=(0, .076, -.236), gripL=(-.012, -.025, -.008), home=(0, 0, 0))
+    out = lambda q: poly((-.048, .050, .004), (.020, .050), (.020, .016, .006), (.012, -.006, .010), (.004, -.040, .012), (-.004, -.074, .004), (-.050, -.072, .005), (-.034, -.016, .016), (-.040, .020, .010))
+    g.part('grip', lambda q: prism(out(q), .0330, rim=.0080, rseg=6 if q else 2, where=lambda f, u: u < .040), 'poly', bevel=.001, lo_bevel=False)
+    for i in range(5): g.line([(-.06, -.010 - i * .012), (.03, -.004 - i * .012)], 'lr', .0030, 'grip')
+    g.part('guard', lambda q: prism(strap_line([(.012, .012), (.024, -.004), (.054, -.006), (.074, .000), (.082, .016), (.084, .044)], .0060), .0140), 'poly', bevel=.0014)
+    g.part('trigger', lambda q: prism(strap_line(curve([(.040, .048), (.034, .028), (.042, .010)], 12 if q else 6), .0055), .0080), 'accent', bevel=.0012)
+    g.part('lower', lambda q: prism(poly((-.064, .046, .004), (-.058, .062), (.160, .062), (.158, .036, .004), (.140, .030, .004), (.090, .030, .004), (.078, .042), (.010, .044)), .0340, rim=.004), 'shell2')
+    g.part('shell', lambda q: prism(poly((-.070, .062, .004), (-.074, .094, .006), (-.058, .1040, .004), (.146, .1040, .006), (.164, .092, .004), (.164, .058)), .0400, rim=.0065), 'shell',
+           cut=[lambda q: prism(poly((.040, .070, .002), (.092, .070, .002), (.092, .088, .002), (.040, .088, .002)), .02, .023), lambda q: box(.0110, .014, .100, 0, .104, .020)] +
+               [lambda q, s=s: both(lambda k: prism(s, .004, k * .0205)) for s in slots(-.060, -.022, 4, .066, .092, .008, .44, .001)])
+    g.part('port', lambda q: prism(poly((.041, .071), (.091, .071), (.091, .087), (.041, .087)), .004, .0150), 'steel', bevel=.0006)
+    # Caged muzzle
+    g.part('cage', lambda q: bar(octa(.0340, .056, .0980, .5, .5), .160, .228), 'shell2', bevel=.0015, cut=[lambda q, s=s: prism(s, .1) for s in slots(.170, .222, 3, .066, .088, .006, .5, .002)] + [lambda q: lathe([(.15, .0105), (.25, .0105)], .076, 0, 32 if q else 12)])
+    g.part('barrel', tube([(.150, .0082), (.236, .0082)], .076, lo=12), 'metal', bevel=.0006, cut=[lambda q: lathe([(.215, .0050), (.25, .0050)], .076, 0, 24 if q else 10)])
+    g.part('brace', lambda q: prism(poly((-.066, .066), (-.066, .092), (-.094, .090, .005), (-.098, .040, .006), (-.086, .038, .004), (-.082, .066, .006)), .0260, rim=.005), 'rubber')
+    g.part('knob', lambda q: merge(box(.0095, .010, .016, 0, .1060, .040), lathe([(.1090, .0075), (.1150, .0068)], 0, 0, 24 if q else 10, axis='u', at=.040)), 'steel', group='bolt', bevel=.0008)
+    g.part('rear', lambda q: prism(poly((-.066, .1020), (-.048, .1020), (-.050, .1215, .002), (-.064, .1215, .002)), .0230), 'metal', bevel=.0008, cut=[lambda q: box(.0085, .014, .1, 0, .1215, -.05)])
+    g.part('front', lambda q: prism(poly((.134, .1020), (.152, .1020), (.148, .1190, .002), (.140, .1190, .002)), .0044), 'metal', bevel=.0006)
+    g.plain('glow', 0xffb040, lambda q: lathe([(.1385, .0013), (.1405, .0013)], .1165, 0, 10), 0)
+    g.part('magbody', lambda q: prism(poly((-.038, .040), (.008, .040), (-.006, -.040), (-.012, -.150), (-.050, -.146), (-.046, -.040)), .0230, rim=.002), 'metal', group='mag', bevel=.0010, uvk=.7)
+    g.part('magfoot', lambda q: prism(poly((-.056, -.142, .003), (-.006, -.147, .004), (-.006, -.160, .004), (-.056, -.155, .004)), .0300, rim=.004), 'shell', group='mag')
+    for i in range(4): g.line([(-.060, -.088 - i * .014), (.000, -.088 - i * .014)], 'lr', .0030, 'magbody')
+    haz = lambda f, u: np.floor((f - u * .8) / .0085) % 2 == 0
+    g.paint('shell2', lambda f, u, x: haz(f, u) & (f > .102) & (f < .150) & (u > .066) & (u < .096), 'shell')
+    for f, u in ((-.052, .054), (.030, .052), (.146, .046)): g.screw(f, u, .0032, 'lr', 'lower')
+    g.text('09', .010, .0740, .0140, 'l', 'accent', 'shell')
+    g.text('09', -.014, .0740, .0140, 'r', 'accent', 'shell')
+    g.places['sight'] = (0, .1175, 0)
+    return g, m
+
+
+ALL = dict(ar=ar, smg=smg, pdw=pdw, lmg=lmg, shotgun=shotgun, br=br, dmr=dmr, sniper=sniper, pistol=pistol, carbine=carbine, drumgun=drumgun, revolver=revolver, mpistol=mpistol)
 
 if __name__ == '__main__':
     here = os.path.dirname(os.path.abspath(__file__))

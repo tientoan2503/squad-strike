@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../core/defs';
 import { file, picture } from '../core/files';
+import { finish } from './finishes';
 import { glow, sketch } from './sketch';
 
 /** Guns point along -z. The origin is the pistol grip, where the right hand holds. */
@@ -51,7 +52,7 @@ async function fetchKit(id: string): Promise<Kit> {
   for (let i = 0; i < s.length; i++) zip[i] = s.charCodeAt(i);
   const buf = await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
   const size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))) as Head;
-  const skin = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1 });
+  const skin = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap: surface, metalnessMap: surface, roughness: 1, metalness: 1, userData: { patch: finish(id) } });
   return { head, geo: head.parts.map((p) => geometry(buf, 4 + size, p)), skin };
 }
 function geometry(buf: ArrayBuffer, at: number, h: Piece) {

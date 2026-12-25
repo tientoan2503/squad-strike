@@ -20,6 +20,7 @@ export const REGEN = { delay: 5000, rate: 18, fastDelay: 2500, fastRate: 36 };
  * dmg: per pellet. head: headshot multiplier. range: metres before falloff starts.
  * spread / ads: cone half-angle (radians) from the hip / aiming.
  * up / side: how far one shot throws the view (radians); climb: shots until the gun stops rising and starts to wander.
+ * sidearm: held in both hands in front of the body. quiet: silenced, with a soft report and almost no flash.
  * bolt: milliseconds spent working the bolt after a shot, during which the sight comes off the eye.
  */
 export const WEAPONS = {
@@ -31,7 +32,11 @@ export const WEAPONS = {
   pdw: { name: 'TZ-4 Mạch Vòng', kind: 'Súng tự vệ', dmg: 22, head: 1.5, rpm: 700, mag: 36, reload: 2.0, auto: true, pellets: 1, spread: 0.025, ads: 0.006, adsFov: 52, up: 0.0118, side: 0.006, climb: 9, range: 36 },
   br: { name: 'G58 Nanh Hổ', kind: 'Súng trường nặng', dmg: 37, head: 1.7, rpm: 390, mag: 20, reload: 2.3, auto: true, pellets: 1, spread: 0.032, ads: 0.005, adsFov: 45, up: 0.026, side: 0.011, climb: 6, range: 60 },
   dmr: { name: 'S21 Mắt Ưng', kind: 'Súng trường thiện xạ', dmg: 56, head: 2.0, rpm: 190, mag: 12, reload: 2.1, auto: false, pellets: 1, spread: 0.04, ads: 0.0012, adsFov: 28, up: 0.034, side: 0.009, climb: 6, range: 110, scope: true },
-  pistol: { name: 'P45 Dự Phòng', kind: 'Súng lục', dmg: 30, head: 1.9, rpm: 360, mag: 12, reload: 1.3, auto: false, pellets: 1, spread: 0.02, ads: 0.005, adsFov: 58, up: 0.021, side: 0.007, climb: 6, range: 25 },
+  carbine: { name: 'C3 Sương Giá', kind: 'Súng trường giảm thanh', dmg: 23, head: 1.7, rpm: 750, mag: 30, reload: 2.1, auto: true, pellets: 1, spread: 0.022, ads: 0.0035, adsFov: 50, up: 0.0128, side: 0.0055, climb: 9, range: 42, quiet: true },
+  drumgun: { name: 'D8 Trống Đồng', kind: 'Tiểu liên băng trống', dmg: 26, head: 1.4, rpm: 600, mag: 50, reload: 2.8, auto: true, pellets: 1, spread: 0.03, ads: 0.008, adsFov: 55, up: 0.0135, side: 0.0065, climb: 10, range: 30 },
+  pistol: { name: 'P45 Dự Phòng', kind: 'Súng lục', dmg: 30, head: 1.9, rpm: 360, mag: 12, reload: 1.3, auto: false, pellets: 1, spread: 0.02, ads: 0.005, adsFov: 58, up: 0.021, side: 0.007, climb: 6, range: 25, sidearm: true },
+  revolver: { name: 'R6 Sấm Rền', kind: 'Súng lục ổ quay', dmg: 55, head: 2, rpm: 150, mag: 6, reload: 2.2, auto: false, pellets: 1, spread: 0.024, ads: 0.003, adsFov: 52, up: 0.05, side: 0.01, climb: 6, range: 40, sidearm: true },
+  mpistol: { name: 'A9 Liên Thanh', kind: 'Súng lục liên thanh', dmg: 17, head: 1.5, rpm: 900, mag: 20, reload: 1.7, auto: true, pellets: 1, spread: 0.036, ads: 0.014, adsFov: 60, up: 0.013, side: 0.0095, climb: 8, range: 15, sidearm: true },
 };
 
 /** Thrown and fired projectiles. impact: goes off on first contact, otherwise after `fuse` seconds. */
@@ -154,25 +159,25 @@ export const AGENTS = {
   cuvo: {
     name: 'Strix', role: 'scout', line: 'Một viên là đủ. Viên thứ hai chỉ để chắc ăn.',
     tip: 'Dùng móc kéo lên chỗ cao, bắn một phát rồi đổi vị trí trong lúc lên đạn. Cất súng lục sẵn cho lúc bị áp sát.', hard: 3,
-    hp: 135, speed: 5.2, weapons: ['sniper', 'pistol'], color: 0x5f9a5e, skills: kit('mine', 'scan', 'grapple', 'pierce'),
+    hp: 135, speed: 5.2, weapons: ['sniper', 'revolver'], color: 0x5f9a5e, skills: kit('mine', 'scan', 'grapple', 'pierce'),
     passive: { id: 'mark', name: 'Đánh dấu', desc: 'Địch trúng đạn bị lộ vị trí cho cả đội 2,5 giây.' },
   },
   ung: {
     name: 'Falcon', role: 'scout', line: 'Đánh từ trên cao, và luôn mang theo cả bầu trời.',
     tip: 'Bật phản lực để nhìn qua vật che, gọi pháo ép địch rời chỗ nấp rồi bắn khi họ chạy ra.', hard: 2,
-    hp: 140, speed: 5.4, weapons: ['dmr', 'pistol'], color: 0x3a80d0, skills: kit('jet', 'strike', 'gust', 'feather'),
+    hp: 140, speed: 5.4, weapons: ['dmr', 'revolver'], color: 0x3a80d0, skills: kit('jet', 'strike', 'gust', 'feather'),
     passive: { id: 'steady', name: 'Vững tay', desc: 'Bắn chính xác cả khi đang trên không.' },
   },
   voithep: {
     name: 'Mammoth', role: 'guard', line: 'Nặng gần hai tạ tính cả giáp. Chỗ anh ta đứng là chiến tuyến.',
     tip: 'Đi đầu, dựng khiên cho đồng đội bắn từ phía sau. Tường thép dùng để chặn đường rút của địch.', hard: 1,
-    hp: 195, speed: 4.7, weapons: ['lmg', 'pistol'], color: 0xb08a4a, skills: kit('shield', 'slam', 'bastion', 'bulwark'),
+    hp: 195, speed: 4.7, weapons: ['lmg', 'mpistol'], color: 0xb08a4a, skills: kit('shield', 'slam', 'bastion', 'bulwark'),
     passive: { id: 'plate', name: 'Giáp chống nổ', desc: 'Giảm 40% sát thương từ mọi vụ nổ.' },
   },
   role: {
     name: 'Relay', role: 'guard', line: 'Thứ gì có mạch điện thì hoặc nghe lời ông, hoặc tắt ngúm.',
     tip: 'Đặt ụ súng ở góc địch phải quay lưng lại mới bắn được. Thả bọ trước khi vào phòng kín.', hard: 2,
-    hp: 155, speed: 5.1, weapons: ['pdw', 'pistol'], color: 0xe5b022, skills: kit('turret', 'emp', 'bug', 'lockdown'),
+    hp: 155, speed: 5.1, weapons: ['pdw', 'mpistol'], color: 0xe5b022, skills: kit('turret', 'emp', 'bug', 'lockdown'),
     passive: { id: 'quick', name: 'Tay nghề', desc: 'Nạp đạn nhanh hơn 30%.' },
   },
   hoaho: {
@@ -184,7 +189,7 @@ export const AGENTS = {
   suong: {
     name: 'Mist', role: 'control', line: 'Cô không giấu mình trong sương. Sương đi theo cô.',
     tip: 'Che mây lên góc bắn tỉa của địch trước khi đội băng qua. Vách băng còn dùng để cứu đồng đội đang bị đuổi.', hard: 2,
-    hp: 150, speed: 5.3, weapons: ['ar', 'pistol'], color: 0x79c4e6, skills: kit('cloud', 'icewall', 'fogline', 'blizzard'),
+    hp: 150, speed: 5.3, weapons: ['carbine', 'pistol'], color: 0x79c4e6, skills: kit('cloud', 'icewall', 'fogline', 'blizzard'),
     passive: { id: 'cold', name: 'Quen giá rét', desc: 'Không bao giờ bị làm chậm.' },
   },
   sen: {
@@ -196,7 +201,7 @@ export const AGENTS = {
   cong: {
     name: 'Tempo', role: 'support', line: 'Tiếng đầu gọi quân, tiếng thứ hai tiễn khách.',
     tip: 'Đặt trống ở nơi đội định giữ, bọc giáp ngay trước lúc xông lên. Trống trận mạnh nhất khi cả đội đứng gần nhau.', hard: 1,
-    hp: 165, speed: 5.1, weapons: ['pdw', 'pistol'], color: 0xd6588a, skills: kit('drum', 'aegis', 'daze', 'warcry'),
+    hp: 165, speed: 5.1, weapons: ['drumgun', 'pistol'], color: 0xd6588a, skills: kit('drum', 'aegis', 'daze', 'warcry'),
     passive: { id: 'beat', name: 'Giữ nhịp', desc: 'Mỗi lần bạn hạ địch, cả đội được nạp thêm 6% chiêu cuối.' },
   },
 };

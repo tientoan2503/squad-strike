@@ -6,17 +6,27 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import type { ViewModel } from '../weapons/viewmodel';
 import type { Quality } from './quality';
 
+/** Shadows are drawn on request only (the map never moves), but the gun moves every frame. */
+class GunPass extends RenderPass {
+  shadows = false;
+  render(...a: Parameters<RenderPass['render']>) {
+    // A request that finds no shadow light stays open, and the map would then redraw its shadows instead.
+    if (this.shadows) a[0].shadowMap.needsUpdate = true;
+    super.render(...a);
+  }
+}
+
 /** Draws the world with the first-person gun on top. Low quality draws straight to the screen; the others go through a buffer with a wider range of light. */
 export class Pipeline {
   private composer: EffectComposer | null = null;
   private bloom: UnrealBloomPass | null = null;
   private main: RenderPass;
-  private gun: RenderPass;
+  private gun: GunPass;
   private output = new OutputPass();
 
   constructor(private renderer: THREE.WebGLRenderer, private quality: Quality, private scene: THREE.Scene, private vm: ViewModel) {
     this.main = new RenderPass(scene, vm.camera);
-    this.gun = new RenderPass(vm.scene, vm.camera);
+    this.gun = new GunPass(vm.scene, vm.camera);
     this.gun.clear = false;
     this.gun.clearDepth = true;
     this.build();
@@ -26,7 +36,9 @@ export class Pipeline {
     this.composer?.dispose();
     this.bloom?.dispose();
     this.composer = this.bloom = null;
-    const { post, bloom } = this.quality.spec;
+    const { post, bloom, moving } = this.quality.spec;
+    this.gun.shadows = !!post && moving > 0;
+    this.vm.setShadows(this.gun.shadows);
     if (!post) return;
     this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: post }));
     this.composer.addPass(this.main);
