@@ -1,8 +1,8 @@
 import { sound } from './audio';
-import { AGENTS, FOE, KEYS, LIMITS, OWN, ROLES, SQUAD, TEAMS, WEAPONS, partDamage } from './defs';
+import { AGENTS, FOE, KEYS, LIMITS, OWN, ROLES, SQUAD, TEAMS, WEAPONS } from './defs';
+import { demo } from './demo';
 import { css, el } from './dom';
 import { url } from './files';
-import { PART } from './hud';
 import { icon, level } from './icons';
 import type { Player, RoomInfo } from './match';
 import { LEVELS, type Level } from './quality';
@@ -11,9 +11,9 @@ import { MAP_INFO } from './world';
 export interface RoomRow { code: string; mode: string; map: string; phase: string; n: number; host: string }
 export const MODES: Record<string, string> = { tdm: 'Đấu đội', squad: 'Chọn vai 5v5', ffa: 'Hỗn chiến' };
 const MODE_DESC: Record<string, string> = {
-  tdm: `Hai đội, ai thích nhân vật nào thì chọn nhân vật đó. Đội hạ đủ ${LIMITS.tdm} địch trước thì thắng.`,
-  squad: `Hai đội ${SQUAD} người, mỗi người giữ một vai trò khác nhau, chỗ trống có bot lo. Đội hạ đủ ${LIMITS.squad} địch trước thì thắng.`,
-  ffa: `Mỗi người một phe, ai hạ đủ ${LIMITS.ffa} địch trước thì thắng.`,
+  tdm: `Tự do chọn nhân vật. Đội hạ đủ ${LIMITS.tdm} địch thắng.`,
+  squad: `Mỗi người một vai, bot lấp chỗ trống. Đội hạ đủ ${LIMITS.squad} địch thắng.`,
+  ffa: `Một mình chống tất cả. Hạ đủ ${LIMITS.ffa} địch thắng.`,
 };
 const PHASE: Record<string, string> = { lobby: 'Đang chờ', pick: 'Đang chọn vai', play: 'Đang đấu', end: 'Vừa xong' };
 
@@ -43,8 +43,12 @@ export class Ui {
   private err = el('p', { class: 'err', role: 'alert' });
   private rooms = el('ul', { class: 'rooms' });
   private shareBox?: HTMLElement;
+  /** Runs an action that shows the player's name to others, or asks for a name first. */
+  private named: (go: () => void) => void = (go) => go();
   private view = '';
   private tab: 'team' | 'agent' = 'team';
+  /** Which tile of the agent sheet is open; kept while browsing agents, so kits can be compared. */
+  private card = 0;
   mode = 'tdm';
   map = 'depot';
   agent = 'loi';
@@ -67,29 +71,39 @@ export class Ui {
   /** taken: agents that cannot be chosen, with the name of whoever holds the role. */
   private roster(selected: string, pick: (id: string) => void, taken: Record<string, string> = {}, off = false) {
     return el('div', { class: 'roster', role: 'radiogroup', 'aria-label': 'Chọn nhân vật' }, ...CAST.map(([role, ids]) =>
-      el('div', { class: `group${taken[role] ? ' taken' : ''}` }, el('p', {}, ROLES[role].name, taken[role] && el('span', {}, ` ${taken[role]}`)), ...ids.map((id) =>
+      el('div', { class: `group${taken[role] ? ' taken' : ''}`, role: 'group', 'aria-label': `${ROLES[role].name}: ${ROLES[role].desc}` },
+        el('div', { class: 'head' }, icon(role), el('b', {}, ROLES[role].name), el('span', {}, taken[role] || ROLES[role].desc)), ...ids.map((id) =>
         el('button', { type: 'button', role: 'radio', 'data-id': id, 'aria-checked': String(id === selected), disabled: off || !!taken[role], style: `--hero:${css(AGENTS[id].color)}`, onclick: () => { sound.unlock(); sound.ui(); pick(id); } },
           this.face(id), el('b', {}, AGENTS[id].name))))));
   }
 
+  /** The kit as a row of tiles. Only the tile under the pointer (or focus) explains itself, in the box below the row. */
   private sheet(id: string) {
     const a = AGENTS[id], w = WEAPONS[a.weapons[0]], dps = Math.round((w.dmg * w.pellets * w.rpm) / 60);
     const meter = (label: string, k: number, text: string) => el('div', { class: 'meter' }, el('span', {}, label), el('i', { style: `--k:${Math.max(0.04, Math.min(1, k)).toFixed(2)}` }), el('span', {}, text));
-    const skill = (s: (typeof a.skills)[0], i: number) => el('li', { class: s.ult ? 'ult' : '' },
-      el('div', { class: 'pic' }, icon(s.id), el('kbd', {}, KEYS[i])),
-      el('div', {}, el('b', {}, s.name, el('span', {}, s.ult ? ' chiêu cuối' : ` hồi ${s.cd} giây`)), el('p', {}, s.desc)));
+    const secs = (n: number) => `${n.toLocaleString('vi')} giây`;
+    const cards = [
+      ...a.skills.map((s, i) => ({ id: s.id, pic: icon(s.id), key: KEYS[i], name: s.name, desc: s.desc, ult: !!s.ult, facts: [s.ult ? 'Chiêu cuối' : `Hồi ${secs(s.cd)}`, s.dur > 1 ? `Kéo dài ${secs(s.dur)}` : ''] })),
+      { id: '', pic: icon('passive'), key: '', name: a.passive.name, desc: a.passive.desc, ult: false, facts: ['Nội tại, luôn có hiệu lực'] },
+      { id: '', pic: icon('tip'), key: '', name: 'Cách chơi', desc: a.tip, ult: false, facts: [] },
+    ];
+    const detail = el('div', { class: 'detail', role: 'status' });
+    const tiles = cards.map((c, i) => el('button', { type: 'button', class: c.ult ? 'ult' : '', 'aria-label': c.name, onpointerenter: () => show(i), onfocus: () => show(i), onclick: () => show(i) }, c.pic, c.key && el('kbd', {}, c.key)));
+    const show = (i: number) => {
+      this.card = i;
+      const c = cards[i];
+      tiles.forEach((t, j) => t.setAttribute('aria-pressed', String(i === j)));
+      detail.replaceChildren(...(c.id ? [demo(c.id, a.color)] : []), el('b', {}, c.name), el('p', {}, c.desc), el('p', { class: 'facts' }, ...c.facts.filter(Boolean).map((f) => el('span', {}, f))));
+    };
+    show(this.card);
     return el('section', { class: 'sheet', style: `--hero:${css(a.color)}` },
+      el('p', { class: 'role' }, icon(a.role), ROLES[a.role].name, level(a.hard)),
       el('h2', {}, a.name),
-      el('p', { class: 'role' }, ROLES[a.role].name, level(a.hard)),
-      el('p', { class: 'line' }, a.line),
-      el('ul', { class: 'kit' }, ...a.skills.map(skill)),
-      el('p', { class: 'passive' }, el('b', {}, `Nội tại: ${a.passive.name}. `), a.passive.desc),
+      el('div', { class: 'tiles' }, ...tiles), detail,
       el('div', { class: 'meters' },
         meter('Máu', a.hp / 195, String(a.hp)), meter('Tốc độ', (a.speed - 4) / 1.9, `${a.speed.toLocaleString('vi')} m/s`),
         meter('Hoả lực', Math.sqrt(dps / 270), `${dps}/giây`), meter('Tầm bắn', Math.sqrt(w.range / 220), `${w.range} m`)),
-      el('p', { class: 'gun' }, `${w.kind} ${w.name}. ${w.mag} viên, nạp ${w.reload.toLocaleString('vi')} giây.${w.bolt ? ' Phải lên đạn sau mỗi phát.' : ''}`),
-      el('dl', { class: 'parts', title: 'Sát thương mỗi viên trúng từng bộ phận' }, ...Object.entries(PART).map(([part, label]) => el('div', {}, el('dt', {}, label), el('dd', {}, String(Math.round(partDamage(w, part))))))),
-      el('p', { class: 'tip' }, a.tip));
+      el('p', { class: 'gun' }, el('b', {}, w.name), el('span', {}, `${w.kind}, ${w.mag} viên`)));
   }
   /** One line with the kit of an agent, for places without room for the full sheet. */
   private brief(id: string) {
@@ -130,19 +144,23 @@ export class Ui {
     this.over.hidden = true;
     this.plates.replaceChildren();
     this.err.textContent = '';
-    const name = el('input', { id: 'name', maxlength: 16, autocomplete: 'off', spellcheck: 'false', placeholder: 'Tên của bạn' });
+    const name = el('input', { id: 'name', maxlength: 16, autocomplete: 'off', spellcheck: 'false', placeholder: 'Nhập tên của bạn', 'aria-describedby': 'nameless' });
     name.value = this.name;
-    name.addEventListener('input', () => { this.name = name.value; this.act.rename(name.value); });
+    const namer = el('div', { class: 'namer' }, el('label', { for: 'name' }, icon('pen'), 'Tên của bạn'), name, el('p', { id: 'nameless', role: 'alert' }));
+    const check = (text = '') => { namer.classList.toggle('empty', !name.value.trim()); namer.lastElementChild!.textContent = text; };
+    check();
+    name.addEventListener('input', () => { this.name = name.value; this.act.rename(name.value); check(); });
+    this.named = (go: () => void) => { if (name.value.trim()) go(); else { check('Nhập tên để đồng đội nhận ra bạn'); name.focus(); } };
     const code = el('input', { id: 'code', maxlength: 4, autocomplete: 'off', spellcheck: 'false', placeholder: 'Mã phòng', 'aria-label': 'Mã phòng' });
-    const join = el('form', { class: 'join', onsubmit: (e: Event) => { e.preventDefault(); sound.unlock(); if (code.value.trim().length === 4) this.act.join(code.value); else this.error('Mã phòng gồm 4 chữ cái.'); } },
+    const join = el('form', { class: 'join', onsubmit: (e: Event) => { e.preventDefault(); sound.unlock(); if (code.value.trim().length === 4) this.named(() => this.act.join(code.value)); else this.error('Mã phòng gồm 4 chữ cái.'); } },
       code, el('button', { type: 'submit' }, 'Vào phòng'));
     this.screen.className = 'screen home';
     this.screen.replaceChildren(
-      el('header', {}, el('h1', {}, 'Squad Strike'), el('label', { for: 'name' }, 'Tên hiển thị'), name),
+      el('header', {}, el('h1', {}, 'Squad Strike')), namer,
       this.sheet(this.agent),
       el('section', { class: 'play' },
         el('h3', {}, 'Tạo trận mới'), this.setup(),
-        this.btn('Tạo phòng', () => this.act.create(this.mode), 'main'),
+        this.btn('Tạo phòng', () => this.named(() => this.act.create(this.mode)), 'main'),
         this.btn('Đấu thử với bot', () => this.act.practice(this.mode)),
         el('h3', {}, 'Vào phòng có sẵn'), join, this.err, this.rooms),
       this.roster(this.agent, (id) => { this.act.pick(id); }),
@@ -157,7 +175,7 @@ export class Ui {
   }
   error(t: string) { this.err.textContent = t; }
   listRooms(list: RoomRow[], net = 'on') {
-    const rows = list.map((r) => el('li', {}, el('button', { type: 'button', onclick: () => { sound.unlock(); sound.ui(); this.act.join(r.code); } },
+    const rows = list.map((r) => el('li', {}, el('button', { type: 'button', onclick: () => { sound.unlock(); sound.ui(); this.named(() => this.act.join(r.code)); } },
       el('b', {}, r.code), el('span', {}, `${MODES[r.mode]}, ${MAP_INFO[r.map]?.name ?? ''}, ${r.n} người, chủ phòng ${r.host}`), el('em', {}, PHASE[r.phase] ?? ''))));
     this.rooms.replaceChildren(...(rows.length ? rows : [el('li', { class: 'none' }, net === 'wait' ? 'Đang kết nối với những người đang mở trang này.' : net === 'off' ? 'Chưa kết nối được với người khác. Bạn vẫn đấu được với bot.' : this.live ? 'Chưa ai tạo phòng. Tạo phòng rồi gửi mã cho mọi người.' : 'Chưa có phòng nào trong mạng LAN. Tạo phòng rồi gửi mã cho mọi người.')]));
   }
@@ -191,17 +209,17 @@ export class Ui {
         this.tab === 'team' ? el('section', { class: 'teams' }, ...(teams ? [col(self.team), col(self.team === 'red' ? 'blue' : 'red')] : [col('none')])) : this.sheet(self.next)),
       el('section', { class: 'play' },
         el('h3', {}, 'Mời đồng đội'),
-        el('p', { class: 'hint' }, this.live ? 'Gửi link trang này cho đồng đội. Họ mở trang rồi nhập mã phòng:' : 'Mở địa chỉ này trên máy cùng mạng LAN, rồi nhập mã phòng:'),
+        el('p', { class: 'hint' }, this.live ? 'Gửi link trang này kèm mã phòng.' : 'Cùng mạng LAN: mở địa chỉ, nhập mã phòng.'),
         el('div', { class: 'share' }, this.live ? this.shareBox : el('b', {}, address), el('b', { class: 'code' }, room.code)),
-        this.live && host && el('p', { class: 'hint' }, 'Trận đấu chạy trên máy bạn. Giữ tab này mở và hiện trên màn hình.'),
+        this.live && host && el('p', { class: 'hint' }, 'Trận chạy trên máy bạn, hãy giữ tab này mở.'),
         el('h3', {}, 'Trận đấu'),
         this.modes(room.mode, (m) => this.act.send({ t: 'mode', mode: m }), host), el('p', { class: 'hint' }, MODE_DESC[room.mode]),
         this.maps(room.map, (m) => this.act.send({ t: 'map', map: m }), host),
         host && el('div', { class: 'bots' }, el('span', {}, `Bot: ${bots}`), this.btn('Bớt', () => this.act.send({ t: 'bot' }), '', { disabled: !bots }), this.btn('Thêm', () => this.act.send({ t: 'bot', add: true }), '', { disabled: players.length >= cap })),
         host ? this.btn(squad ? 'Vào chọn vai' : 'Bắt đầu', () => this.act.send({ t: 'start' }), 'main', { disabled: !enough }) : el('p', { class: 'wait' }, `Chờ ${players.find((p) => p.id === room.host)?.name ?? 'chủ phòng'} bắt đầu trận`),
-        host && !enough && el('p', { class: 'hint' }, 'Cần ít nhất 2 người. Thêm bot hoặc chờ đồng đội vào.'),
+        host && !enough && el('p', { class: 'hint' }, 'Cần ít nhất 2 người hoặc thêm bot.'),
         this.btn('Rời phòng', () => this.act.leave())),
-      this.roster(self.next, (id) => this.act.pick(id)),
+      this.roster(self.next, (id) => { this.tab = 'agent'; this.act.pick(id); if (id === self.next) this.lobby(room, players, me); }),
     );
     this.screen.querySelectorAll('section').forEach((s, i) => { s.scrollTop = scrolls[i] ?? 0; });
   }
@@ -219,7 +237,7 @@ export class Ui {
       el('div', { class: 'left' },
         el('section', { class: 'team', style: `--team:${css(OWN)}` }, el('h3', {}, 'Đội của bạn'), el('ul', { class: 'roles' }, ...Object.entries(ROLES).map(([role, r]) => {
           const p = squad.find((q) => q.locked && AGENTS[q.next].role === role) ?? squad.find((q) => q.id === me && mine === role) ?? squad.find((q) => !q.bot && !q.locked && AGENTS[q.next].role === role);
-          return el('li', { class: p?.id === me ? 'me' : p?.locked ? '' : 'open' }, p ? this.face(p.next) : el('span', { class: 'gap' }),
+          return el('li', { class: p?.id === me ? 'me' : p?.locked ? '' : 'open' }, p ? this.face(p.next) : el('span', { class: 'gap' }, icon(role)),
             el('div', {}, el('b', {}, r.name), el('span', {}, p ? `${p.name}, ${AGENTS[p.next].name}${p.locked ? '' : ' (đang xem)'}` : r.desc)));
         })))),
       el('div', { class: 'timer' }, el('b', { id: 'left' }, ''), el('span', {}, `${MAP_INFO[room.map].name}, ${MODES[room.mode]}`)),
@@ -231,6 +249,8 @@ export class Ui {
   draftCount(s: number) { const n = document.getElementById('left'), t = String(Math.max(0, Math.ceil(s))); if (n && n.textContent !== t) { n.textContent = t; if (s < 6) sound.ui(); } }
 
   names(list: { a: { label: string; tint: number }; x: number; y: number }[]) {
+    const namer = this.view === 'home' && list[0] ? this.screen.querySelector<HTMLElement>('.namer') : null;
+    if (namer) namer.style.transform = `translate(${list[0].x.toFixed(1)}px, ${list[0].y.toFixed(1)}px) translate(-50%, -100%)`;
     while (this.plates.children.length < list.length) this.plates.append(el('span'));
     [...this.plates.children].forEach((n, i) => {
       const l = list[i], e = n as HTMLElement, hide = !l || !l.a.label;

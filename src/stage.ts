@@ -12,7 +12,7 @@ export class Stage {
   private cast = new Map<string, { s: Soldier; a: Actor; x: number; z: number }>();
   private spin = 0;
   private spinTo = 0;
-  private look = new THREE.Vector3(0, 1.32, 0);
+  private look = new THREE.Vector3(0, 1.2, 0);
   private from = new THREE.Vector3(0, 1.25, 6.4);
   private t = 0;
   solo = true;
@@ -50,7 +50,7 @@ export class Stage {
     });
     const wide = layout === 'solo' ? 6.4 : layout === 'podium' ? 6.8 : Math.max(7.4, 4.8 + perRow * 0.9);
     this.from.set(0, layout === 'solo' ? 1.25 : 1.45, wide);
-    this.look.set(0, layout === 'solo' ? 1.32 : 1.5, 0);
+    this.look.set(0, layout === 'solo' ? 1.2 : 1.5, 0);
     if (!this.solo) this.spin = this.spinTo = 0;
   }
   clear() { for (const c of this.cast.values()) c.s.dispose(); this.cast.clear(); }

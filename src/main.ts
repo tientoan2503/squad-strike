@@ -33,7 +33,7 @@ const IDS = Object.keys(AGENTS);
 async function boot() {
   const note = document.getElementById('boot'), guns = loadGuns((k) => { if (note) note.textContent = `Đang tải vũ khí ${Math.round(k * 100)}%`; });
   // Lettering is painted onto textures, so the fonts must be in memory first.
-  await Promise.all(['900 100px "Big Shoulders Display"', '700 40px "Big Shoulders Display"'].map((f) => document.fonts.load(f, 'Voi Thép Đội Đỏ ừ')));
+  await Promise.all(['900 100px "Big Shoulders Display"', '700 40px "Big Shoulders Display"'].map((f) => document.fonts.load(f, 'Mammoth Đội Đỏ ừ')));
 
   const quality = new Quality();
   // Smoothing on the canvas itself only matters at the lowest level, which draws straight to it.

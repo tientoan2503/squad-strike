@@ -35,7 +35,7 @@ function duel(t, a, b = 'loi', gap = 6, extra = []) {
 }
 const full = (p) => AGENTS[p.agent].hp;
 
-test('Lôi: speed buff, contact grenade, flash blinds whoever looks at it, ultimate needs no ammo', (t) => {
+test('Volt: speed buff, contact grenade, flash blinds whoever looks at it, ultimate needs no ammo', (t) => {
   const g = duel(t, 'loi');
   g.use(g.p, 'adrenaline');
   assert.ok(g.room.has(g.p, 'adrenaline', g.now()));
@@ -55,14 +55,14 @@ test('Lôi: speed buff, contact grenade, flash blinds whoever looks at it, ultim
   g.fire(g.p, 1); g.fire(g.p, 1);
   assert.equal(g.p.ammo[0], ammo);
 });
-test('Lôi: a flash behind the back does far less', (t) => {
+test('Volt: a flash behind the back does far less', (t) => {
   const g = duel(t, 'loi', 'loi', 20);
   g.q.yaw = -Math.PI / 2;
   g.use(g.p, 'flash', 0.1);
   g.run(900);
   assert.ok(!g.room.under(g.q, 'blind', g.now() + 400));
 });
-test('Cú Vọ: radar, mine, marks, ultimate shoots through walls, bolt action cannot be rushed', (t) => {
+test('Strix: radar, mine, marks, ultimate shoots through walls, bolt action cannot be rushed', (t) => {
   const g = duel(t, 'cuvo');
   g.use(g.p, 'scan');
   assert.deepEqual(g.got('mark', 'a')[0].ids, [g.q.id]);
@@ -85,7 +85,7 @@ test('Cú Vọ: radar, mine, marks, ultimate shoots through walls, bolt action c
   for (let i = 0; i < 6; i++) g.room.shoot(g.p, [g.p.x, 1.6, 0], [dir(g.p.yaw, 0)], g.now(), g.now());
   assert.equal(g.p.ammo[0], n - 1, 'only one of six instant shots counts');
 });
-test('Cú Vọ: grapple allows a long pull, and refuses thin air', (t) => {
+test('Strix: grapple allows a long pull, and refuses thin air', (t) => {
   const g = duel(t, 'cuvo');
   g.place(g.p, 12);
   g.use(g.p, 'grapple', 0.1);
@@ -98,7 +98,7 @@ test('Cú Vọ: grapple allows a long pull, and refuses thin air', (t) => {
   assert.equal(g.got('nofit', 'a').length, 1);
   assert.equal(g.p.ready[2], 0);
 });
-test('Sen: heals, smoke hides, bog slows and hurts, ultimate raises the fallen', (t) => {
+test('Lotus: heals, smoke hides, bog slows and hurts, ultimate raises the fallen', (t) => {
   const g = duel(t, 'sen', 'loi', 8, ['loi', 'loi']);
   g.p.hp = 20;
   g.use(g.p, 'heal');
@@ -123,7 +123,7 @@ test('Sen: heals, smoke hides, bog slows and hurts, ultimate raises the fallen',
   g.use(g.p, 'revive');
   assert.ok(mate.alive && Math.hypot(mate.x - g.p.x, mate.z - g.p.z) < 4);
 });
-test('Voi Thép: shield, slam, steel wall blocks people and bullets until shot down, armour ultimate', (t) => {
+test('Mammoth: shield, slam, steel wall blocks people and bullets until shot down, armour ultimate', (t) => {
   const g = duel(t, 'voithep');
   g.use(g.p, 'shield');
   const hp = g.p.hp;
@@ -151,7 +151,7 @@ test('Voi Thép: shield, slam, steel wall blocks people and bullets until shot d
   assert.ok(g.p.hp === full(g.p) && g.p.armor < 220 && g.p.armor > 0, 'armour takes the hit');
   assert.equal(g.room.afflict(g.p, 'blind', 1000, g.now()), false);
 });
-test('Bóng: cloak ends when firing, dash, blink lands on free ground, darkness reaches every enemy', (t) => {
+test('Shade: cloak ends when firing, dash, blink lands on free ground, darkness reaches every enemy', (t) => {
   const g = duel(t, 'bong', 'loi', 20);
   g.use(g.p, 'cloak');
   g.run(100);
@@ -171,7 +171,7 @@ test('Bóng: cloak ends when firing, dash, blink lands on free ground, darkness 
   g.use(g.p, 'dark');
   assert.ok(g.room.under(g.q, 'dark', g.now() + 6000));
 });
-test('Rơ Le: turret shoots, EMP clears gadgets, robot hunts, lockdown disarms unless destroyed', (t) => {
+test('Relay: turret shoots, EMP clears gadgets, robot hunts, lockdown disarms unless destroyed', (t) => {
   const g = duel(t, 'role', 'role', 10);
   g.use(g.p, 'turret');
   g.run(2500);
@@ -196,7 +196,7 @@ test('Rơ Le: turret shoots, EMP clears gadgets, robot hunts, lockdown disarms u
   g.run(3700);
   assert.ok(!g.room.under(g.q, 'lock', g.now()));
 });
-test('Hoả Hổ: fire burns others only, rocket, wall of fire, barrage', (t) => {
+test('Blaze: fire burns others only, rocket, wall of fire, barrage', (t) => {
   const g = duel(t, 'hoaho', 'loi', 9);
   assert.equal(g.p.nades, 4);
   g.use(g.p, 'firewall');
@@ -214,7 +214,7 @@ test('Hoả Hổ: fire burns others only, rocket, wall of fire, barrage', (t) =>
   g.run(2500);
   assert.equal(g.got('proj', 'a').filter((m) => m.kind === 'shell').length, 8);
 });
-test('Ưng: jet, strike, gust throws enemies back and clears smoke, blades find targets', (t) => {
+test('Falcon: jet, strike, gust throws enemies back and clears smoke, blades find targets', (t) => {
   const g = duel(t, 'ung', 'sen', 8);
   g.use(g.p, 'jet');
   assert.ok(g.p.freeUntil > g.now());
@@ -235,7 +235,7 @@ test('Ưng: jet, strike, gust throws enemies back and clears smoke, blades find 
   g.run(3200);
   assert.ok(g.got('boom', 'a').filter((m) => m.kind === 'strike').length === 6);
 });
-test('Sương: clouds at a distance, ice wall, fog line, blizzard slows, immune to slowing', (t) => {
+test('Mist: clouds at a distance, ice wall, fog line, blizzard slows, immune to slowing', (t) => {
   const g = duel(t, 'suong', 'loi', 14);
   g.use(g.p, 'cloud', -0.1);
   g.use(g.p, 'icewall', -0.4);
@@ -251,7 +251,7 @@ test('Sương: clouds at a distance, ice wall, fog line, blizzard slows, immune 
   assert.ok(g.room.under(g.q, 'slow', g.now()) && g.q.hp < hp);
   assert.equal(g.room.afflict(g.p, 'slow', 1000, g.now()), false);
 });
-test('Cồng: drum heals and can be destroyed, shared armour, daze, war drums speed up the team, kills feed ultimates', (t) => {
+test('Tempo: drum heals and can be destroyed, shared armour, daze, war drums speed up the team, kills feed ultimates', (t) => {
   const g = duel(t, 'cong', 'loi', 8, ['loi']);
   const mate = g.more[0];
   g.place(mate, g.p.x, 2);
