@@ -1,0 +1,321 @@
+import * as THREE from 'three';
+import { AGENTS, F } from './defs';
+import { Light, Mood, Rig, basis, bodyMaterial, kitOf, outlineMaterial, own, relight, skin, whenKit, type Kit, type Probe } from './agentmesh';
+import { buildGun, type Gun } from './guns';
+
+export { loadAgents } from './agentmesh';
+export type { Probe } from './agentmesh';
+
+const guns = new Map<string, Gun>();
+/** A copy of a gun that shares geometry with every other copy. */
+export function makeGun(id: string): Gun {
+  let g = guns.get(id);
+  if (!g) guns.set(id, (g = buildGun(id)));
+  const group = g.group.clone();
+  const at = (o: THREE.Object3D) => group.children[g!.group.children.indexOf(o)] as THREE.Group;
+  return { ...g, group, mag: at(g.mag), bolt: at(g.bolt) };
+}
+export const magHome = (id: string) => guns.get(id)!.mag.userData.home as THREE.Vector3;
+
+const cloakMat = new THREE.MeshStandardMaterial({ color: 0xa9c4d8, transparent: true, opacity: 0.09, roughness: 0.05, metalness: 0.6, depthWrite: false });
+export const cloakAlly = new THREE.MeshStandardMaterial({ color: 0xc9a8ff, transparent: true, opacity: 0.34, roughness: 0.2, depthWrite: false });
+/** Drawn only where something stands in front, giving the see-through-walls outline. */
+const scanMat = new THREE.MeshBasicMaterial({ color: 0xff3b24, transparent: true, opacity: 0.55, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
+
+const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
+const D = V(), P = V(), AX = V(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), T6 = V(), Q = new THREE.Quaternion();
+
+/** Elbow or knee position for a two-bone limb. Also pulls the target in when it is out of reach. */
+export function bend(a: THREE.Vector3, t: THREE.Vector3, l1: number, l2: number, pole: THREE.Vector3, out: THREE.Vector3) {
+  const d = D.subVectors(t, a), max = (l1 + l2) * 0.999;
+  let len = d.length();
+  if (len > max) { d.multiplyScalar(max / len); t.copy(a).add(d); len = max; }
+  d.divideScalar(len || 1);
+  const x = (l1 * l1 - l2 * l2 + len * len) / (2 * len || 1), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  P.copy(pole).addScaledVector(d, -pole.dot(d)).normalize();
+  return out.copy(a).addScaledVector(d, x).addScaledVector(P, h);
+}
+
+/** How each hand sits on a gun, in the gun's own frame (it points along -z): fingers, back of the hand, and wrist relative to the grip. */
+export const GRIP = {
+  right: { along: V(0.10, -0.42, -0.9), back: V(1, 0.05, 0.05), wrist: V(0.030, 0.012, 0.075) },
+  left: { along: V(0.80, 0.34, -0.50), back: V(-0.38, -0.92, -0.05), wrist: V(-0.058, -0.048, 0.036) },
+  /** Left hand wrapped around the right one, for pistols. */
+  cup: { along: V(0.42, -0.16, -0.90), back: V(-0.90, -0.24, -0.38), wrist: V(-0.050, -0.030, 0.068) },
+};
+/** The grip that hand `i` takes on a gun. */
+export const gripOf = (i: number, weapon: string) => (!i ? GRIP.right : weapon === 'pistol' ? GRIP.cup : GRIP.left);
+
+/** Puts one arm on the gun: hand first, then elbow and shoulder follow. `space` takes the gun's frame to the rig's. */
+export function holdArm(rig: Rig, i: number, shoulder: THREE.Vector3, grip: THREE.Vector3, space: THREE.Matrix4, pole: THREE.Vector3, h = i ? GRIP.left : GRIP.right) {
+  const hand = rig.bone['hand' + i];
+  basis(T5.copy(h.along).transformDirection(space), T6.copy(h.back).transformDirection(space), hand.quaternion);
+  const wrist = hand.position.copy(grip).add(h.wrist).applyMatrix4(space);
+  const el = bend(shoulder, wrist, rig.len.upper, rig.len.fore, pole, T4);
+  // The point of the elbow faces away from the line between shoulder and wrist.
+  const front = T5.addVectors(shoulder, wrist).multiplyScalar(-0.5).add(el).normalize().addScaledVector(pole, 0.15);
+  rig.limb('upper' + i, shoulder, el, front);
+  rig.limb('fore' + i, el, wrist, front);
+}
+
+export interface Pose { vx: number; vz: number; pitch: number; flags: number }
+
+export class Soldier {
+  root = new THREE.Group();
+  /** Everything inside faces +z, so it is turned around to match yaw 0 = -z. */
+  private body = new THREE.Group();
+  private rig: Rig | null = null;
+  private near!: THREE.SkinnedMesh;
+  private far!: THREE.SkinnedMesh;
+  private line: THREE.SkinnedMesh | null = null;
+  private skinMat!: THREE.Material;
+  gun!: Gun;
+  weapon = '';
+  agent: string;
+  /** What to draw into a shadow map (also on layer 2). Null while cloaked or not loaded yet. */
+  caster: THREE.Object3D | null = null;
+  /** 0..1: how far the gun is lowered when standing around in menus. */
+  relaxed = 0;
+  private phase = Math.random() * 6;
+  private c = { crouch: 0, ads: 0, sprint: 0, air: 0, slide: 0, speed: 0, dx: 0, dz: 1, chill: 0, rim: 0 };
+  private kick = 0;
+  private reload = { t: 0, d: 0 };
+  private dead = -1;
+  private fall = 1;
+  private cloak = 0;
+  private tint = 0;
+  private distant = false;
+  private gone = false;
+  private skins = new Map<THREE.Mesh, THREE.Material>();
+  private scans: THREE.Mesh[] = [];
+  private time = Math.random() * 10;
+  private light = new Light();
+  private mood = new Mood();
+  /** This soldier's own copies of shared materials. */
+  private made = new Map<THREE.Material, THREE.Material>();
+  private head = V(0, 1.62, 0);
+
+  /** tint: colour of the outline and the team accents; 0 for no outline and the agent's own colour. */
+  constructor(agent: string, tint: number, weapon = AGENTS[agent].weapons[0]) {
+    this.agent = agent;
+    this.body.rotation.y = Math.PI;
+    this.root.add(this.body);
+    const k = kitOf(agent);
+    if (k) this.dress(k); else whenKit(agent).then((kit) => { if (!this.gone) this.dress(kit); }, () => {});
+    this.setTint(tint);
+    this.setWeapon(weapon);
+  }
+
+  private dress(kit: Kit) {
+    const rig = (this.rig = new Rig(kit, this.body));
+    this.skinMat = bodyMaterial(kit, this.light, this.mood);
+    this.near = skin(kit.near, this.skinMat, rig);
+    this.far = skin(kit.far, this.skinMat, rig);
+    this.body.add(this.near, this.far);
+    this.showLod();
+    this.setTint(this.tint);
+    const c = this.cloak;
+    this.cloak = 0;
+    this.caster = this.body;
+    this.setCloak(c);
+  }
+  /** The light far mesh always throws the shadow; it is only seen from a distance. The outline goes with whichever mesh is seen. */
+  private showLod() {
+    this.near.visible = !this.distant;
+    this.far.layers.set(2);
+    if (this.distant) this.far.layers.enable(0);
+    if (this.line) this.line.geometry = (this.distant ? this.far : this.near).geometry;
+  }
+  /** Tells the soldier how far the camera is. */
+  lod(dist: number) {
+    const d = this.distant ? dist > 13 : dist > 15;
+    if (d === this.distant) return;
+    this.distant = d;
+    if (this.rig) this.showLod();
+  }
+
+  setTint(tint: number) {
+    this.tint = tint;
+    this.mood.u.team.value.setHex(tint || AGENTS[this.agent].color);
+    if (!this.rig) return;
+    if (tint && !this.line) {
+      this.line = skin((this.distant ? this.far : this.near).geometry, outlineMaterial(), this.rig);
+      this.line.receiveShadow = false;
+      this.body.add(this.line);
+    }
+    if (!this.line) return;
+    this.line.visible = !!tint && !this.cloak;
+    (this.line.material as THREE.MeshBasicMaterial).color.setHex(tint);
+  }
+  /** Light at the soldier's position. Cheap enough to call every frame. `sun` is not used here: the sun's shadow map already covers it. */
+  setLight(l: Probe) { this.light.set(l); }
+
+  /** Frees what belongs to this soldier alone; meshes and textures are shared. */
+  dispose() {
+    this.gone = true;
+    this.root.removeFromParent();
+    for (const m of this.made.values()) m.dispose();
+    this.made.clear();
+    if (!this.rig) return;
+    this.skinMat.dispose();
+    (this.line?.material as THREE.Material | undefined)?.dispose();
+    this.rig.skeleton.dispose();
+  }
+
+  setWeapon(id: string) {
+    if (id === this.weapon) return;
+    this.reveal(false);
+    const c = this.cloak;
+    this.setCloak(0);
+    if (this.gun) this.gun.group.removeFromParent();
+    this.gun = makeGun(id);
+    this.gun.group.scale.setScalar(1.08);
+    relight(this.gun.group, this.light, this.made);
+    this.gun.group.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = false; m.receiveShadow = true; m.layers.enable(2); } });
+    this.weapon = id;
+    this.body.add(this.gun.group);
+    this.reload.d = 0;
+    this.setCloak(c);
+  }
+  fire() { this.kick = 1; }
+  startReload(ms: number) { this.reload = { t: 0, d: ms / 1000 }; }
+
+  die() { this.dead = 0; this.fall = Math.random() < 0.5 ? 1 : -1; this.setCloak(0); this.reveal(false); }
+  revive() { this.dead = -1; this.body.rotation.x = 0; this.body.position.set(0, 0, 0); }
+
+  private solid() {
+    const out: THREE.Mesh[] = this.rig ? [this.near, this.far] : [];
+    this.gun?.group.traverse((o) => { if (o instanceof THREE.Mesh && !o.userData.scan) out.push(o); });
+    return out;
+  }
+  /** 0: visible, 1: enemy cloak, 2: cloak as teammates see it. */
+  setCloak(mode: number) {
+    if (mode === this.cloak) return;
+    this.cloak = mode;
+    this.caster = mode || !this.rig ? null : this.body;
+    if (this.line) this.line.visible = !mode && !!this.tint;
+    if (!mode) {
+      for (const [m, mat] of this.skins) m.material = mat;
+      this.skins.clear();
+      return;
+    }
+    for (const m of this.solid()) {
+      if (!this.skins.has(m)) this.skins.set(m, m.material as THREE.Material);
+      m.material = own(mode === 1 ? cloakMat : cloakAlly, this.light, this.made);
+    }
+  }
+
+  /** Shows the body through walls. */
+  reveal(on: boolean) {
+    if (on === this.scans.length > 0 || (on && !this.rig)) return;
+    if (!on) {
+      for (const o of this.scans) o.removeFromParent();
+      this.scans = [];
+      return;
+    }
+    const s = skin(kitOf(this.agent)!.far, scanMat, this.rig!);
+    s.userData.scan = true;
+    s.renderOrder = 5;
+    this.body.add(s);
+    this.scans.push(s);
+  }
+
+  headWorld(out: THREE.Vector3) { return this.body.localToWorld(out.copy(this.head)); }
+  muzzleWorld(out: THREE.Vector3) { return this.gun.group.localToWorld(out.copy(this.gun.muzzle)); }
+
+  /** vx, vz: velocity in the soldier's own frame, vz forward and vx to the soldier's left. */
+  update(dt: number, s: Pose) {
+    const c = this.c, k = (r: number) => 1 - Math.exp(-r * dt), f = s.flags, to = (n: 'crouch' | 'slide' | 'ads' | 'sprint' | 'air', bit: number, r: number) => { c[n] += ((f & bit ? 1 : 0) - c[n]) * k(r); };
+    this.time += dt;
+    const speed = Math.hypot(s.vx, s.vz);
+    to('crouch', F.CROUCH, 12); to('slide', F.SLIDE, 12); to('ads', F.ADS, 12); to('sprint', F.SPRINT, 9); to('air', F.AIR, 12);
+    c.speed += (speed - c.speed) * k(12);
+    if (speed > 0.3) { c.dx += (s.vx / speed - c.dx) * k(10); c.dz += (s.vz / speed - c.dz) * k(10); }
+    this.kick = Math.max(0, this.kick - dt * 9);
+    this.phase += dt * (2.6 + c.speed * 1.75) * (c.speed > 0.2 ? 1 : 0);
+
+    /* Effects: armour is a faint shell, power a warm rim, slow a cold tint. */
+    const u = this.mood.u, armor = f & F.ARMOR, power = f & F.POWER;
+    c.chill += ((f & F.SLOW ? 1 : 0) - c.chill) * k(6);
+    c.rim += ((power ? 1.6 + Math.sin(this.time * 7) * 0.3 : armor ? 0.9 : 0) - c.rim) * k(8);
+    u.chill.value = c.chill;
+    u.rimK.value = c.rim;
+    if (power) u.rim.value.setRGB(1.6, 0.55, 0.12); else if (armor) u.rim.value.setRGB(0.5, 0.95, 1.5);
+
+    const rig = this.rig;
+    if (!rig) { this.gun.group.visible = false; return; }
+    this.gun.group.visible = true;
+    const j = rig.joints, b = rig.bone;
+    const moving = Math.min(1, c.speed / 2.5), breathe = Math.sin(this.time * 1.7) * 0.004;
+    const deadK = this.dead >= 0 ? Math.min(1, this.dead) : 0;
+    const crouch = Math.max(c.crouch, c.slide * 1.25, deadK * 0.5);
+    const drop = -0.015 - crouch * 0.37 - c.air * 0.02 + breathe - 0.02 * moving + Math.abs(Math.sin(this.phase)) * 0.035 * moving;
+    const hipZ = -0.05 * crouch - c.slide * 0.1;
+    const lean = 0.05 + c.crouch * 0.24 + c.sprint * 0.26 - c.slide * 0.55 + c.dz * moving * 0.05;
+    const twist = -0.5 * (1 - c.sprint * 0.6) * (1 - this.relaxed * 0.6), sway = Math.sin(this.phase) * 0.06 * moving;
+
+    const { hips, torso, head } = b;
+    hips.position.set(0, j.waist[1] + drop, hipZ);
+    hips.rotation.set(lean * 0.4, twist * 0.35 + sway, 0);
+    torso.position.copy(hips.position);
+    torso.rotation.set(lean - s.pitch * 0.35, twist - sway, 0, 'YXZ');
+    torso.updateMatrix();
+    const onTorso = (p: readonly number[], out: THREE.Vector3) => out.set(p[0] - j.waist[0], p[1] - j.waist[1], p[2] - j.waist[2]).applyMatrix4(torso.matrix);
+    onTorso(j.neck, head.position);
+    head.rotation.set(-s.pitch * 0.85 + c.ads * 0.05, -this.relaxed * 0.12, -c.ads * 0.12, 'YXZ');
+    this.head.set(0, 0.13, 0.02).applyQuaternion(head.quaternion).add(head.position);
+
+    /* Gun: held in a frame at shoulder height that follows the aim, not the torso twist. */
+    const mid = T1.set(0, (j.shoulder[0][1] + j.shoulder[1][1]) / 2 - j.waist[1], 0).applyMatrix4(torso.matrix);
+    const g = this.gun.group, pistol = this.weapon === 'pistol', low = Math.max(c.sprint * (1 - c.ads), this.relaxed), r = this.reload;
+    if (r.d) { r.t += dt; if (r.t >= r.d) r.d = 0; }
+    const rk = r.d ? Math.sin(Math.min(1, r.t / r.d) * Math.PI) : 0;
+    const off = T2.set(
+      -0.1 + c.ads * 0.045 + low * 0.03 + (pistol ? 0.05 : 0),
+      -0.115 + c.ads * 0.075 - low * 0.12 - rk * 0.03,
+      (pistol ? 0.40 : 0.24) + c.ads * 0.03 - this.kick * 0.045 - low * 0.02,
+    );
+    const aim = -s.pitch * (1 - low * 0.7) + low * 0.55 - this.kick * 0.05 + deadK * 0.9 + rk * -0.25;
+    off.applyAxisAngle(AX.set(1, 0, 0), aim);
+    g.position.copy(mid).add(off);
+    g.rotation.set(-aim, Math.PI + low * 0.75, rk * 0.5 + low * 0.25, 'YXZ');
+    g.updateMatrix();
+    const home = magHome(this.weapon), out = r.d ? Math.max(0, Math.sin((r.t / r.d) * Math.PI * 1.25)) : 0;
+    this.gun.mag.position.set(home.x, home.y - out * 0.16, home.z);
+
+    /* Arms */
+    for (const i of [0, 1]) {
+      const side = i ? 1 : -1, grip = T2.set(0, 0, 0);
+      if (i) {
+        grip.copy(this.gun.gripL);
+        if (out > 0) grip.lerp(T3.set(home.x, home.y - 0.04 - out * 0.16, home.z), Math.min(1, out * 2));
+      }
+      holdArm(rig, i, onTorso(j.shoulder[i], T1), grip, g.matrix, T3.set(side * (i ? 0.55 : 0.95), -1, -0.25).normalize(), gripOf(i, out > 0 ? '' : this.weapon));
+    }
+
+    /* Legs */
+    const stride = Math.min(0.42, 0.1 + c.speed * 0.062) * moving, lift = Math.min(0.2, 0.06 + c.speed * 0.022) * moving, sole = j.ankle[0][1];
+    for (const i of [0, 1]) {
+      const side = i ? 1 : -1, ph = this.phase + (i ? Math.PI : 0);
+      const hip = T1.set(j.hip[i][0] - j.waist[0], j.hip[i][1] - j.waist[1], j.hip[i][2] - j.waist[2]).applyQuaternion(hips.quaternion).add(hips.position);
+      const swing = Math.cos(ph) * stride, up = Math.max(0, -Math.sin(ph)) * lift, stance = side * 0.1 * (1 - moving) + crouch * side * 0.15;
+      const foot = T2.set(side * (0.125 + crouch * 0.05) + c.dx * swing, sole + up, stance + c.dz * swing - 0.02);
+      foot.lerp(T3.set(side * 0.13, hips.position.y - 0.74 + side * 0.08, side * 0.14 - 0.08), c.air * 0.8);
+      foot.lerp(T3.set(side * 0.13, 0.12, i ? 0.72 : 0.3), c.slide);
+      const knee = bend(hip, foot, rig.len.thigh, rig.len.shin, T3.set(side * 0.22, 0, 1), T4), front = T3.set(side * 0.2, 0.15, 1);
+      rig.limb('thigh' + i, hip, knee, front);
+      rig.limb('shin' + i, knee, foot, front);
+      const ft = b['foot' + i];
+      ft.position.copy(foot);
+      ft.rotation.set(up * 2.2 + c.air * 0.5 - c.slide * 0.7, side * 0.16 + (i ? 0.05 : -0.15), 0);
+    }
+    rig.settle();
+
+    if (this.dead >= 0) {
+      this.dead += dt * 2.1;
+      const t = Math.min(1, this.dead), e = t * t * (3 - 2 * t);
+      this.body.rotation.x = -this.fall * e * 1.5;
+      this.body.position.y = e * 0.13;
+    }
+  }
+}

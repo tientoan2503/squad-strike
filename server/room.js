@@ -1,0 +1,694 @@
+import {
+  AGENTS, WEAPONS, PLAYER, PROJ, SHIELD, TARGETS, SMOKE, REGEN, MOVE, F, ROLES, SQUAD, ULT,
+  LIMITS, RESPAWN_MS, MATCH_MS, END_MS, PICK_MS, TICK_MS, MAX_PLAYERS, boost, falloff, nadeCount, partDamage,
+} from '../shared/config.js';
+import { MAPS, MAP_IDS } from '../shared/maps.js';
+import { SPAWNS, HALF, NADE_DT, useMap, rayBox, rayWorld, rayShield, lineOfSight, overlaps, stepNade } from '../shared/map.js';
+import { rayPlayer } from '../shared/hit.js';
+import { newBrain, thinkBot } from './bots.js';
+import { landed, startSkill, stepEnt } from './skills.js';
+
+const MAX_REWIND = 500;
+const PROTECT_MS = 1500;
+const BOT_NAMES = ['Tắc Kè', 'Sói Xám', 'Ba Gai', 'Bão Cát', 'Mũi Khoan', 'Hổ Con', 'Sấm Rền', 'Cá Mập', 'Lửa Rơm', 'Đá Tảng', 'Ớt Hiểm', 'Gió Chướng'];
+export const r2 = (v) => Math.round(v * 100) / 100;
+export const r3 = (v) => Math.round(v * 1000) / 1000;
+export const isVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+export const passive = (p) => AGENTS[p.agent].passive.id;
+
+let nextId = 1;
+export const newId = () => nextId++;
+
+export class Room {
+  /** slack: tolerance for uneven delivery. 1 suits a LAN, 2 the internet. */
+  constructor(code, mode, slack = 1, map = MAP_IDS[0]) {
+    this.slack = slack;
+    this.code = code;
+    this.mode = mode;
+    this.map = map;
+    this.walls = []; // raised by skills, solid for everyone
+    this.phase = 'lobby';
+    this.players = new Map();
+    this.shots = []; // projectiles in flight
+    this.ents = []; // deployed objects and areas
+    this.timers = [];
+    this.score = { red: 0, blue: 0 };
+    this.endsAt = 0;
+    this.host = 0;
+  }
+
+  get humans() { return [...this.players.values()].filter((p) => !p.bot); }
+  hostile(a, b) { return a !== b && (this.mode === 'ffa' || a.team !== b.team); }
+  /** Selects this room's map. Call before anything that touches collision. */
+  enter() { useMap(this.map, this.walls); }
+  get room5() { return this.mode === 'squad'; }
+  get cap() { return this.room5 ? SQUAD * 2 : MAX_PLAYERS; }
+  /** Whether an entity belongs to the enemies of p. */
+  foreign(p, e) { return this.mode === 'ffa' ? e.by !== p.id : e.team !== p.team; }
+  send(p, msg) { if (p.ws && p.ws.readyState === 1) p.ws.send(JSON.stringify(msg)); }
+  cast(msg, except) {
+    const s = JSON.stringify(msg);
+    for (const p of this.players.values()) if (p.ws && p !== except && p.ws.readyState === 1) p.ws.send(s);
+  }
+
+  info(p) {
+    return { id: p.id, name: p.name, agent: p.agent, next: p.next, team: p.team, bot: p.bot, alive: p.alive, locked: p.locked, k: p.kills, d: p.deaths, a: p.assists };
+  }
+  state(now) {
+    return {
+      code: this.code, mode: this.mode, map: this.map, phase: this.phase, host: this.host,
+      score: this.score, left: Math.max(0, this.endsAt - now), limit: LIMITS[this.mode],
+    };
+  }
+  pushState() { this.cast({ t: 'room', room: this.state(Date.now()) }); }
+
+  pickTeam() {
+    if (this.mode === 'ffa') return 'none';
+    let red = 0, blue = 0;
+    for (const p of this.players.values()) p.team === 'red' ? red++ : blue++;
+    return red <= blue ? 'red' : 'blue';
+  }
+
+  add({ ws = null, name, agent, bot = false }) {
+    // Someone joining a running squad match takes over a bot, role and all.
+    const bots = [...this.players.values()].filter((q) => q.bot);
+    const seat = !bot && this.room5 && this.phase !== 'lobby' && bots[0];
+    if (seat) { this.remove(seat, true); agent = seat.next; }
+    if (this.players.size >= this.cap) return null;
+    const p = {
+      id: nextId++, ws, bot, name, agent, next: agent, team: seat ? seat.team : this.pickTeam(), locked: false,
+      x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: 0, w: 0, seq: 0,
+      hp: 0, alive: false, respawnAt: 0, protectUntil: 0, hurtAt: 0,
+      ammo: [0, 0], reloadUntil: 0, lastShot: 0, nades: 0, lastSt: 0, budget: 0,
+      ready: [0, 0, 0, 0], buffs: {}, fx: {}, armor: 0, armorUntil: 0, ult: 0, ultSent: 0, freeUntil: 0, freeCap: 12,
+      kills: 0, deaths: 0, assists: 0, streak: 0, multi: 0, lastKill: 0,
+      hurtBy: new Map(), hist: [], brain: bot ? newBrain() : null,
+    };
+    this.players.set(p.id, p);
+    if (!bot && !this.players.has(this.host)) this.host = p.id;
+    const now = Date.now();
+    this.send(p, {
+      t: 'welcome', id: p.id, now, room: this.state(now),
+      players: [...this.players.values()].map((q) => this.info(q)), ents: this.ents.map(pub),
+    });
+    this.cast({ t: 'pj', p: this.info(p) }, p);
+    if (this.phase === 'play') {
+      for (const q of this.players.values()) if (q.alive) this.send(p, this.spawnMsg(q, now));
+      this.spawn(p, now);
+    }
+    return p;
+  }
+
+  /** swap: someone else is about to take this seat. */
+  remove(p, swap = false) {
+    if (!this.players.delete(p.id)) return;
+    if (this.host === p.id) this.host = this.humans[0]?.id ?? 0;
+    for (const e of [...this.ents]) if (e.by === p.id) this.drop(e);
+    this.cast({ t: 'pl', id: p.id });
+    this.pushState();
+    // A squad stays complete: a bot steps in with the same agent.
+    if (!swap && !p.bot && this.room5 && this.phase !== 'lobby' && this.humans.length) {
+      const b = this.addBot(p.next);
+      if (b) { b.team = p.team; b.locked = true; this.cast({ t: 'pu', p: this.info(b) }); }
+    }
+  }
+
+  addBot(agent) {
+    const used = new Set([...this.players.values()].map((p) => p.name));
+    const names = BOT_NAMES.filter((n) => !used.has(n));
+    // Prefer agents nobody plays yet, so matches show the whole roster.
+    const taken = new Set([...this.players.values()].map((p) => p.agent));
+    const all = Object.keys(AGENTS), fresh = all.filter((a) => !taken.has(a)), pool = fresh.length ? fresh : all;
+    return this.add({
+      name: names[Math.floor(Math.random() * names.length)] ?? 'Bot', bot: true,
+      agent: agent ?? pool[Math.floor(Math.random() * pool.length)],
+    });
+  }
+  removeBot() {
+    const bot = [...this.players.values()].reverse().find((p) => p.bot);
+    if (bot) this.remove(bot);
+  }
+
+  setTeam(p, team) {
+    if (this.mode === 'ffa' || this.phase !== 'lobby' || !['red', 'blue'].includes(team) || p.team === team) return;
+    if (this.room5) {
+      // A full squad makes room by trading places with a bot.
+      const there = [...this.players.values()].filter((q) => q.team === team), bot = there.find((q) => q.bot);
+      if (there.length >= SQUAD) {
+        if (!bot) return;
+        bot.team = p.team;
+        this.cast({ t: 'pu', p: this.info(bot) });
+      }
+    }
+    p.team = team;
+    this.cast({ t: 'pu', p: this.info(p) });
+  }
+  setMode(mode) {
+    if (this.phase !== 'lobby' || !Object.hasOwn(LIMITS, mode) || mode === this.mode) return;
+    if (mode === 'squad') {
+      if (this.humans.length > SQUAD * 2) return;
+      while (this.players.size > SQUAD * 2) this.removeBot();
+    }
+    this.mode = mode;
+    let i = 0;
+    for (const p of this.players.values()) p.team = mode === 'ffa' ? 'none' : i++ % 2 ? 'blue' : 'red';
+    for (const p of this.players.values()) this.cast({ t: 'pu', p: this.info(p) });
+    this.pushState();
+  }
+  setMap(map) {
+    if (this.phase !== 'lobby' || !Object.hasOwn(MAPS, map)) return;
+    this.map = map;
+    this.pushState();
+  }
+  setAgent(p, agent) {
+    if (!Object.hasOwn(AGENTS, agent)) return;
+    if (this.room5) {
+      if (this.phase === 'play' || (this.phase === 'pick' && (p.locked || this.holder(p, agent)))) return;
+    }
+    p.next = agent;
+    if (this.phase !== 'play') p.agent = agent; // During a match it applies on the next respawn.
+    this.cast({ t: 'pu', p: this.info(p) });
+  }
+  /** During squad selection: the teammate who locked the role this agent belongs to. */
+  holder(p, agent) {
+    const { role } = AGENTS[agent];
+    return [...this.players.values()].find((q) => q !== p && q.team === p.team && q.locked && AGENTS[q.next].role === role);
+  }
+  lock(p) {
+    if (this.phase !== 'pick' || p.locked || this.holder(p, p.next)) return;
+    p.locked = true;
+    p.agent = p.next;
+    this.cast({ t: 'pu', p: this.info(p) });
+    // Anyone still hovering over the role just taken is moved to one that is free.
+    for (const q of this.players.values()) if (q.team === p.team && !q.locked && this.holder(q, q.next)) this.assign(q);
+    if (this.humans.every((q) => q.locked)) this.endsAt = Math.min(this.endsAt, Date.now() + 2500);
+  }
+  /** Gives p an agent whose role nobody on the team has locked. */
+  assign(p) {
+    const open = Object.keys(AGENTS).filter((a) => !this.holder(p, a));
+    if (!open.length) return;
+    p.next = p.agent = open.includes(p.next) ? p.next : open[Math.floor(Math.random() * open.length)];
+    this.cast({ t: 'pu', p: this.info(p) });
+  }
+
+  start() {
+    if (this.phase !== 'lobby') return;
+    if (!this.room5) { this.play(Date.now()); return; }
+    // Fill both squads, then let everyone choose a role.
+    const count = (t) => [...this.players.values()].filter((p) => p.team === t).length;
+    for (const [t, o] of [['red', 'blue'], ['blue', 'red']]) {
+      while (count(t) > SQUAD) { const p = [...this.players.values()].reverse().find((q) => q.team === t); p.team = o; }
+    }
+    while (this.players.size < SQUAD * 2 && this.addBot());
+    this.phase = 'pick';
+    this.endsAt = Date.now() + PICK_MS;
+    for (const p of this.players.values()) { p.locked = false; this.cast({ t: 'pu', p: this.info(p) }); }
+    this.pushState();
+  }
+  /** Closes the selection: whoever has not decided gets a free role, people before bots. */
+  settle(now) {
+    for (const p of [...this.players.values()].sort((a, b) => Number(a.bot) - Number(b.bot))) {
+      if (p.locked) continue;
+      this.assign(p);
+      p.locked = true;
+    }
+    this.play(now);
+  }
+
+  play(now) {
+    this.phase = 'play';
+    this.endsAt = now + MATCH_MS;
+    this.score = { red: 0, blue: 0 };
+    this.clear();
+    for (const p of this.players.values()) {
+      p.kills = p.deaths = p.assists = p.streak = p.multi = p.lastKill = p.ult = p.ultSent = 0;
+      p.ready = [0, 0, 0, 0];
+      p.alive = false;
+    }
+    this.pushState();
+    for (const p of this.players.values()) this.spawn(p, now);
+    this.pushBoard();
+  }
+  clear() {
+    this.shots = [];
+    this.ents = [];
+    this.timers = [];
+    this.walls.length = 0;
+  }
+
+  pushBoard() {
+    this.cast({ t: 'board', score: this.score, ps: [...this.players.values()].map((p) => [p.id, p.kills, p.deaths, p.assists]) });
+  }
+
+  spawnMsg(p, now) {
+    return {
+      t: 'spawn', id: p.id, seq: p.seq, agent: p.agent, x: p.x, y: p.y, z: p.z, yaw: p.yaw, hp: p.hp,
+      cd: p.ready.map((r) => Math.max(0, r - now)), ult: Math.floor(p.ult),
+    };
+  }
+
+  /** at: stand here instead of at one of the map's starting points. */
+  spawn(p, now, at = null) {
+    const others = [...this.players.values()].filter((q) => q.alive && q !== p);
+    let best = null, bs = -Infinity;
+    for (const s of SPAWNS[p.team]) {
+      let d = 40;
+      for (const q of others) {
+        const dist = Math.hypot(q.x - s.x, q.z - s.z);
+        if (this.hostile(p, q)) d = Math.min(d, dist);
+        else if (dist < 1.5) d -= 50;
+      }
+      d += Math.random() * 6;
+      if (d > bs) { bs = d; best = s; }
+    }
+    if (at) best = { ...at, yaw: p.yaw };
+    if (p.agent !== p.next) { p.ready = [0, 0, 0, 0]; p.ult *= 0.5; }
+    p.agent = p.next;
+    const a = AGENTS[p.agent];
+    Object.assign(p, {
+      x: best.x, y: best.y, z: best.z, yaw: best.yaw, pitch: 0, f: 0, w: 0, seq: p.seq + 1,
+      hp: a.hp, alive: true, protectUntil: now + PROTECT_MS, hurtAt: 0,
+      ammo: a.weapons.map((w) => WEAPONS[w].mag), reloadUntil: 0, nades: nadeCount(p.agent),
+      buffs: {}, fx: {}, armor: 0, armorUntil: 0, freeUntil: 0, lastSt: now, budget: 2, hist: [], streak: 0,
+    });
+    p.hurtBy.clear();
+    if (p.brain) p.brain = newBrain();
+    this.cast(this.spawnMsg(p, now));
+  }
+
+  has(p, id, now) { return p.buffs[id] > now; }
+  /** Combined effect of running skills on one stat. */
+  boost(p, stat, now) { return boost(Object.keys(p.buffs).filter((id) => p.buffs[id] > now), stat); }
+  give(p, id, dur, now) {
+    p.buffs[id] = now + dur;
+    this.cast({ t: 'buff', id: p.id, k: id, dur });
+  }
+  endBuff(p, id) {
+    delete p.buffs[id];
+    this.cast({ t: 'buffend', id: p.id, k: id });
+  }
+  /** Puts a handicap on a player: blind, slow, daze, dark or lock. Returns whether it took. */
+  afflict(q, k, dur, now) {
+    if (k !== 'dark' && k !== 'lock' && this.has(q, 'bulwark', now)) return false;
+    if (k === 'slow' && passive(q) === 'cold') return false;
+    if (now < q.protectUntil) return false;
+    const until = now + dur;
+    if ((q.fx[k] ?? 0) >= until) return true;
+    // Areas renew their effect every moment; tell the player only when it matters.
+    const news = (q.fx[k] ?? 0) < now + 250 || dur > 1500;
+    q.fx[k] = until;
+    if (news) this.send(q, { t: 'fx', k, dur });
+    return true;
+  }
+  under(q, k, now) { return q.fx[k] > now; }
+  charge(p, amount) {
+    p.ult = Math.min(100, p.ult + amount);
+    if (Math.floor(p.ult) !== p.ultSent && (p.ult >= 100 || p.ult - p.ultSent >= 2 || p.ult < p.ultSent)) { p.ultSent = Math.floor(p.ult); this.send(p, { t: 'ult', v: p.ultSent }); }
+  }
+
+  /** Accepts a client position when it is reachable; otherwise pulls the client back. */
+  move(p, m, now) {
+    if (!p.alive || m.s !== p.seq) return;
+    const { x, y, z, yaw, pitch } = m;
+    if (![x, y, z, yaw, pitch].every(Number.isFinite)) return;
+    // Budget covers sprint and slide; dashes and blasts open a short window of free movement.
+    const top = Math.max(MOVE.slide, AGENTS[p.agent].speed * MOVE.sprint * this.boost(p, 'speed', now));
+    const cap = now < p.freeUntil ? p.freeCap : 3.5 * this.slack;
+    p.budget = Math.min(cap, p.budget + top * 1.15 * Math.max(0, now - p.lastSt) / 1000);
+    p.lastSt = now;
+    const dist = Math.hypot(x - p.x, z - p.z);
+    const h = m.f & (F.CROUCH | F.SLIDE) ? PLAYER.hCrouch : PLAYER.h;
+    const bad = dist > p.budget || y < -0.1 || y > 16 || Math.abs(x) > HALF.x || Math.abs(z) > HALF.z
+      || overlaps(x, y + 0.01, z, h - 0.02, PLAYER.r - 0.02);
+    if (bad) {
+      p.seq++;
+      this.send(p, { t: 'fix', seq: p.seq, x: p.x, y: p.y, z: p.z });
+      return;
+    }
+    p.budget -= dist;
+    p.x = x; p.y = y; p.z = z;
+    p.yaw = yaw; p.pitch = Math.max(-1.55, Math.min(1.55, pitch));
+    p.f = m.f & (F.MOVING | F.CROUCH | F.ADS | F.AIR | F.SPRINT | F.SLIDE);
+    if ((m.w === 0 || m.w === 1) && m.w !== p.w) { p.w = m.w; p.reloadUntil = 0; }
+  }
+
+  gun(p) { return WEAPONS[AGENTS[p.agent].weapons[p.w]]; }
+
+  reload(p, now) {
+    if (!p.alive) return;
+    this.settleReload(p, now);
+    const w = this.gun(p);
+    if (p.reloadUntil || p.ammo[p.w] >= w.mag) return;
+    const k = this.boost(p, 'reload', now) * (passive(p) === 'quick' ? 0.7 : 1);
+    // Slightly shorter than the client animation so the first shot after a reload is never refused.
+    p.reloadUntil = now + w.reload * 1000 * k - (p.bot ? 0 : 80 * this.slack);
+    this.cast({ t: 'rl', id: p.id, d: Math.round(w.reload * 1000 * k) }, p);
+  }
+  settleReload(p, now) {
+    if (p.reloadUntil && now >= p.reloadUntil) {
+      p.ammo[p.w] = this.gun(p).mag;
+      p.reloadUntil = 0;
+    }
+  }
+
+  poseAt(q, t) {
+    const h = q.hist;
+    for (let i = h.length - 1; i > 0; i--) {
+      const a = h[i - 1], b = h[i];
+      if (a.t <= t && t <= b.t) {
+        const k = (t - a.t) / (b.t - a.t || 1);
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: b.yaw, f: b.f };
+      }
+    }
+    return h.length && t < h[0].t ? h[0] : q;
+  }
+
+  /** Nearest thing a bullet from p meets. targets: [player, pose] pairs. pierce: go through everything solid. */
+  trace(p, o, d, targets, pierce = false) {
+    const r = { dist: pierce ? 220 : rayWorld(o, d), kind: 0, hit: null, part: '', ent: null };
+    for (const e of this.ents) {
+      const own = !this.foreign(p, e);
+      if (e.kind === 'wall') {
+        // rayWorld already stopped at the wall; find out whether it was this one.
+        if (!own && !pierce && rayBox(o, d, e.box.min, e.box.max) <= r.dist + 1e-3) Object.assign(r, { kind: 3, ent: e });
+        continue;
+      }
+      if (own) continue;
+      const t = TARGETS[e.kind];
+      if (e.kind === 'shield' && !pierce) {
+        const sd = rayShield(o, d, e, SHIELD);
+        if (sd < r.dist) Object.assign(r, { dist: sd, kind: 2, ent: null });
+      } else if (t) {
+        const td = rayBox(o, d, [e.x - t.r, e.y, e.z - t.r], [e.x + t.r, e.y + t.h, e.z + t.r]);
+        if (td < r.dist) Object.assign(r, { dist: td, kind: 3, ent: e });
+      }
+    }
+    for (const [q, s] of targets) {
+      const h = rayPlayer(o, d, s);
+      if (h && h.dist < r.dist) Object.assign(r, { dist: h.dist, kind: 1, hit: q, part: h.part, ent: null });
+    }
+    return r;
+  }
+  foes(p, at) {
+    const list = [];
+    for (const q of this.players.values()) if (q.alive && this.hostile(p, q)) list.push([q, at ? this.poseAt(q, at) : q]);
+    return list;
+  }
+
+  shoot(p, o, dirs, t, now) {
+    if (this.phase !== 'play' || !p.alive || this.under(p, 'lock', now)) return;
+    const wid = AGENTS[p.agent].weapons[p.w], w = WEAPONS[wid];
+    this.settleReload(p, now);
+    const gap = 60000 / w.rpm / this.boost(p, 'rate', now);
+    if (p.reloadUntil || p.ammo[p.w] <= 0) return;
+    // Shots may arrive bunched up by the network, so allow some credit instead of a hard gap.
+    const credit = 120 * this.slack;
+    if (now < p.lastShot + gap - credit) return;
+    if (!Array.isArray(dirs) || dirs.length !== w.pellets || !this.validEye(p, o) || !dirs.every(isVec)) return;
+    p.lastShot = Math.max(p.lastShot + gap, now - credit);
+    if (!this.has(p, 'storm', now)) p.ammo[p.w]--;
+    this.expose(p, now);
+    const pierce = this.has(p, 'pierce', now);
+
+    const at = Math.max(now - MAX_REWIND, Math.min(now, Number.isFinite(t) ? t : now));
+    const targets = this.foes(p, at), ends = [], sum = new Map(), ents = new Map();
+    for (const raw of dirs) {
+      const l = Math.hypot(...raw) || 1, d = raw.map((v) => v / l);
+      const r = this.trace(p, o, d, targets, pierce);
+      ends.push([...o.map((v, i) => r2(v + d[i] * r.dist)), r.kind]);
+      const far = pierce ? 1 : falloff(w, r.dist);
+      if (r.ent) ents.set(r.ent, (ents.get(r.ent) ?? 0) + w.dmg * far);
+      if (r.hit) {
+        // Pellets of one shot may land on several parts; the one that took most gives the shot its name.
+        const e = sum.get(r.hit) ?? { dmg: 0, most: 0, part: '' }, dmg = partDamage(w, r.part) * far;
+        e.dmg += dmg;
+        e[r.part] = (e[r.part] ?? 0) + dmg;
+        if (e[r.part] > e.most) { e.most = e[r.part]; e.part = r.part; }
+        sum.set(r.hit, e);
+      }
+    }
+    this.cast({ t: 'shot', id: p.id, w: wid, e: ends, ...(pierce && { x: 1 }) }, p);
+    for (const [e, dmg] of ents) this.hurtEnt(e, dmg, p);
+    for (const [q, e] of sum) {
+      if (passive(p) === 'mark') this.reveal(p, [q.id], 2500);
+      this.damage(q, p, Math.round(e.dmg), wid, e.part === 'head', now, e.part);
+    }
+  }
+
+  validEye(p, o) { return isVec(o) && Math.hypot(o[0] - p.x, o[1] - (p.y + 1.35), o[2] - p.z) < 2.2; }
+
+  /** Attacking ends spawn protection and cloaking. */
+  expose(p, now) {
+    p.protectUntil = 0;
+    if (this.has(p, 'cloak', now)) this.endBuff(p, 'cloak');
+  }
+
+  reveal(p, ids, dur) {
+    for (const q of this.players.values()) if (q === p || !this.hostile(p, q)) this.send(q, { t: 'mark', ids, dur });
+  }
+
+  damage(q, by, dmg, wid, head, now, part) {
+    if (!q.alive || this.phase !== 'play' || dmg <= 0) return;
+    if (now < q.protectUntil && by !== q) { this.send(by, { t: 'hm', id: q.id, dmg: 0 }); return; }
+    if (now > q.armorUntil) q.armor = 0;
+    const soaked = Math.min(q.armor, dmg);
+    q.armor -= soaked;
+    q.hp = Math.max(0, q.hp - dmg + soaked);
+    q.hurtAt = now;
+    const dead = q.hp <= 0;
+    if (by !== q) {
+      q.hurtBy.set(by.id, now);
+      this.charge(by, dmg * ULT.damage);
+      this.send(by, { t: 'hm', id: q.id, dmg, head, kill: dead, ...(part && { part }) });
+    }
+    this.send(q, { t: 'hp', hp: Math.ceil(q.hp), ar: Math.ceil(q.armor), x: r2(by.x), z: r2(by.z), dmg });
+    if (dead) this.kill(q, by, wid, head, now);
+  }
+
+  kill(q, by, wid, head, now) {
+    q.alive = false;
+    q.deaths++;
+    q.buffs = {};
+    q.fx = {};
+    q.armor = 0;
+    q.respawnAt = now + RESPAWN_MS;
+    const ended = q.streak;
+    q.streak = 0;
+    if (by === q) q.kills = Math.max(0, q.kills - 1);
+    else {
+      by.kills++;
+      by.streak++;
+      by.multi = now - by.lastKill < 4500 ? by.multi + 1 : 1;
+      by.lastKill = now;
+      if (this.mode !== 'ffa') this.score[by.team]++;
+      this.charge(by, ULT.kill);
+      if (passive(by) === 'beat') for (const m of this.players.values()) if (m === by || !this.hostile(by, m)) this.charge(m, 6);
+      if (by.alive && this.has(by, 'storm', now)) this.healUp(by, AGENTS[by.agent].hp);
+      else if (by.alive && passive(by) === 'rush') this.healUp(by, 40);
+    }
+    for (const [id, at] of q.hurtBy) {
+      const a = this.players.get(id);
+      if (a && a !== by && now - at < 10000) { a.assists++; this.charge(a, ULT.assist); }
+    }
+    this.cast({
+      t: 'kill', k: by.id, v: q.id, w: wid, head, hp: Math.ceil(by.hp), respawn: RESPAWN_MS,
+      multi: by === q ? 0 : by.multi, streak: by === q ? 0 : by.streak, ended,
+    });
+    this.pushBoard();
+    const top = this.mode === 'ffa' ? by.kills : Math.max(this.score.red, this.score.blue);
+    if (top >= LIMITS[this.mode]) this.finish(now);
+  }
+
+  healUp(q, amount) {
+    q.hp = Math.min(AGENTS[q.agent].hp, q.hp + amount);
+    this.send(q, { t: 'hp', hp: Math.ceil(q.hp), ar: Math.ceil(q.armor), heal: amount });
+  }
+  armorUp(q, amount, dur, now) {
+    q.armor = Math.max(q.armor, amount);
+    q.armorUntil = now + dur;
+    this.send(q, { t: 'hp', hp: Math.ceil(q.hp), ar: Math.ceil(q.armor), heal: amount });
+  }
+  /** Moves a player at once and tells their machine. */
+  place(p, at, now) {
+    [p.x, p.y, p.z] = at.map(r3);
+    p.seq++;
+    p.budget = 2;
+    p.lastSt = now;
+    p.hist = [];
+    this.send(p, { t: 'fix', seq: p.seq, x: p.x, y: p.y, z: p.z });
+  }
+
+  /* ---------- Explosives and deployables ---------- */
+
+  launch(p, kind, o, d, now) {
+    const c = PROJ[kind], l = Math.hypot(...d) || 1;
+    const n = { id: nextId++, kind, owner: p, p: o.map(r3), v: d.map((v, i) => r3((v / l) * c.speed + (i === 1 ? c.up : 0))), at: now, steps: 0 };
+    this.cast({ t: 'proj', id: n.id, kind, by: p.id, p: n.p, v: n.v });
+    this.shots.push(n);
+  }
+  throwNade(p, o, d, now) {
+    if (this.phase !== 'play' || !p.alive || p.nades <= 0 || this.under(p, 'lock', now) || !this.validEye(p, o) || !isVec(d)) return;
+    p.nades--;
+    this.expose(p, now);
+    this.launch(p, 'nade', o, d, now);
+  }
+
+  stepShot(n, now) {
+    const c = PROJ[n.kind], due = Math.floor((now - n.at) / 1000 / NADE_DT);
+    let done = now - n.at >= c.fuse * 1000;
+    while (n.steps < due && !done) {
+      const from = [...n.p];
+      const touched = stepNade(n, c.grav);
+      n.steps++;
+      if (!c.impact) continue;
+      done = touched || this.foes(n.owner).some(([q]) => Math.hypot(q.x - n.p[0], q.z - n.p[2]) < 0.55 && n.p[1] > q.y - 0.1 && n.p[1] < q.y + 1.85);
+      const mv = n.p.map((v, i) => v - from[i]), len = Math.hypot(...mv);
+      if (!done && len > 0) {
+        done = this.ents.some((e) => e.kind === 'shield' && this.foreign(n.owner, e) && rayShield(from, mv.map((v) => v / len), e, SHIELD) <= len);
+      }
+    }
+    if (!done) return;
+    this.shots.splice(this.shots.indexOf(n), 1);
+    const at = n.p.map(r2);
+    this.cast({ t: 'boom', id: n.id, kind: n.kind, p: at, r: c.radius });
+    landed(this, n, at, now);
+  }
+
+  blast(by, p, radius, dmg, kind, now) {
+    const o = [p[0], p[1] + 0.15, p[2]];
+    for (const q of [...this.players.values()]) {
+      if (!q.alive || (q !== by && !this.hostile(by, q))) continue;
+      const c = [q.x, q.y + 0.9, q.z], d = Math.hypot(c[0] - p[0], c[1] - p[1], c[2] - p[2]);
+      if (d > radius || !lineOfSight(o, c)) continue;
+      const k = (1 - (d / radius) * 0.8) * (passive(q) === 'plate' ? 0.6 : 1) * (q === by ? 0.5 : 1);
+      this.damage(q, by, Math.round(dmg * k), kind, false, now);
+    }
+    for (const e of [...this.ents]) {
+      if (!('hp' in e) || !this.foreign(by, e)) continue;
+      const reach = e.kind === 'wall' ? radius + 1.5 : radius;
+      if (Math.hypot(e.x - p[0], e.y + 0.3 - p[1], e.z - p[2]) < reach) this.hurtEnt(e, dmg * (e.kind === 'wall' ? 1.6 : 1), by);
+    }
+  }
+
+  deploy(p, kind, at, dur, now, extra = {}) {
+    const e = { id: nextId++, kind, by: p.id, owner: p, team: p.team, ...at, at: now, until: now + dur * 1000, ...extra };
+    this.ents.push(e);
+    if (e.box) this.walls.push(e.box);
+    this.cast({ t: 'ea', e: pub(e) });
+    return e;
+  }
+  drop(e, fx = 0) {
+    const i = this.ents.indexOf(e);
+    if (i < 0) return;
+    this.ents.splice(i, 1);
+    if (e.box) this.walls.splice(this.walls.indexOf(e.box), 1);
+    this.cast({ t: 'er', id: e.id, fx });
+  }
+  hurtEnt(e, dmg, by) {
+    if (!('hp' in e) || !this.ents.includes(e)) return;
+    e.hp -= dmg;
+    this.send(by, { t: 'hm', id: 0, dmg: Math.round(dmg), kill: e.hp <= 0 });
+    if (e.hp <= 0) this.drop(e, 1);
+  }
+
+  /** Spot in front of the player where a deployable fits, standing on whatever is below. */
+  spot(p, dist) {
+    for (let d = dist; d >= 0; d -= 0.4) {
+      const x = p.x - Math.sin(p.yaw) * d, z = p.z - Math.cos(p.yaw) * d;
+      if (Math.abs(x) > HALF.x - 0.4 || Math.abs(z) > HALF.z - 0.4 || overlaps(x, p.y + 0.05, z, 1, 0.3)) continue;
+      return { x: r2(x), y: r2(p.y + 0.3 - rayWorld([x, p.y + 0.3, z], [0, -1, 0], 20)), z: r2(z) };
+    }
+    return { x: r2(p.x), y: r2(p.y), z: r2(p.z) };
+  }
+
+  skill(p, slot, o, d, now) {
+    if (this.phase !== 'play' || !p.alive || ![0, 1, 2, 3].includes(slot) || now < p.ready[slot] || this.under(p, 'lock', now)) return;
+    const s = AGENTS[p.agent].skills[slot];
+    if ((s.ult && p.ult < s.ult) || !this.validEye(p, o) || !isVec(d)) return;
+    const l = Math.hypot(...d) || 1;
+    // A skill that found nowhere to go costs nothing.
+    if (!startSkill(this, p, s, o, d.map((v) => v / l), now)) { this.send(p, { t: 'nofit', slot }); return; }
+    if (s.ult) { p.ult = 0; this.charge(p, 0); }
+    p.ready[slot] = now + (s.ult ? 1000 : s.cd * 1000);
+    if (s.id !== 'cloak') this.expose(p, now);
+    this.cast({ t: 'skill', id: p.id, slot, skill: s.id, dur: s.dur * 1000, p: [r2(p.x), r2(p.y), r2(p.z)] });
+  }
+
+  /** Smoke hides whatever is behind or inside it from bots and turrets. */
+  inSmoke(a, b) {
+    const d = b.map((v, i) => v - a[i]), len = Math.hypot(...d) || 1;
+    return this.ents.some((e) => {
+      if (e.kind !== 'smoke') return false;
+      const c = [e.x - a[0], e.y + 1.4 - a[1], e.z - a[2]];
+      const t = Math.max(0, Math.min(1, (c[0] * d[0] + c[1] * d[1] + c[2] * d[2]) / (len * len)));
+      return Math.hypot(c[0] - d[0] * t, c[1] - d[1] * t, c[2] - d[2] * t) < SMOKE.radius * 0.85;
+    });
+  }
+  sees(a, b) { return lineOfSight(a, b) && !this.inSmoke(a, b); }
+
+  finish(now) {
+    if (this.phase !== 'play') return;
+    this.phase = 'end';
+    this.endsAt = now + END_MS;
+    this.clear();
+    const ps = [...this.players.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
+    const { red, blue } = this.score;
+    const winner = this.mode === 'ffa' ? ps[0]?.id : red === blue ? 'draw' : red > blue ? 'red' : 'blue';
+    this.cast({ t: 'end', winner, top: ps.slice(0, 3).map((p) => p.id), room: this.state(now) });
+  }
+
+  tick(now) {
+    this.enter();
+    if (this.phase === 'pick' && now >= this.endsAt) this.settle(now);
+    if (this.phase === 'end' && now >= this.endsAt) {
+      this.phase = 'lobby';
+      for (const p of this.players.values()) {
+        p.alive = p.locked = false;
+        p.agent = p.next;
+        this.cast({ t: 'pu', p: this.info(p) });
+      }
+      this.pushState();
+    }
+    if (this.phase !== 'play') return;
+    if (now >= this.endsAt) { this.finish(now); return; }
+    for (const p of [...this.players.values()]) {
+      if (!p.alive) { if (now >= p.respawnAt) this.spawn(p, now); continue; }
+      if (p.brain) { this.settleReload(p, now); thinkBot(this, p, now); }
+      this.regen(p, now);
+      this.charge(p, ULT.second * TICK_MS / 1000);
+    }
+    for (const n of [...this.shots]) this.stepShot(n, now);
+    for (const e of [...this.ents]) stepEnt(this, e, now);
+    const due = this.timers.filter((t) => t.at <= now);
+    this.timers = this.timers.filter((t) => t.at > now);
+    for (const t of due) t.run(now);
+    if (this.phase !== 'play') return; // Something above may have ended the match.
+
+    const ps = [];
+    for (const p of this.players.values()) {
+      if (!p.alive) continue;
+      const power = ['storm', 'pierce', 'warcry', 'bulwark'].some((k) => this.has(p, k, now));
+      p.f = (p.f & 127 & ~F.CLOAK) | (this.has(p, 'cloak', now) ? F.CLOAK : 0) | (this.under(p, 'slow', now) || this.under(p, 'daze', now) ? F.SLOW : 0)
+        | (this.under(p, 'blind', now) ? F.BLIND : 0) | (power ? F.POWER : 0) | (p.armor > 0 && now < p.armorUntil ? F.ARMOR : 0);
+      p.hist.push({ t: now, x: p.x, y: p.y, z: p.z, yaw: p.yaw, f: p.f });
+      if (p.hist.length > 20) p.hist.shift();
+      ps.push([p.id, r2(p.x), r2(p.y), r2(p.z), r3(p.yaw), r3(p.pitch), p.f, p.w, Math.ceil(p.hp)]);
+    }
+    // Only things that move on their own need a place in every snapshot.
+    const es = this.ents.filter((e) => e.kind === 'bug').map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z), r3(e.yaw)]);
+    this.cast({ t: 'snap', now, ps, ...(es.length && { es }) });
+  }
+
+  regen(p, now) {
+    const max = AGENTS[p.agent].hp, fast = passive(p) === 'regen';
+    if (p.hp >= max || now - p.hurtAt < (fast ? REGEN.fastDelay : REGEN.delay)) return;
+    const before = Math.ceil(p.hp);
+    p.hp = Math.min(max, p.hp + (fast ? REGEN.fastRate : REGEN.rate) * TICK_MS / 1000);
+    if (Math.ceil(p.hp) !== before) this.send(p, { t: 'hp', hp: Math.ceil(p.hp), ar: Math.ceil(p.armor) });
+  }
+}
+
+/** What clients may know about an entity. */
+function pub(e) {
+  return { id: e.id, kind: e.kind, by: e.by, team: e.team, x: e.x, y: e.y, z: e.z, yaw: e.yaw ?? 0, until: e.until, ...(e.skin && { skin: e.skin }) };
+}

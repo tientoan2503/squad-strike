@@ -1,0 +1,45 @@
+<!doctype html>
+<meta charset="utf-8">
+<base href="/">
+<title>Poses for the portraits</title>
+<!-- Hands the game's own standing pose and guns to art/agentpose.py. Open /art/poses.html on the dev server; it saves poses.json. -->
+<script type="module">
+import * as THREE from 'three';
+import { AGENTS } from '/src/defs.ts';
+import { kitOf } from '/src/agentmesh.ts';
+import { loadGuns } from '/src/guns.ts';
+import { Soldier, loadAgents } from '/src/soldier.ts';
+
+const q = new URLSearchParams(location.search), want = q.get('ids')?.split(',') ?? Object.keys(AGENTS), out = {};
+await Promise.all([loadAgents(want), loadGuns()]);
+for (const id of want) {
+  const s = new Soldier(id, 0, AGENTS[id].weapons[0]);
+  s.relaxed = 1;
+  for (let i = 0; i < 60; i++) s.update(0.02, { vx: 0, vz: 0, pitch: 0, flags: 0 });
+  s.root.updateMatrixWorld(true);
+  const rig = s.rig, back = new THREE.Matrix4().makeRotationY(-Math.PI), one = new THREE.Vector3(1, 1, 1);
+  const bones = kitOf(id).bones.map((n) => {
+    const b = rig.bone[n], r = rig.rest[n], rest = new THREE.Matrix4().compose(r.p, r.back.clone().invert(), one);
+    return new THREE.Matrix4().compose(b.position, b.quaternion, one).multiply(rest.invert()).toArray();
+  });
+  const gun = [], v = new THREE.Vector3();
+  const take = (o) => {
+    if (o.isLOD) { take(o.levels[0].object); return; }
+    if (o.isMesh) {
+      const p = o.geometry.attributes.position, uv = o.geometry.attributes.uv, ix = o.geometry.index, m = o.material, world = back.clone().multiply(o.matrixWorld), verts = [], at = [];
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i).applyMatrix4(world);
+        verts.push(+v.x.toFixed(5), +v.y.toFixed(5), +v.z.toFixed(5));
+        if (m.map) at.push(+uv.getX(i).toFixed(5), +uv.getY(i).toFixed(5));
+      }
+      gun.push({ verts, tris: ix ? [...ix.array] : [...Array(p.count).keys()], uv: at, map: m.map ? s.weapon : '', color: m.color.toArray(), glow: m.emissive.toArray().map((c) => c * m.emissiveIntensity), metal: m.metalness, rough: m.roughness, alpha: m.transparent ? m.opacity : 1 });
+    }
+    o.children.forEach(take);
+  };
+  take(s.gun.group);
+  out[id] = { bones, gun };
+}
+window.out = out;
+if (!q.has('quiet')) Object.assign(document.createElement('a'), { href: URL.createObjectURL(new Blob([JSON.stringify(out)])), download: 'poses.json' }).click();
+document.body.textContent = `Done: ${want.join(', ')}`;
+</script>
