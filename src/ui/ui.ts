@@ -7,6 +7,7 @@ import { icon, level } from './icons';
 import type { Player, RoomInfo } from '../match/match';
 import { LEVELS, type Level } from '../render/quality';
 import { MAP_INFO } from '../world/world';
+import { MAP_IDS } from '../../shared/maps.js';
 
 export interface RoomRow { code: string; mode: string; map: string; phase: string; n: number; host: string }
 export const MODES: Record<string, string> = { tdm: 'Đấu đội', squad: 'Chọn vai 5v5', ffa: 'Hỗn chiến' };
@@ -27,7 +28,7 @@ export interface Actions {
 const HELP: [string, string][] = [
   ['W A S D', 'Di chuyển'], ['Shift', 'Chạy nhanh'], ['Space', 'Nhảy'], ['Ctrl hoặc Z', 'Ngồi, trượt khi đang chạy'],
   ['Chuột trái', 'Bắn'], ['Chuột phải', 'Ngắm'], ['R', 'Nạp đạn'], ['1, 2, cuộn', 'Đổi súng'],
-  ['Q, E, C', 'Kỹ năng'], ['X', 'Chiêu cuối'], ['G', 'Lựu đạn'], ['Tab', 'Bảng điểm'], ['Esc', 'Menu'],
+  ['Q, E, C', 'Kỹ năng'], ['X', 'Chiêu cuối'], ['G', 'Lựu đạn'], ['M', 'Xem bản đồ'], ['Tab', 'Bảng điểm'], ['Esc', 'Menu'],
 ];
 const IDS = Object.keys(AGENTS);
 /** Agents of each role, in roster order. */
@@ -50,7 +51,7 @@ export class Ui {
   /** Which tile of the agent sheet is open; kept while browsing agents, so kits can be compared. */
   private card = 0;
   mode = 'tdm';
-  map = 'depot';
+  map = MAP_IDS[0];
   agent = 'loi';
   name = '';
   lan: string[] = [];

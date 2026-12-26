@@ -1,9 +1,9 @@
 // Collision against the map in play. Rooms on different maps share this module, so each selects its map first.
 import { PLAYER } from './config.js';
-import { MAPS } from './maps.js';
+import { MAPS, MAP_IDS } from './maps.js';
 
 /** @typedef {{min:number[], max:number[], k:string}} Box */
-export let MAP = MAPS.depot;
+export let MAP = MAPS[MAP_IDS[0]];
 export let HALF = MAP.half;
 /** @type {Box[]} */
 export let BOXES = MAP.boxes;

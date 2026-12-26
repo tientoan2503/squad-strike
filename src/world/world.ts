@@ -321,8 +321,9 @@ function makeSky() {
         c += glow * (pow(k, 6.) * .28 + pow(k, 40.) * .3) + disc * smoothstep(.9994, .9998, k);
         if (stars > 0.) { vec3 g = floor(v * 190.); float s = h3(g); c += stars * vec3(.8,.9,1.) * step(.9965, s) * smoothstep(.05,.4,y) * (.3 + h3(g + 7.)) * smoothstep(.55,.1,length(fract(v * 190.) - .5)); }
         vec2 p = v.xz / (y + .18) * 1.1; float f = fbm(p + 3.), soft = fbm(p * 2.3 + 9.);
-        float cl = smoothstep(.46, .8, f * .8 + soft * .24) * smoothstep(.015, .2, y);
-        float edge = clamp((f - fbm(p + 3. + sun.xz * .16)) * 4. + .5, 0., 1.);
+        // Clouds in three flat tones with crisp edges, as if cut in with a wide brush.
+        float cl = smoothstep(.52, .56, f * .8 + soft * .24) * smoothstep(.015, .2, y) * .85;
+        float edge = clamp((f - fbm(p + 3. + sun.xz * .16)) * 4. + .5, 0., 1.); edge = (smoothstep(.36, .42, edge) + smoothstep(.56, .62, edge)) * .5;
         vec3 cc = mix(mix(mid, horizon, .5) * .82, horizon * .55 + glow * .62, edge) + glow * pow(k, 5.) * .35;
         c = mix(c, cc, cl * clouds);
         if (v.y < 0.) c = mix(horizon, horizon * .4, smoothstep(0., .25, -v.y));

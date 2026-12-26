@@ -87,6 +87,7 @@ vec3 mirror(vec3 r, float rough){
   vec3 c = mix(skyLow * .32, up, smoothstep(-.12 - rough * .5, .06 + rough * .5, y));
   return mix(c, skyMid * .8, rough * .6);
 }
+float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
 void main(){
   vec4 a = vec4(vTint.rgb, 1.); float rough = vTint.a;
 #ifdef MAPPED
@@ -94,7 +95,16 @@ void main(){
   #ifdef CUT
     if (t.a < .42) discard;
   #endif
+  #ifdef MASKED
+    // Grey parts of the picture take the map's colour; coloured parts keep their own.
+    float hi = max(t.r, max(t.g, t.b)), own = smoothstep(.10, .24, (hi - min(t.r, min(t.g, t.b))) / max(hi, .001));
+    a.rgb = mix(a.rgb, vec3(1.), own);
+  #endif
   a *= t;
+  #ifdef BUMPS
+    // The same strokes again, ten times as large, so that a repeating image does not show on long walls and floors.
+    a.rgb *= mix(1., clamp(lum(texture2D(map, vUv2 * .093 + .37).rgb) / max(lum(texture2D(map, vUv2, 12.).rgb), .02), .7, 1.35), .75);
+  #endif
 #endif
 #ifdef GLOWS
   vec3 c = a.rgb * 2.6;
@@ -115,11 +125,13 @@ void main(){
   #else
     vec3 base = vLight;
   #endif
-  base *= gain * lift(dot(base, vec3(.2126, .7152, .0722)));
+  base *= gain * lift(lum(base));
   // The baked light has no direction of its own; lean it a little toward the sky so bumps still read.
   #ifdef BUMPS
     base *= 1. + (dot(N, vec3(0., .55, 0.) + sunDir * .35) - dot(vN, vec3(0., .55, 0.) + sunDir * .35)) * .9;
   #endif
+  // Walls are painted a little darker toward the floor, which sets people off against them.
+  base *= mix(1., mix(.80, 1.06, smoothstep(0., 3.2, vP.y)), 1. - abs(vN.y));
   float nl = dot(N, sunDir), lit = 0.;
   #ifdef CUT
     nl = nl * .5 + .5;
@@ -139,7 +151,8 @@ void main(){
     #endif
     nl *= lit;
   } else nl = 0.;
-  vec3 sun = sunCol * RECIPROCAL_PI * nl;
+  // The edge of a shadow glows warm.
+  vec3 sun = sunCol * RECIPROCAL_PI * nl * mix(vec3(1.25, .92, .72), vec3(1.), lit);
   vec3 lamps = vec3(0.);
   for (int i = 0; i < 4; i++) {
     if (lampCol[i].r + lampCol[i].g + lampCol[i].b <= 0.) continue;
@@ -170,7 +183,7 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
-const METAL: Record<string, number> = { metal: 0.9, plate: 0.55, sheet: 0.25, paint: 0.1, rust: 0.2, shutter: 0.25 };
+const METAL: Record<string, number> = { metal: 0.9, paint: 0.1 };
 export interface Look { baked?: boolean; map?: THREE.Texture | null; bumps?: THREE.Texture | null; moving: boolean; soft: boolean }
 
 export function mapMaterial(kind: string, o: Look) {
@@ -180,6 +193,7 @@ export function mapMaterial(kind: string, o: Look) {
   if (o.bumps) defines.BUMPS = '';
   if (o.moving) defines.MOVING = '';
   if (o.soft) defines.SOFT = '';
+  if (kind === 'zellige' || kind === 'oldpaint') defines.MASKED = '';
   if (kind === 'glow') defines.GLOWS = '';
   if (kind === 'leaf') defines.CUT = '';
   if (kind === 'glass') defines.CLEAR = '';

@@ -314,7 +314,7 @@ function bug(room, e, now) {
   if (Math.hypot(q.x - e.x, q.y - e.y, q.z - e.z) < BUG.trigger && now > e.at + 400) { burst(room, e, BUG.radius, BUG.dmg, now); return; }
   if (now > e.think) {
     e.think = now + 450;
-    e.path = findPath(e.x, e.z, q.x, q.z);
+    e.path = findPath(e, q);
     if (e.path.length > 1) e.path.shift();
   }
   while (e.path.length && Math.hypot(e.path[0][0] - e.x, e.path[0][1] - e.z) < 0.35) e.path.shift();
