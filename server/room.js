@@ -398,7 +398,8 @@ export class Room {
         if (sd < r.dist) Object.assign(r, { dist: sd, kind: 2, ent: null, guard: e.owner });
       } else if (t) {
         const td = rayBox(o, d, [e.x - t.r, e.y, e.z - t.r], [e.x + t.r, e.y + t.h, e.z + t.r]);
-        if (td < r.dist) Object.assign(r, { dist: td, kind: 3, ent: e });
+        // Bullets that hit a decoy must look like bullets that hit a player.
+        if (td < r.dist) Object.assign(r, { dist: td, kind: e.kind === 'decoy' ? 1 : 3, ent: e });
       }
     }
     for (const [q, s] of targets) {
@@ -463,7 +464,7 @@ export class Room {
     for (const [q, e] of sum) {
       const leaps = conducts(this, p, q, now);
       if (beam) struck(this, p, q, 'storm', now);
-      this.damage(q, p, Math.round(e.dmg), wid, e.part === 'head', now, e.part);
+      this.damage(q, p, Math.round(e.dmg), wid, e.part === 'head', now);
       if (passive(p) === 'mark') this.reveal(p, [q.id], 2500, now);
       if (leaps) arc(this, p, q, e.dmg, now);
     }
@@ -479,9 +480,9 @@ export class Room {
     for (const q of this.players.values()) if (q === p || !this.hostile(p, q)) this.send(q, { t: 'mark', ids, dur });
   }
 
-  damage(q, by, dmg, wid, head, now, part) {
+  damage(q, by, dmg, wid, head, now) {
     if (!q.alive || this.phase !== 'play' || dmg <= 0 || this.has(q, 'phase', now)) return;
-    if (now < q.protectUntil && by !== q) { this.send(by, { t: 'hm', id: q.id, dmg: 0 }); return; }
+    if (now < q.protectUntil && by !== q) return;
     if (by !== q) {
       const covered = this.allies(q).some((m) => m !== q && this.has(m, 'bulwark', now) && Math.hypot(m.x - q.x, m.z - q.z) < COVER.radius);
       const k = (this.under(q, 'frail', now) ? FRAIL : 1) * (covered ? COVER.k : 1) * exposed(this, by, q, wid, now);
@@ -499,10 +500,7 @@ export class Room {
     }
     if (q.hp <= 0) risen(this, q, now);
     const dead = q.hp <= 0;
-    if (by !== q) {
-      q.hurtBy.set(by.id, now);
-      this.send(by, { t: 'hm', id: q.id, dmg, head, kill: dead, ...(part && { part }) });
-    }
+    if (by !== q) q.hurtBy.set(by.id, now);
     this.send(q, { t: 'hp', hp: Math.ceil(q.hp), ar: Math.ceil(q.armor), x: r2(by.x), z: r2(by.z), dmg });
     if (dead) this.kill(q, by, wid, head, now);
   }
@@ -533,7 +531,7 @@ export class Room {
       if (a && a !== by && now - at < 10000) a.assists++;
     }
     this.cast({
-      t: 'kill', k: by.id, v: q.id, w: wid, head, hp: Math.ceil(by.hp), respawn: RESPAWN_MS,
+      t: 'kill', k: by.id, v: q.id, w: wid, head, respawn: RESPAWN_MS,
       multi: by === q ? 0 : by.multi, streak: by === q ? 0 : by.streak, ended,
     });
     this.pushBoard();
@@ -652,7 +650,6 @@ export class Room {
   hurtEnt(e, dmg, by, now) {
     if (!('hp' in e) || !this.ents.includes(e)) return;
     e.hp -= dmg;
-    this.send(by, { t: 'hm', id: 0, dmg: Math.round(dmg), kill: e.hp <= 0 });
     if (e.hp <= 0) broken(this, e, by, now);
   }
 
@@ -748,7 +745,14 @@ export class Room {
     }
     // Only things that move on their own need a place in every snapshot.
     const es = this.ents.filter((e) => ['bug', 'decoy', 'owl', 'hawk'].includes(e.kind)).map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z), r3(e.yaw)]);
-    this.cast({ t: 'snap', now, ps, ...(es.length && { es }) });
+    const things = es.length && { es }, blank = ps.map((p) => p.slice(0, 8));
+    // Nobody is told how much health an enemy has left, not even their browser.
+    const seenBy = (team) => JSON.stringify({ t: 'snap', now, ps: this.mode === 'ffa' ? blank : ps.map((p, i) => (this.players.get(p[0]).team === team ? p : blank[i])), ...things }), views = new Map();
+    for (const p of this.players.values()) {
+      if (p.ws?.readyState !== 1) continue;
+      if (!views.has(p.team)) views.set(p.team, seenBy(p.team));
+      p.ws.send(views.get(p.team));
+    }
   }
 
   regen(p, now) {

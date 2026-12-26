@@ -1,8 +1,11 @@
 import { sound } from '../audio';
-import { AGENTS, FOE, KEYS, LIMITS, OWN, PROJ, ROLES, SQUAD, TEAMS, ULT, WEAPONS, type Skill } from '../core/defs';
+import { AGENTS, FOE, LIMITS, OWN, PROJ, ROLES, SQUAD, TEAMS, ULT, WEAPONS, type Skill } from '../core/defs';
+import { SKILLS, type Action } from '../core/keys';
+import { cap, controls } from './controls';
 import { demo } from './demo';
 import { css, el } from '../core/dom';
 import { url } from '../core/files';
+import { crosshairPicker } from './crosshair';
 import { icon, level } from './icons';
 import type { Player, RoomInfo } from '../match/match';
 import { LEVELS, type Level } from '../render/quality';
@@ -25,12 +28,7 @@ export interface Actions {
   sens(v: number): void; getSens(): number; quality(v: Level | 'auto'): void; getQuality(): Level | 'auto'; fps(on: boolean): void; getFps(): boolean;
 }
 
-const HELP: [string, string][] = [
-  ['W A S D', 'Di chuyển'], ['Shift', 'Chạy nhanh'], ['Space', 'Nhảy'], ['Ctrl hoặc Z', 'Ngồi, trượt khi đang chạy'],
-  ['Chuột trái', 'Bắn'], ['Chuột phải', 'Ngắm'], ['R', 'Nạp đạn'], ['1, 2, cuộn', 'Đổi súng'],
-  ['Q, E, C', 'Kỹ năng'], ['X', 'Chiêu cuối'], ['G', 'Lựu đạn'], ['Giữ phím rồi thả', 'Ngắm chỗ rơi rồi ném, chuột phải để huỷ'], ['M', 'Xem bản đồ'], ['Tab', 'Bảng điểm'], ['Esc', 'Menu'],
-];
-const aiming = (s: Skill) => { const far = s.reach ?? PROJ[s.id].reach; return `Giữ phím để ngắm${far ? `, tầm ${far} m` : ''}`; };
+const aiming = (s: Skill) => { const far = s.reach ?? PROJ[s.id].reach; return `Cầm ra, bấm chuột trái để dùng${far ? `, tầm ${far} m` : ''}`; };
 const IDS = Object.keys(AGENTS);
 /** Agents of each role, in roster order. */
 const CAST = Object.keys(ROLES).map((role) => [role, IDS.filter((id) => AGENTS[id].role === role)] as const);
@@ -86,19 +84,19 @@ export class Ui {
     const a = AGENTS[id], w = WEAPONS[a.weapons[0]], dps = Math.round((w.dmg * w.pellets * w.rpm) / 60);
     const meter = (label: string, k: number, text: string) => el('div', { class: 'meter' }, el('span', {}, label), el('i', { style: `--k:${Math.max(0.04, Math.min(1, k)).toFixed(2)}` }), el('span', {}, text));
     const secs = (n: number) => `${n.toLocaleString('vi')} giây`;
-    const cards: { id: string; pic: Element; key: string; name: string; desc: string; ult: boolean; facts: string[]; steps?: string[] }[] = [
-      ...a.skills.map((s, i) => ({ id: s.id, pic: icon(s.id), key: KEYS[i], name: s.name, desc: s.desc, ult: !!s.ult, facts: [s.ult ? 'Chiêu cuối, tự nạp trong 2 phút' : `Hồi ${secs(s.cd)}`, s.dur > 1 ? `Kéo dài ${secs(s.dur)}` : '', s.aim ? aiming(s) : '', s.ult ? `Hạ địch +${ULT.kill}%, nhặt ngọc +${ULT.orb}%` : ''] })),
-      { id: '', pic: icon('passive'), key: '', name: a.passive.name, desc: a.passive.desc, ult: false, facts: ['Nội tại, luôn có hiệu lực'] },
-      { id: `combo_${id}`, pic: icon('combo'), key: '', name: `Nối chiêu: ${a.combo.name}`, desc: a.combo.desc, ult: false, facts: [], steps: a.combo.steps },
+    const cards: { id: string; pic: Element; key?: Action; name: string; desc: string; ult: boolean; facts: string[]; steps?: string[] }[] = [
+      ...a.skills.map((s, i) => ({ id: s.id, pic: icon(s.id), key: SKILLS[i], name: s.name, desc: s.desc, ult: !!s.ult, facts: [s.ult ? 'Chiêu cuối, tự nạp trong 2 phút' : `Hồi ${secs(s.cd)}`, s.dur > 1 ? `Kéo dài ${secs(s.dur)}` : '', s.aim ? aiming(s) : '', s.ult ? `Hạ địch +${ULT.kill}%, nhặt ngọc +${ULT.orb}%` : ''] })),
+      { id: '', pic: icon('passive'), name: a.passive.name, desc: a.passive.desc, ult: false, facts: ['Nội tại, luôn có hiệu lực'] },
+      { id: `combo_${id}`, pic: icon('combo'), name: `Nối chiêu: ${a.combo.name}`, desc: a.combo.desc, ult: false, facts: [], steps: a.combo.steps },
     ];
     const detail = el('div', { class: 'detail', role: 'status' });
-    const tiles = cards.map((c, i) => el('button', { type: 'button', class: c.ult ? 'ult' : c.steps ? 'combo' : '', 'aria-label': c.name, onpointerenter: () => show(i), onfocus: () => show(i), onclick: () => show(i) }, c.pic, c.key && el('kbd', {}, c.key)));
+    const tiles = cards.map((c, i) => el('button', { type: 'button', class: c.ult ? 'ult' : c.steps ? 'combo' : '', 'aria-label': c.name, onpointerenter: () => show(i), onfocus: () => show(i), onclick: () => show(i) }, c.pic, c.key && cap(c.key)));
     const show = (i: number) => {
       this.card = i;
       const c = cards[i];
       tiles.forEach((t, j) => t.setAttribute('aria-pressed', String(i === j)));
       detail.replaceChildren(...(c.id ? [demo(c.id, a.color)] : []), el('b', {}, c.name),
-        ...(c.steps ? [el('ol', { class: 'steps' }, ...c.steps.map((s) => el('li', {}, el('kbd', {}, KEYS[a.skills.findIndex((k) => k.id === s)]), icon(s))))] : []), el('p', {}, c.desc), el('p', { class: 'facts' }, ...c.facts.filter(Boolean).map((f) => el('span', {}, f))));
+        ...(c.steps ? [el('ol', { class: 'steps' }, ...c.steps.map((s) => el('li', {}, cap(SKILLS[a.skills.findIndex((k) => k.id === s)]), icon(s))))] : []), el('p', {}, c.desc), el('p', { class: 'facts' }, ...c.facts.filter(Boolean).map((f) => el('span', {}, f))));
     };
     show(this.card);
     return el('section', { class: 'sheet', style: `--hero:${css(a.color)}` },
@@ -114,7 +112,7 @@ export class Ui {
   private brief(id: string) {
     const a = AGENTS[id];
     return el('div', { class: 'brief', style: `--hero:${css(a.color)}` }, el('b', {}, a.name), el('span', {}, `${ROLES[a.role].name}, ${a.hp} máu, ${WEAPONS[a.weapons[0]].kind.toLowerCase()}`),
-      el('ul', {}, ...a.skills.map((s, i) => el('li', { title: s.desc }, icon(s.id), `${KEYS[i]} ${s.name}`))));
+      el('ul', {}, ...a.skills.map((s, i) => el('li', { title: s.desc }, icon(s.id), cap(SKILLS[i], 'b'), s.name))));
   }
 
   /* ---------- Modes and maps ---------- */
@@ -313,9 +311,10 @@ export class Ui {
           slider('Độ nhạy chuột', 0.2, 3, this.act.getSens(), (v) => this.act.sens(v), (v) => v.toFixed(2)),
           slider('Âm lượng', 0, 1, sound.volume, (v) => sound.setVolume(v), (v) => `${Math.round(v * 100)}%`),
           el('div', { class: 'field' }, el('span', {}, 'Hình ảnh'), looks),
+          crosshairPicker(),
           el('label', { class: 'check' }, fps, 'Hiện số khung hình mỗi giây'),
           el('div', { class: 'pair' }, this.btn('Toàn màn hình', () => this.act.full()), this.btn(ends ? 'Rời và kết thúc trận của mọi người' : 'Rời trận', () => this.act.leave()))),
-        el('dl', { class: 'keys' }, ...HELP.flatMap(([k, d]) => [el('dt', {}, k), el('dd', {}, d)]))),
+        controls()),
       ...(fixed ? [el('p', { class: 'hint' }, 'Ở chế độ chọn vai, nhân vật giữ nguyên tới hết trận.'), this.brief(next)]
         : [el('h3', {}, 'Đổi nhân vật, áp dụng ở lần hồi sinh kế tiếp'), this.roster(next, (id) => this.act.pick(id)), this.brief(next)])));
   }

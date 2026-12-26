@@ -1,3 +1,4 @@
+import { cap } from './controls';
 import { MAPS } from '../../shared/maps.js';
 import { placeAt } from '../../shared/maps/carve.js';
 import { FOE, OWN } from '../core/defs';
@@ -18,7 +19,7 @@ export class MapView {
   place = el('p', { class: 'place' });
   private title = el('b');
   private sheet = el('canvas');
-  full = el('div', { class: 'fullmap', hidden: true }, el('header', {}, this.title, el('span', {}, 'M để đóng')), this.sheet);
+  full = el('div', { class: 'fullmap', hidden: true }, el('header', {}, this.title, el('span', {}, cap('map', 'b'), ' để đóng')), this.sheet);
   private plan = document.createElement('canvas');
   private back = document.createElement('canvas');
   private info: Plan = Object.values(MAPS)[0] as unknown as Plan;

@@ -20,7 +20,7 @@ const SUN = 2.2;
 const BORE = 0.068;
 const FORE = v(0, 0, 1);
 
-export interface ViewState { ads: number; sprint: number; speed: number; ground: boolean; lookX: number; lookY: number; vy: number; slide: number }
+export interface ViewState { ads: number; sprint: number; speed: number; ground: boolean; lookX: number; lookY: number; vy: number; slide: number; stowed?: boolean }
 
 /** The player's own gun and arms, drawn in a separate scene on top of the world. */
 export class ViewModel {
@@ -155,6 +155,8 @@ export class ViewModel {
   }
   /** Quick left-hand motion for throwing or activating something. */
   gesture() { this.act = 1; }
+  /** How far the gun is lowered to make room for a skill, 0..1. */
+  private stowed = 0;
 
   update(dt: number, s: ViewState) {
     const g = this.guns[this.cur];
@@ -164,7 +166,8 @@ export class ViewModel {
       this.swap = Math.min(1, this.swap + dt * 3.2);
       if (this.swap >= 0.5 && this.cur !== this.next) this.mount();
     }
-    const down = Math.sin(Math.min(1, this.swap) * Math.PI) ** 0.8 * (this.swap < 1 ? 1 : 0);
+    this.stowed += ((s.stowed ? 1 : 0) - this.stowed) * k(14);
+    const down = Math.sin(Math.min(1, this.swap) * Math.PI) ** 0.8 * (this.swap < 1 ? 1 : 0) + this.stowed * 0.42;
     this.kick *= Math.exp(-13 * dt);
     this.act = Math.max(0, this.act - dt * 2.4);
     if (s.ground && !this.wasGround) this.dip = Math.min(1, -s.vy * 0.12 + 0.25);

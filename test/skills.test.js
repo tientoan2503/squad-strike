@@ -139,12 +139,12 @@ test('Strix: grapple allows a long pull, and refuses thin air', (t) => {
   g.p.yaw = Math.PI / 2;
   g.use(g.p, 'grapple', 0.4);
   assert.equal(g.got('nofit', 'a').length, 2);
-  assert.equal(g.p.ready[2], 0);
+  assert.equal(g.p.ready[1], 0);
 });
 test('Lotus: healing flows while the key is held, thorns hurt only those who move, the lotus saves one life, ultimate raises the fallen', (t) => {
-  const g = duel(t, 'sen', 'loi', 8, ['loi', 'loi']), [mate] = g.more, heal = AGENTS.sen.skills[0];
+  const g = duel(t, 'sen', 'loi', 8, ['loi', 'loi']), [mate] = g.more, heal = AGENTS.sen.skills[2];
   g.use(g.p, 'heal');
-  assert.ok(g.got('nofit', 'a').length === 1 && g.p.ready[0] === 0, 'nobody needs it');
+  assert.ok(g.got('nofit', 'a').length === 1 && g.p.ready[2] === 0, 'nobody needs it');
   g.place(mate, -14, 1);
   mate.hp = g.p.hp = 40; mate.hurtAt = g.p.hurtAt = g.now();
   g.use(g.p, 'heal');
@@ -154,7 +154,7 @@ test('Lotus: healing flows while the key is held, thorns hurt only those who mov
   g.fire(g.p, 0);
   assert.equal(g.q.hp, hp, 'no hands free to shoot');
   g.use(g.p, 'heal');
-  assert.ok(!g.room.has(g.p, 'heal', g.now()) && g.p.ready[0] - g.now() < heal.cd * 500, 'released early, ready early');
+  assert.ok(!g.room.has(g.p, 'heal', g.now()) && g.p.ready[2] - g.now() < heal.cd * 500, 'released early, ready early');
   const [a, b] = [mate.hp, g.p.hp];
   g.run(500);
   assert.ok(mate.hp === a && g.p.hp === b);
@@ -444,7 +444,7 @@ test('Falcon: five blades thrown by hand, a kill fills the hand again, then the 
   assert.ok(!g.q.alive && !g.room.has(g.p, 'feather', g.now()), 'all at once: no blade comes back');
 });
 test('Mist: two clouds in store, and an electric pulse blocks both', (t) => {
-  const g = duel(t, 'suong', 'role', 10), cloud = AGENTS.suong.skills[0], clouds = () => g.room.ents.filter((e) => e.kind === 'smoke').length;
+  const g = duel(t, 'suong', 'role', 10), cloud = AGENTS.suong.skills[2], clouds = () => g.room.ents.filter((e) => e.kind === 'smoke').length;
   for (let i = 0; i < 3; i++) g.use(g.p, 'cloud', -0.1);
   assert.equal(clouds(), 2);
   g.run(cloud.cd * 1000 - 5000);
@@ -457,7 +457,7 @@ test('Mist: two clouds in store, and an electric pulse blocks both', (t) => {
   g.p.ready = [0, 0, 0, 0];
   g.use(g.q, 'disc', -0.2);
   g.run(2000);
-  assert.ok(g.p.ready[0] - spare(cloud) > g.now() + 3000);
+  assert.ok(g.p.ready[2] - spare(cloud) > g.now() + 3000);
 });
 test('Mist: a lance of ice falls when told and ties people to it, she steps into her own cloud, blizzard slows then freezes', (t) => {
   const g = duel(t, 'suong', 'loi', 14), walk = (x) => g.room.move(g.q, { s: g.q.seq, x, y: 0, z: 1, yaw: 0, pitch: 0, f: 0 }, g.now());
@@ -676,7 +676,17 @@ test('Each part of the body takes its own damage', (t) => {
   assert.equal(at(0.4), Math.round(w.dmg * PARTS.leg), 'leg');
   assert.equal(at(1.25, 0.29), Math.round(w.dmg * PARTS.arm), 'arm');
   assert.equal(at(1.25, 0.6), 0, 'past the body');
-  assert.equal(g.got('hm', 'a').at(-1).part, 'arm');
+});
+test('health is told to team mates only', (t) => {
+  const g = duel(t, 'loi', 'ung', 10), mate = g.room.addBot('sen');
+  Object.assign(mate, { team: g.p.team, alive: true, brain: null, hp: 100, x: g.p.x, z: g.p.z + 3 });
+  g.run(200);
+  g.fire(g.p);
+  g.run(100);
+  const row = (id) => g.got('snap', 'a').at(-1).ps.find((r) => r[0] === id);
+  assert.ok(row(mate.id)[8] >= 100 && row(g.q.id).length === 8 && g.q.hp < full(g.q));
+  g.room.damage(g.q, g.p, 999, 'ar', false, g.now());
+  assert.ok(!('hp' in g.got('kill', 'b').at(-1)) && !g.got('hm', 'a').length);
 });
 test('every agent\'s explosion leaves its own mark on whoever survives it', (t) => {
   const hit = (agent, foe, gap, act) => { const g = duel(t, agent, foe, gap); act(g); assert.ok(g.q.alive && g.q.hp < full(g.q), `${agent} hits`); return g; };

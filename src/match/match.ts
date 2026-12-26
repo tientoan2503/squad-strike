@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lineOfSight, moveBody, overlaps, rayBox, rayShield, rayWorld, useMap } from '../../shared/map.js';
 import { rayPlayer, rayWire } from '../../shared/hit.js';
 import { sound } from '../audio';
+import { SKILLS, actionOf, label, type Action } from '../core/keys';
 import { AGENTS, BLIZZARD, COMBO, CONJURED, DRUM, F, FOE, MOVE, ORB, OWN, PLAYER, PROJ, QUAKE, SHIELD, SLAM, STRIKE, TARGETS, THORNS, ULT, WEAPONS, boost, nadeCount, skillName, spare, stock } from '../core/defs';
 import { load } from '../core/store';
 import { AURAS, appear, arc, beat, bond, burst, cast, dart, drift, heard, lunge, mend, pulse, raise, rally, reborn, saved, settle, sprawl, swap, taken, tremble } from '../effects/casts';
@@ -12,6 +13,7 @@ import type { Msg, Net } from '../net/net';
 import { Soldier } from '../characters/soldier';
 import { Things } from '../effects/things';
 import { handling } from '../weapons/handling';
+import { recoilOf, spreadOf } from '../weapons/gunplay';
 import { ViewModel } from '../weapons/viewmodel';
 import { newProbe, type World } from '../world/world';
 import { Drone } from './drone';
@@ -47,7 +49,6 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 type V3 = [number, number, number];
 const arr = (v: THREE.Vector3) => v.toArray() as V3;
 const lerpAngle = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
-const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 interface Remote { s: Soldier; x: number; y: number; z: number; yaw: number; pitch: number; f: number; hp: number; walked: number; air: number; ground: number; seen: boolean; dead: boolean }
 type Row = [number, number, number, number, number, number, number, number, number];
@@ -69,10 +70,11 @@ export class Match {
   private remotes = new Map<number, Remote>();
   private snaps: { now: number; ps: Map<number, Row> }[] = [];
   private interp = INTERP.min; private late = 0;
-  private keys = new Set<string>();
+  private keys = new Set<Action>();
   private fireHeld = false;
   private firePressed = false;
-  private aimHeld = false;
+  /** One press of the right button opens the scope, the next one closes it. */
+  private scopeOpen = false;
 
   private p = V(); private v = V();
   private yaw = 0; private pitch = 0;
@@ -90,7 +92,11 @@ export class Match {
   private seq = 0; private sentAt = 0;
   private hp = 100; private armor = 0;
   private slot = 0; private ammo = [0, 0]; private nades = 0; private reloadAt = 0; private boltAt = 0;
-  private nextShot = 0; private heat = 0;
+  private nextShot = 0; private firedAt = 0;
+  /** When the trigger was last pulled without a shot leaving the gun yet. */
+  private pulledAt = 0;
+  /** How wide the crosshair stands open, in pixels. */
+  private gap = 0;
   private readyAt = [0, 0, 0, 0]; private asked = [0, 0, 0, 0]; private rang = [true, true, true, true];
   private charge = 0;
   private buffs = new Map<string, number>();
@@ -101,7 +107,8 @@ export class Match {
   private ills = new Map<string, { until: number; dur: number }>();
   private marks = new Map<number, number>();
   private pings = new Map<number, number>();
-  private killer = 0; private respawnAt = 0; private diedAt = 0;
+  /** Who a dead player is looking at: 0 for nobody. */
+  private watched = 0; private respawnAt = 0; private diedAt = 0;
   private lookX = 0; private lookY = 0;
   private time = 0; private gloom = 0; private shade = 0;
   /** How blind somebody else's snow storm makes the player, 0..1. */
@@ -110,7 +117,7 @@ export class Match {
   /** The owl while it is being steered, and the player's own body left standing meanwhile. */
   private drone: Drone | null = null; private shell: Soldier | null = null;
   /** The skill whose key is down: being aimed, gathering strength since `at`, or running for as long as it stays down. */
-  private held: { i: number; at: number } | null = null;
+  private held: { i: number; since: number } | null = null;
   private light = newProbe(); private mine = newProbe(); private sunny = 1;
   private aimed = { id: 0, until: 0 };
 
@@ -167,7 +174,7 @@ export class Match {
     this.fx.clear();
     this.hud.show(false);
     this.keys.clear();
-    this.fireHeld = this.aimHeld = false;
+    this.fireHeld = this.scopeOpen = false;
     this.pull = null;
     if (this.world.info) this.weather(null);
   }
@@ -180,33 +187,26 @@ export class Match {
     const canvas = document.getElementById('view')!;
     addEventListener('keydown', (e) => {
       if (!this.active || this.paused) return;
+      const a = actionOf(e.code);
       // Ctrl is the crouch key, so browser shortcuts such as Ctrl+S or Ctrl+D must not fire while playing.
-      if (e.ctrlKey || ['Tab', 'Space', 'F1', 'Quote', 'Slash', 'ControlLeft', 'AltLeft'].includes(e.code)) e.preventDefault();
-      if (e.repeat) return;
-      this.keys.add(e.code);
-      if (e.code === 'KeyM') this.hud.map.toggle();
-      if (!this.alive) return;
-      const skill = SKILL_KEYS.indexOf(e.code);
-      if (skill >= 0) this.press(skill);
-      if (this.drone) return;
-      if (e.code === 'KeyR') this.reload();
-      if (e.code === 'KeyG') this.takeNade();
-      if (e.code === 'Digit1') this.switchTo(0);
-      if (e.code === 'Digit2') this.switchTo(1);
-      if (CROUCH.includes(e.code)) this.trySlide();
+      if (a || e.ctrlKey || ['F1', 'Quote', 'Slash', 'AltLeft'].includes(e.code)) e.preventDefault();
+      if (a && !e.repeat) this.act(a);
     });
-    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (this.held && e.code === (this.held.i === NADE ? 'KeyG' : SKILL_KEYS[this.held.i])) this.release(); });
-    addEventListener('blur', () => { this.keys.clear(); this.fireHeld = this.aimHeld = false; this.letGo(); });
+    addEventListener('keyup', (e) => this.rest(actionOf(e.code)));
+    addEventListener('blur', () => { this.keys.clear(); this.fireHeld = false; this.letGo(); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.paused) return;
-      // With a throw in hand the left button lets it fly and the right one puts it away.
-      if (this.held && this.readying && e.button !== 1) { if (e.button === 0) this.release(); else this.letGo(); return; }
+      if (e.button !== 0 && e.button !== 2) { const a = actionOf(`Mouse${e.button}`); e.preventDefault(); if (a) this.act(a); return; }
+      if (this.held) { if (e.button === 0) this.wield(); else if (this.readying) this.letGo(); return; }
+      if (!this.alive) { if (e.button === 0) this.watchNext(); return; }
       if (e.button === 0) { this.fireHeld = true; this.firePressed = true; }
-      if (e.button === 2) { this.aimHeld = true; this.throwAll(); }
+      if (e.button === 2) { this.scopeOpen = !this.scopeOpen; this.throwAll(); }
     });
     addEventListener('mouseup', (e) => {
-      if (e.button === 0) this.fireHeld = false;
-      if (e.button === 2) this.aimHeld = false;
+      if (e.button === 0) { this.fireHeld = false; if (this.held?.since) this.release(); }
+      // The side buttons would leave the page.
+      if (this.active && e.button > 2) e.preventDefault();
+      this.rest(actionOf(`Mouse${e.button}`));
     });
     addEventListener('contextmenu', (e) => { if (this.active) e.preventDefault(); });
     addEventListener('wheel', (e) => {
@@ -221,8 +221,28 @@ export class Match {
       this.look(e.movementX, e.movementY);
     });
   }
+  /** A key goes down. */
+  private act(a: Action) {
+    this.keys.add(a);
+    if (a === 'map') this.hud.map.toggle();
+    if (!this.alive) return;
+    const skill = SKILLS.indexOf(a as (typeof SKILLS)[number]);
+    if (skill >= 0) this.press(skill);
+    if (this.drone) return;
+    if (a === 'reload') this.reload();
+    if (a === 'nade') this.takeNade();
+    if (a === 'primary') this.switchTo(0);
+    if (a === 'sidearm') this.switchTo(1);
+    if (a === 'crouch') this.trySlide();
+    if (a === 'sprint') this.scopeOpen = false;
+  }
+  /** A key comes up again. */
+  private rest(a: Action | undefined) {
+    if (!a) return;
+    this.keys.delete(a);
+  }
   look(dx: number, dy: number) {
-    const k = 0.0021 * this.sens * Math.pow(this.camera.fov / FOV, 1.05);
+    const half = (fov: number) => Math.tan((fov * Math.PI) / 360), k = (0.0021 * this.sens * half(this.camera.fov)) / half(FOV);
     this.yaw -= dx * k;
     let down = dy * k;
     if (down > 0 && this.recTo.y > 0) {
@@ -265,17 +285,18 @@ export class Match {
   }
   /** In the shadows, or with a skill in hand, nothing can be shot or thrown. */
   private away() {
-    const why = this.has('phase') ? 'Đang ở trong bóng, bấm X để hiện hình' : this.held || this.has('heal') ? 'Đang bận tay, thả phím kỹ năng ra đã' : '';
+    const why = this.has('phase') ? `Đang ở trong bóng, bấm ${label('ult')} để hiện hình` : this.held || this.has('heal') ? 'Đang bận tay' : '';
     if (!why) return false;
     sound.deny();
     this.hud.note(why);
     return true;
   }
   private takeNade() {
+    if (this.held?.i === NADE) { this.letGo(); return; }
     if (this.nades <= 0) { sound.deny(); this.hud.note('Hết lựu đạn'); return; }
     if (this.readying) this.letGo();
     if (this.locked() || this.away()) return;
-    this.held = { i: NADE, at: performance.now() };
+    this.held = { i: NADE, since: 0 };
     sound.click(null, 1500);
   }
   private throwNade() {
@@ -296,10 +317,12 @@ export class Match {
     return out || this.has(s.id) ? s.again : '';
   }
   private ask(i: number, k = 1, d = arr(this.forward())) { this.net.send({ t: 'skill', i, o: brief(arr(this.eyePos())), d: brief(d), k: Math.round(k * 100) / 100 }); }
-  /** A skill key goes down. What has to be aimed or gathers strength waits until the key is let go; the rest runs at once. */
+  /** A skill key goes down. It takes in hand what has to be aimed or held, or puts it away again; the rest runs at once. */
   private press(i: number) {
     const now = this.net.now(), s = this.agent.skills[i];
-    if (this.readying) this.letGo();
+    if (this.held && !this.readying) return;
+    if (this.held?.i === i) { this.letGo(); return; }
+    this.letGo();
     if (this.locked()) return;
     if (this.repeat(i)) { if (s.id === 'jet' && !this.lunge(s.reach!)) return; this.ask(i); if (!this.drone) this.vm.gesture(); return; }
     if (this.drone) { sound.deny(); return; }
@@ -308,31 +331,39 @@ export class Match {
       if (s.ult) this.hud.note(`Chiêu cuối mới nạp ${this.charge}%`);
       return;
     }
-    if (s.aim || s.hold !== undefined) this.held = { i, at: performance.now() };
-    if (this.readying) sound.click(null, 1500); else this.useSkill(i);
+    if (s.aim || s.hold !== undefined) { this.held = { i, since: 0 }; sound.click(null, 1500); } else this.useSkill(i);
   }
-  /** Whether the held key only aims so far: nothing has been used yet. */
-  private get readying() { const { held } = this, s = held && this.agent.skills[held.i]; return !!held && (held.i === NADE || !!s?.aim || !!s?.hold); }
-  /** How much strength the held key has gathered, 0..1. */
-  private get gathered() { const s = this.held && this.agent.skills[this.held.i]; return s?.hold ? Math.min(1, (performance.now() - this.held!.at) / (s.hold * 1000)) : 1; }
+  /** Whether the thing in hand has not been used yet. Only a skill that runs for as long as the button is down stays in hand while it does. */
+  private get readying() { return !!this.held && !(this.held.since && this.agent.skills[this.held.i].hold === 0); }
+  /** How much strength the held button has gathered, 0..1. */
+  private get gathered() { const { held } = this, s = held && this.agent.skills[held.i]; return s?.hold ? (held!.since ? Math.min(1, (performance.now() - held!.since) / (s.hold * 1000)) : 0) : 1; }
+  /** The left button goes down with something in hand. */
+  private wield() {
+    const held = this.held!, hold = this.agent.skills[held.i]?.hold;
+    if (hold === undefined) { this.letGo(); if (held.i === NADE) this.throwNade(); else this.useSkill(held.i); return; }
+    held.since = performance.now();
+    if (!hold) { this.hud.aiming(''); this.useSkill(held.i); }
+  }
+  /** The button comes up again after holding it: strength is let loose, what was running stops. */
   private release() {
     const { i } = this.held!, k = this.gathered, ready = this.readying;
     this.letGo();
-    if (!this.alive) return;
-    if (i === NADE) this.throwNade(); else if (ready) this.useSkill(i, k); else this.ask(i);
+    if (ready) this.useSkill(i, k); else this.ask(i);
   }
   private letGo() { this.held = null; this.things.aim(null); this.things.target(null); this.hud.aiming(''); }
-  /** Shows what the held key would do if it were let go now. */
+  /** Shows what the thing in hand would do now. */
   private preview() {
     if (!this.held || !this.readying) return;
     const s = this.agent.skills[this.held.i] as (typeof this.agent.skills)[number] | undefined;
+    if (s?.hold === 0) { this.hud.aiming(s.name, 'Giữ chuột trái', 'truyền máu'); return; }
     if (!s?.hold) {
       // Rounded like the message to the server, so both work out the very same throw.
       const o = brief(arr(this.eyePos())) as V3, id = s?.id ?? 'nade', d = brief(this.sight(id)) as V3;
       const end = this.things.target({ id, o, d, yaw: this.aimYaw, reach: s?.reach, prey: id === 'strike' ? this.prey(s!.reach!) : undefined, gap: id === 'slam' && this.has('bulwark') ? SLAM.gap : undefined }, this.eyePos());
-      this.hud.aiming(`${s?.name ?? 'Lựu đạn'} · ${Math.round(Math.hypot(end![0] - o[0], end![2] - o[2]))} m`);
+      this.hud.aiming(`${s?.name ?? 'Lựu đạn'} · ${Math.round(Math.hypot(end![0] - o[0], end![2] - o[2]))} m`, 'Chuột trái', s ? 'dùng' : 'ném');
       return;
     }
+    this.hud.aiming(s.name, 'Giữ chuột trái', 'lấy đà, thả ra để dùng');
     const drum = [...this.things.ents.values()].some((e) => e.kind === 'drum' && e.by === this.me() && this.p.distanceTo(V(e.x, e.y, e.z)) < DRUM.radius);
     this.things.aim(arr(this.p), this.aimYaw, QUAKE.half * (drum ? COMBO.reach : 1), QUAKE.near + (QUAKE.far - QUAKE.near) * this.gathered);
   }
@@ -422,10 +453,9 @@ export class Match {
       sound.hurt();
     });
     on('ult', (m) => {
-      if (m.v >= ULT.full && this.charge < ULT.full && this.alive) { sound.full(); this.hud.note(`${this.agent.skills[3].name} đã sẵn sàng, bấm X`); }
+      if (m.v >= ULT.full && this.charge < ULT.full && this.alive) { sound.full(); this.hud.note(`${this.agent.skills[3].name} đã sẵn sàng, bấm ${label('ult')}`); }
       this.charge = m.v;
     });
-    on('hm', (m) => { this.hud.hit(!!m.head, !!m.kill, m.dmg, m.part); });
     on('shot', (m) => {
       const r = this.remotes.get(m.id);
       if (!r) return;
@@ -600,7 +630,7 @@ export class Match {
     this.hud.kill(k, v, m.w, m.head, me);
     if (m.v === me) {
       this.alive = false;
-      this.killer = m.k;
+      this.watched = 0;
       this.diedAt = performance.now();
       this.respawnAt = this.diedAt + m.respawn;
       this.buffs.clear();
@@ -608,7 +638,7 @@ export class Match {
       this.pull = null;
       this.back();
       this.letGo();
-      this.hud.died(m.k === me ? null : k ?? null, m.w, m.hp, m.head);
+      this.hud.died(m.k === me ? null : k ?? null, m.w, m.head);
       this.hud.scoped(false);
       this.dropCorpse();
       this.corpse = new Soldier(this.self.agent, OWN, { weapon: this.wid });
@@ -631,7 +661,7 @@ export class Match {
   private spawnSelf(m: Msg) {
     this.p.set(m.x, m.y, m.z);
     this.v.set(0, 0, 0);
-    Object.assign(this, { yaw: m.yaw, pitch: 0, hp: m.hp, armor: 0, seq: m.seq, alive: true, slot: 0, loaded: 0, reloadAt: 0, boltAt: 0, heat: 0, burst: 0, ads: 0, eye: PLAYER.eye, slideT: 0, dashT: 0, wing: 0, soaring: false, crouched: false, pull: null });
+    Object.assign(this, { yaw: m.yaw, pitch: 0, hp: m.hp, armor: 0, seq: m.seq, alive: true, scopeOpen: false, slot: 0, loaded: 0, reloadAt: 0, boltAt: 0, burst: 0, ads: 0, eye: PLAYER.eye, slideT: 0, dashT: 0, wing: 0, soaring: false, crouched: false, pull: null });
     this.rec = { x: 0, y: 0 };
     this.recTo = { x: 0, y: 0 };
     const now = this.net.now();
@@ -672,7 +702,7 @@ export class Match {
     if (w === 'beam') this.things.beam(by, hands, p); else if (w === 'blade') this.things.blade(arr(from), p); else this.fx.tracer(from, p, color);
     if (e[3] === 0) this.fx.impact(p, from);
     else if (e[3] === 2) { this.fx.strike(p, 0x90d8ff, 6); this.things.shieldHit(); }
-    else this.fx.strike(p, e[3] === 3 ? 0x9fd8ff : 0xffb070, 7);
+    else if (e[3] === 3) this.fx.strike(p, 0x9fd8ff, 7);
   }
 
   /* ---------- Per frame ---------- */
@@ -703,7 +733,7 @@ export class Match {
   }
 
   private wish(k = this.keys) {
-    const f = Number(k.has('KeyW') || k.has('ArrowUp')) - Number(k.has('KeyS') || k.has('ArrowDown')), r = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'));
+    const f = Number(k.has('forward')) - Number(k.has('back')), r = Number(k.has('right')) - Number(k.has('left'));
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     return V(-s * f + c * r, 0, -c * f - s * r);
   }
@@ -712,27 +742,28 @@ export class Match {
     // While the owl is out the keys steer it, and the body only comes to a halt.
     const keys = this.drone ? NO_KEYS : this.keys, w = this.wish(keys), moving = w.lengthSq() > 0, t = performance.now(), held = this.ill('snare'), slowed = held || this.ill('slow') || this.ill('daze');
     if (moving) w.normalize();
-    const forward = keys.has('KeyW') || keys.has('ArrowUp');
+    const forward = keys.has('forward');
     const reloading = this.reloadAt > 0;
     this.slideT = slowed ? 0 : Math.max(0, this.slideT - dt);
     this.dashT = Math.max(0, this.dashT - dt);
     if (this.soaring && this.dashT <= 0) { this.soaring = false; this.v.multiplyScalar(LUNGE.rest); }
 
     // Falcon hangs on his jets for as long as the key is held.
-    const gliding = this.agent.passive.id === 'steady' && !this.ground && this.v.y < 0 && keys.has('Space');
-    const wantCrouch = CROUCH.some((c) => keys.has(c)) || this.slideT > 0;
+    const gliding = this.agent.passive.id === 'steady' && !this.ground && this.v.y < 0 && keys.has('jump');
+    const wantCrouch = keys.has('crouch') || this.slideT > 0;
     if (wantCrouch) this.crouched = true;
     else if (this.crouched && !overlaps(this.p.x, this.p.y + 0.01, this.p.z, PLAYER.h)) this.crouched = false;
 
-    // Working the bolt takes the sight off the eye.
-    const aiming = this.aimHeld && !this.busy && !reloading && t >= this.boltAt && this.vm.ready && this.dashT <= 0 && !this.pull;
-    this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-(WEAPONS[this.wid].scope ? 11 : 16) * dt));
-    const sprinting = keys.has('ShiftLeft') && forward && moving && !slowed && !aiming && !this.crouched && !this.fireHeld && !reloading;
+    if (!WEAPONS[this.wid].scope || this.busy || reloading || this.dashT > 0 || this.pull) this.scopeOpen = false;
+    // Working the bolt takes the sight off the eye only until the next round is in.
+    const aiming = this.scopeOpen && t >= this.boltAt && this.vm.ready;
+    this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-11 * dt));
+    const sprinting = keys.has('sprint') && forward && moving && !slowed && !aiming && !this.crouched && !this.fireHeld && !reloading;
     this.sprint += ((sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-12 * dt));
 
     if (this.pull) this.reel(dt);
     else if (this.dashT <= 0) {
-      const top = this.agent.speed * this.boost('speed') * (held ? 0 : slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.ads) * this.ads) * (keys.has('KeyS') && !forward ? 0.85 : 1);
+      const top = this.agent.speed * this.boost('speed') * (held ? 0 : slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.scoped) * this.ads) * (keys.has('back') && !forward ? 0.85 : 1);
       if (this.slideT > 0) {
         const s = Math.hypot(this.v.x, this.v.z) || 1, to = MOVE.slide * (0.45 + 0.55 * (this.slideT / MOVE.slideTime)) * this.boost('slide');
         this.v.x *= to / s;
@@ -742,7 +773,7 @@ export class Match {
         this.v.x += (w.x * top - this.v.x) * k;
         this.v.z += (w.z * top - this.v.z) * k;
       }
-      if (keys.has('Space') && this.ground && !held && !(this.crouched && this.slideT <= 0)) { this.v.y = MOVE.jump * (slowed ? 0.8 : 1); this.ground = false; this.slideT = 0; }
+      if (keys.has('jump') && this.ground && !held && !(this.crouched && this.slideT <= 0)) { this.v.y = MOVE.jump * (slowed ? 0.8 : 1); this.ground = false; this.slideT = 0; }
       this.v.y -= MOVE.grav * dt;
       if (gliding) this.v.y = Math.max(this.v.y, -MOVE.glide);
     } else if (!this.soaring) this.v.y = 0;
@@ -795,7 +826,7 @@ export class Match {
 
   private flags() {
     const moving = Math.hypot(this.v.x, this.v.z) > 0.4;
-    return (moving ? F.MOVING : 0) | (this.crouched && this.slideT <= 0 ? F.CROUCH : 0) | (this.ads > 0.5 ? F.ADS : 0) | (this.ground ? 0 : F.AIR) | (this.sprint > 0.5 ? F.SPRINT : 0) | (this.slideT > 0 ? F.SLIDE : 0);
+    return (moving ? F.MOVING : 0) | (this.crouched && this.slideT <= 0 ? F.CROUCH : 0) | (this.ads > 0.5 || performance.now() - this.firedAt < READY ? F.ADS : 0) | (this.ground ? 0 : F.AIR) | (this.sprint > 0.5 ? F.SPRINT : 0) | (this.slideT > 0 ? F.SLIDE : 0);
   }
   private sync(force: boolean) {
     const t = performance.now();
@@ -808,17 +839,17 @@ export class Match {
   }
 
   private spread() {
-    const w = WEAPONS[this.wid], air = !this.ground && this.agent.passive.id !== 'steady';
-    const base = w.spread * (this.crouched ? 0.72 : 1) * (Math.hypot(this.v.x, this.v.z) > 2 ? 1.35 : 1) * (1 + this.heat * 0.9);
-    return (base + (w.ads * (1 + this.heat * 0.5) - base) * this.ads) * (air ? 2 : 1) * (this.ill('daze') ? 2 : 1);
+    const air = !this.ground, sure = air && this.agent.passive.id === 'steady';
+    return spreadOf(WEAPONS[this.wid], {
+      speed: sure ? 0 : Math.hypot(this.v.x, this.v.z) / this.agent.speed, crouched: this.crouched && !air, air: air && !sure, scoped: this.ads, burst: this.burst, dazed: this.ill('daze'),
+    });
   }
 
-  /** Recoil: the first shots of a burst climb, later ones wander sideways. It fades once the trigger is released. */
+  /** Recoil throws the view; it fades once the trigger is released. */
   private kick() {
-    const w = WEAPONS[this.wid], n = this.burst++, calm = (1 - this.ads * 0.28) * (this.crouched ? 0.72 : 1) * (this.has('bulwark') ? 0.5 : 1);
+    const n = this.burst++, calm = this.has('bulwark') ? 0.5 : 1;
     if (n < 1) this.sway = Math.random() < 0.5 ? 1 : -1;
-    const up = w.up * (n < w.climb ? 1 - (n / w.climb) * 0.35 : 0.16);
-    const side = w.side * (n < w.climb * 0.5 ? rnd(-0.6, 0.6) : Math.sin((n - w.climb * 0.5) * 0.62) * this.sway * 1.25 + rnd(-0.35, 0.35));
+    const { up, side } = recoilOf(WEAPONS[this.wid], n, this.crouched && this.ground, this.sway);
     this.recTo.y += up * calm;
     this.recTo.x += side * calm;
   }
@@ -873,8 +904,8 @@ export class Match {
     this.hud.drone(false);
   }
   private pilot(dt: number) {
-    const d = this.drone!, k = this.keys, f = this.forward(), ahead = Number(k.has('KeyW') || k.has('ArrowUp')) - Number(k.has('KeyS') || k.has('ArrowDown')), side = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'));
-    const lift = Number(k.has('Space')) - Number(k.has('ShiftLeft') || CROUCH.some((c) => k.has(c)));
+    const d = this.drone!, k = this.keys, f = this.forward(), ahead = Number(k.has('forward')) - Number(k.has('back')), side = Number(k.has('right')) - Number(k.has('left'));
+    const lift = Number(k.has('jump')) - Number(k.has('sprint') || k.has('crouch'));
     d.update(dt, f.multiplyScalar(ahead).add(V(Math.cos(this.yaw) * side, lift, -Math.sin(this.yaw) * side)), this.lookX);
     if (this.shell) {
       this.shell.root.position.copy(this.p);
@@ -891,10 +922,11 @@ export class Match {
 
   private shootLoop(dt: number) {
     const t = performance.now(), w = WEAPONS[this.wid], { special, conjured } = this;
-    this.heat = Math.max(0, this.heat - dt * 3.2);
     this.settle(dt);
     if (this.reloadAt && t >= this.reloadAt) { this.reloadAt = 0; this.ammo[this.slot] = this.full(); }
-    const want = w.auto ? this.fireHeld : this.firePressed;
+    // A click that comes while the gun is still on its way up from sprinting counts once it is there.
+    if (this.firePressed) this.pulledAt = t;
+    const want = (w.auto && this.fireHeld) || t - this.pulledAt < 160;
     if (!want || this.reloadAt || !this.vm.ready || this.dashT > 0 || this.pull || t < this.nextShot || t < this.boltAt || this.sprint > 0.55) return;
     if (this.ill('lock')) { if (this.firePressed) this.locked(); return; }
     if (this.has('phase') || this.busy) { if (this.firePressed) this.away(); return; }
@@ -915,7 +947,8 @@ export class Match {
 
     this.vm.fire();
     sound.shot(this.wid, null);
-    this.heat = Math.min(1, this.heat + 0.16);
+    this.firedAt = t;
+    this.pulledAt = 0;
     this.kick();
     this.fx.shake = Math.max(this.fx.shake, Math.min(0.55, w.up * 6));
     if (w.bolt) {
@@ -938,7 +971,7 @@ export class Match {
       const t = TARGETS[e.kind as keyof typeof TARGETS];
       if (t && (e.hostile || e.kind === 'keg')) {
         const far = rayBox(oa, d, [e.x - t.r, e.y, e.z - t.r], [e.x + t.r, e.y + t.h, e.z + t.r]);
-        if (far < dist) { dist = far; kind = 3; }
+        if (far < dist) { dist = far; kind = e.kind === 'decoy' ? 1 : 3; }
       }
       if (e.kind === 'wire' && e.hostile) { const far = rayWire(oa, d, e as Parameters<typeof rayWire>[2]); if (far < dist) { dist = far; kind = 3; } }
       if (e.kind !== 'shield' || !e.hostile) continue;
@@ -970,7 +1003,7 @@ export class Match {
       r.pitch = L(5);
       if (r.f & F.CLOAK && !(pb[6] & F.CLOAK)) { appear(this.fx, [r.x, r.y, r.z]); sound.skill('appear', r); }
       r.f = pb[6];
-      r.hp = pb[8];
+      r.hp = pb[8] ?? 0;
       const dist = Math.hypot(r.x - cam.x, r.y - cam.y, r.z - cam.z), shown = (this.marks.get(id) ?? 0) > now;
       const span = Math.max(1, b.now - a.now) / 1000, vx = (pb[1] - pa[1]) / span, vz = (pb[3] - pa[3]) / span;
       const s = Math.sin(r.yaw), c = Math.cos(r.yaw);
@@ -1012,8 +1045,8 @@ export class Match {
       const bob = this.ground ? Math.min(1, Math.hypot(this.v.x, this.v.z) / 6) * (1 - this.ads) : 0, dizzy = this.ill('daze') ? Math.min(1, (this.ills.get('daze')!.until - now) / 800) : 0;
       cam.position.set(this.p.x, this.p.y + this.eye - this.stepLag + Math.sin(this.walked * 3.3) * 0.012 * bob, this.p.z);
       cam.rotation.set(this.aimPitch + Math.sin(this.time * 5.1) * 0.03 * dizzy, this.aimYaw + Math.sin(this.time * 3.7) * 0.045 * dizzy, (this.slideT > 0 ? 0.05 : 0) + Math.sin(this.time * 2.9) * 0.09 * dizzy, 'YXZ');
-      const a = w.scope ? (scoped ? 1 : this.ads * 0.35) : this.ads, quick = this.boost('speed') > 1;
-      fov = FOV + (w.adsFov - FOV) * a + this.sprint * 5 + (this.dashT > 0 || this.pull ? 14 : 0) + (quick ? 5 : 0) + dizzy * 8;
+      const a = scoped ? 1 : this.ads * 0.35, quick = this.boost('speed') > 1;
+      fov = FOV + ((w.scope?.fov ?? FOV) - FOV) * a + this.sprint * 5 + (this.dashT > 0 || this.pull ? 14 : 0) + (quick ? 5 : 0) + dizzy * 8;
       this.vm.visible = !scoped && !this.drone;
       this.vm.cloak(this.has('phase'));
       this.vm.count(this.loaded);
@@ -1023,7 +1056,7 @@ export class Match {
       this.world.probe(this.p.x, this.p.y + 1.2, this.p.z, this.mine);
       this.mine.sun = this.sunny * Math.min(1.1, power / 4.4);
       this.vm.setLight(this.mine);
-      this.vm.update(dt, { ads: this.ads, sprint: this.sprint, speed: Math.hypot(this.v.x, this.v.z), ground: this.ground, lookX: this.lookX, lookY: this.lookY, vy: this.v.y, slide: this.slideT > 0 ? 1 : 0 });
+      this.vm.update(dt, { ads: this.ads, sprint: this.sprint, speed: Math.hypot(this.v.x, this.v.z), ground: this.ground, lookX: this.lookX, lookY: this.lookY, vy: this.v.y, slide: this.slideT > 0 ? 1 : 0, stowed: !!this.held });
       if (this.drone) {
         cam.position.copy(this.drone.eye());
         cam.rotation.set(this.pitch, this.yaw, this.drone.roll, 'YXZ');
@@ -1031,7 +1064,7 @@ export class Match {
       }
     } else {
       this.vm.visible = false;
-      this.killCam();
+      this.deathCam();
       fov = 58;
     }
     this.hud.scoped(scoped);
@@ -1067,14 +1100,21 @@ export class Match {
     this.hud.cover(blind > 0.02 ? '255,255,255' : away > 0.02 ? '46,24,96' : smoke > 0.02 ? `${g},${g},${g + 3}` : '223,234,244', blind > 0.02 ? blind : away > 0.02 ? away * 0.2 : smoke > 0.02 ? smoke * 0.9 : snow * (storm.mine ? 0.08 : 0.22));
   }
 
-  /** Shows the body falling, then the face of whoever did it. */
-  private killCam() {
-    const cam = this.camera, since = (performance.now() - this.diedAt) / 1000, r = this.remotes.get(this.killer);
+  /** Team mates who are still standing. */
+  private mates() { return [...this.remotes].filter(([id, r]) => !r.dead && r.seen && !this.hostile(id)).map(([id]) => id); }
+  private watchNext() { const list = this.mates(); this.watched = list[(list.indexOf(this.watched) + 1) % list.length] ?? 0; }
+
+  /** Shows the body falling, then looks over the shoulder of a team mate. Never at an enemy. */
+  private deathCam() {
+    const cam = this.camera;
+    let r = this.remotes.get(this.watched);
+    if ((!r || r.dead) && performance.now() - this.diedAt > 1100) { this.watchNext(); r = this.remotes.get(this.watched); }
     let at: THREE.Vector3, from: THREE.Vector3;
-    if (since > 1.1 && r && !r.dead) {
-      at = V(r.x, r.y + (r.f & F.CROUCH ? 1.05 : 1.5), r.z);
-      const a = r.yaw + 0.35 + Math.sin(since * 0.7) * 0.15;
-      from = V(at.x - Math.sin(a) * 2.1, at.y + 0.12, at.z - Math.cos(a) * 2.1);
+    if (r && !r.dead) {
+      const way = V(0, 0, -1).applyEuler(new THREE.Euler(r.pitch * 0.7, r.yaw, 0, 'YXZ'));
+      at = V(r.x, r.y + (r.f & F.CROUCH ? 1.25 : 1.7), r.z);
+      from = at.clone().addScaledVector(way, -2.3).add(V(Math.cos(r.yaw) * 0.8, 0.15, -Math.sin(r.yaw) * 0.8));
+      cam.lookAt(cam.position.clone().add(way));
     } else {
       at = V(this.p.x, this.p.y + 0.7, this.p.z);
       from = V(this.p.x + Math.sin(this.yaw) * 3.2, this.p.y + 2.3, this.p.z + Math.cos(this.yaw) * 3.2);
@@ -1084,7 +1124,7 @@ export class Match {
     d.divideScalar(l);
     from.copy(at).addScaledVector(d, Math.max(0.6, Math.min(l, rayWorld(arr(at), arr(d), l) - 0.25)));
     cam.position.copy(from);
-    cam.lookAt(at);
+    if (!r || r.dead) cam.lookAt(at);
   }
 
   /** Standing by an orb takes it in; the server decides when it is done, this only shows how far it has got. */
@@ -1115,9 +1155,11 @@ export class Match {
       else hud.skill(i, wait / 1000, s.cd, this.has(s.id), locked, wait > 0 ? this.repeat(i) : '', s.charges ? stock(s, this.readyAt[i], now) : 0);
     });
     const left = (x: number) => (x - now) / 1000;
+    hud.inHand(this.held?.i ?? -1);
     hud.effects(this.alive ? BAD.filter((k) => this.ill(k)).map((k) => [k, left(this.ills.get(k)!.until)]) : [], [...this.buffs].filter(([k]) => GOOD.includes(k) && this.has(k)).map(([k, u]) => [EFFECT[k] ?? skillName(k), left(u)]));
     if (ffa) hud.score(this.self.k, Math.max(0, ...[...this.everyone()].filter((p) => p.id !== me).map((p) => p.k)), this.endsAt - now);
     else { const own = this.self.team as 'red' | 'blue'; hud.score(this.score[own], this.score[own === 'red' ? 'blue' : 'red'], this.endsAt - now); }
+    if (!this.alive) hud.watching(this.who(this.watched)?.name ?? '', this.mates().length > 1);
     if (!this.alive) hud.respawnIn((this.respawnAt - t) / 1000);
     const px = (Math.tan(this.spread()) * innerHeight) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
 
@@ -1135,11 +1177,13 @@ export class Match {
       }
       if (foe && (this.aimed.id !== id || t > this.aimed.until || !clear || r.f & F.CLOAK)) continue;
       const s = V(r.x, r.y + (r.f & (F.CROUCH | F.SLIDE) ? 1.55 : 2.06), r.z).project(cam);
-      if (s.z < 1) tags.push({ x: (s.x * 0.5 + 0.5) * innerWidth, y: (0.5 - s.y * 0.5) * innerHeight, text: p.name, foe, hp: r.hp / AGENTS[r.s.agent].hp, dim: !clear });
+      if (s.z < 1) tags.push({ x: (s.x * 0.5 + 0.5) * innerWidth, y: (0.5 - s.y * 0.5) * innerHeight, text: p.name, foe, hp: foe ? null : r.hp / AGENTS[r.s.agent].hp, dim: !clear });
     }
     hud.labels(this.alive ? tags : []);
     if (this.drone) hud.flight(Math.max(0, this.drone.until - now) / 1000, this.drone.dart);
-    hud.crosshair(this.drone ? 5 : px, this.alive && this.ads < 0.6 && this.sprint < 0.5, on, locked);
+    this.gap += (px - this.gap) * (1 - Math.exp(-22 * dt));
+    // A rifle that has to be worked by hand is aimed through its scope alone.
+    hud.crosshair(this.drone ? 0 : this.gap, this.alive && this.ads < 0.6 && !(WEAPONS[this.wid].bolt && !this.drone), on, locked);
 
     /* Radar */
     const blips: Blip[] = [];
@@ -1149,9 +1193,10 @@ export class Match {
       if (!foe || (this.marks.get(id) ?? 0) > now || (this.pings.get(id) ?? 0) > t) blips.push({ x: r.x, z: r.z, foe, name: foe ? undefined : this.who(id)?.name });
     }
     hud.map.orbs = [...this.things.ents.values()].filter((e) => e.kind === 'orb');
-    hud.map.update({ x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.aimYaw }, blips);
-    if (this.keys.has('Tab') !== this.boardUp || (this.boardUp && t > this.boardAt)) {
-      this.boardUp = this.keys.has('Tab');
+    const at = this.alive ? undefined : this.remotes.get(this.watched);
+    hud.map.update(at ?? { x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.aimYaw }, blips);
+    if (this.keys.has('board') !== this.boardUp || (this.boardUp && t > this.boardAt)) {
+      this.boardUp = this.keys.has('board');
       this.boardAt = t + 500;
       hud.scoreboard(this.boardUp ? this.boardNode : null);
     }
@@ -1160,7 +1205,7 @@ export class Match {
   everyone: () => Iterable<Player> = () => [];
   boardNode: () => HTMLElement = () => document.createElement('div');
 }
-const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyC', 'KeyX'];
-const NO_KEYS = new Set<string>();
-const CROUCH = ['ControlLeft', 'ControlRight', 'KeyZ'];
+const NO_KEYS = new Set<Action>();
+/** Milliseconds the gun stays at the shoulder after a shot, as others see it. */
+const READY = 1200;
 const TINT = new THREE.Color();

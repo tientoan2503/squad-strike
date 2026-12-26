@@ -33,21 +33,25 @@ Thanh chiêu cuối tự đầy sau 2 phút còn sống. Hạ một địch đư
 
 ## Phím
 
+Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc): bấm vào phím cần đổi rồi bấm phím mới, kể cả nút bên của chuột. Hai việc trùng phím thì tự đổi chỗ cho nhau. Mặc định:
+
 | Phím | Việc |
 | --- | --- |
 | W A S D, chuột | Di chuyển, ngắm |
 | Shift, Space | Chạy nhanh, nhảy |
 | Ctrl hoặc Z | Ngồi, bấm lúc đang chạy nhanh thì trượt |
-| Chuột trái, chuột phải | Bắn, ngắm qua kính |
+| Chuột trái, chuột phải | Bắn; bấm một lần để mở ống ngắm, bấm lần nữa để đóng (chỉ súng của Strix và Falcon có) |
 | R, 1, 2, con lăn | Nạp đạn, đổi súng |
-| Q, E, C | Ba kỹ năng |
+| C, Q, E | Ba kỹ năng, E là kỹ năng đặc trưng |
 | X | Chiêu cuối, khi thanh nạp đầy |
 | G | Lựu đạn |
-| Giữ Q, E, C, X, G | Với thứ ném hoặc đặt ra xa: hiện đường bay và vòng rơi. Thả phím hoặc chuột trái để ném đúng chỗ đó, chuột phải để huỷ |
+| Chuột trái, chuột phải khi đang cầm kỹ năng hay lựu đạn | Dùng, cất đi. Với thứ ném hoặc đặt ra xa, game hiện đường bay và vòng rơi; bấm lại phím kỹ năng cũng cất đi |
 | M | Mở, đóng bản đồ: tên khu vực, đồng đội, điểm A và B |
 | Tab, Esc | Bảng điểm, tạm dừng |
 
 Ctrl đi kèm W là lệnh đóng tab của trình duyệt. Chơi toàn màn hình (nút trong màn hình tạm dừng) để game giữ được phím này, hoặc dùng Z để ngồi.
+
+Bắn theo tâm ngắm giữa màn hình: đứng yên thì viên đầu đi đúng tâm, di chuyển hoặc nhảy thì đạn tản rộng, ngồi thì súng ít giật và chụm hơn. Game không cho biết máu của địch hay báo đã bắn trúng. Khi bị hạ, camera theo một đồng đội còn sống, chuột trái để đổi người. Kiểu, màu và cỡ của tâm chọn trong menu tạm dừng (`src/ui/crosshair.ts`). Số liệu từng súng ở `shared/config.js`, công thức ở `src/weapons/gunplay.ts`.
 
 ## Phát triển
 
@@ -62,7 +66,7 @@ Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-art
 - `server/hub.js`: phòng và người chơi, dùng chung cho LAN, artifact và Cloudflare. `server/room.js`: luật trận. `server/skills.js`: dùng kỹ năng; `server/field.js`: vật kỹ năng để lại trên sân (ụ súng, đĩa xung, vùng lửa…); `server/charge.js`: thanh chiêu cuối và ngọc năng lượng; `server/ultimate.js`: phần chạy tiếp của chiêu cuối sau khi bấm; `server/drone.js`: lái cú máy; `server/hawk.js`: chim ưng của Falcon; `server/mend.js`: truyền máu; `server/status.js`: trạng thái gây lên người (chậm, cháy, trói…); `server/combo.js`: cách các kỹ năng của một nhân vật nối với nhau; `server/space.js`: phép đo vị trí. `server/bots.js`: bot.
 - `worker/index.js`: server khi chạy trên Cloudflare, bọc `Hub` trong một Durable Object.
 - `src/`: phần chạy trong trình duyệt, chia theo chức năng:
-  - `core/`: kiểu dữ liệu, lưu cài đặt, tải file. `net/`: WebSocket và đường truyền qua artifact (`live.ts`).
+  - `core/`: kiểu dữ liệu, lưu cài đặt, phím bấm (`keys.ts`), tải file. `net/`: WebSocket và đường truyền qua artifact (`live.ts`).
   - `match/`: điều khiển và vòng lặp trận, lái cú (`drone.ts`). `ui/`: sảnh, HUD, icon, demo kỹ năng. `styles/`: CSS của từng phần.
   - `characters/`: tải nhân vật, xương, vật liệu, chuyển động; `looks.ts` là màu, cách phối mảng và độ thon của từng người, `physique.ts` nắn dáng khi tải. `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất, vỏ đạn, dao phóng (`blades.ts`); `finishes.ts` là màu sơn, `handling.ts` là cách từng khẩu loé lửa và thay đạn.
   - `world/`: bản đồ, ánh sáng, sân khấu ở sảnh. `effects/`: `casts.ts` là hiệu ứng lúc dùng từng kỹ năng, ghép từ hoạ tiết (`marks.ts`), mảnh bay (`pieces.ts`) và khối mọc từ đất (`growths.ts`). Đồ đặt ra sân: `models.ts` là hình, `living.ts` là chuyển động, `things.ts` quản lý. `fx.ts`: hạt, đạn, đèn; `zones.ts`: vùng trên mặt đất; `aiming.ts`: đường bay và vòng rơi khi giữ phím; `beams.ts`: luồng sét của Volt; `ribbon.ts`: dải băng cả hai cùng dùng; `waves.ts`: sóng xuyên tường (Dạ triều, Chấn hồn); `sweeps.ts`: sóng âm chạy trên mặt đất và tường (vẽ trong `world/mapshader.ts`); `sound.ts`: cột âm thanh, mặt trống, đá vỡ của Tempo. `render/`: các bước dựng hình, mức chất lượng, đoạn shader dùng chung (`surface.ts`), nạp trước lên card đồ hoạ (`preload.ts`).

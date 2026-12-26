@@ -32,7 +32,7 @@ test('Volt: electricity left by a flash leaps on with every bullet, and a kill b
   assert.ok(wait(g, g.p, 'adrenaline') > 10000);
   slay(g, g.p, g.q);
   assert.equal(wait(g, g.p, 'adrenaline'), 0);
-  assert.deepEqual(g.got('cd', 'a').at(-1).hot, [1]);
+  assert.deepEqual(g.got('cd', 'a').at(-1).hot, [2]);
 });
 test('Shade: trades places with her copy once, and a kill in the dark brings the dash back', (t) => {
   const g = duel(t, 'bong', 'loi', 25);
@@ -173,7 +173,7 @@ test('Mist: people get cold in her clouds, a lance freezes the cold ones, and sh
 });
 test('Lotus: what the thorns take brings the healing back sooner, and the raised come back guarded', (t) => {
   const g = duel(t, 'sen', 'voithep', 8, ['loi']), [mate] = g.more;
-  g.p.ready[0] = g.now() + 15000;
+  g.p.ready[2] = g.now() + 15000;
   g.room.deploy(g.p, 'thorns', { x: g.q.x, y: 0, z: 0 }, 8, g.now());
   for (let i = 0; i < 20; i++) { g.q.x += i < 10 ? 0.2 : -0.2; g.run(50); }
   assert.ok(wait(g, g.p, 'heal') < 12000, `${wait(g, g.p, 'heal')}`);

@@ -1,15 +1,17 @@
-import { AGENTS, FOE, KEYS, OWN, ROLES, ULT, WEAPONS, skillName } from '../core/defs';
+import { AGENTS, FOE, OWN, ROLES, ULT, WEAPONS, skillName } from '../core/defs';
+import { SKILLS, label } from '../core/keys';
+import { cap } from './controls';
 import { css, el } from '../core/dom';
+import { crosshair } from './crosshair';
 import { icon } from './icons';
 import { MapView } from './minimap';
 
 export const causeName = (w: string) => WEAPONS[w]?.name ?? (w === 'nade' ? 'Lựu đạn' : skillName(w));
-export const PART: Record<string, string> = { head: 'đầu', chest: 'ngực', belly: 'bụng', arm: 'tay', leg: 'chân' };
 /** What the player suffers from right now, in words. */
 const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Tối mắt', lock: 'Súng bị khoá', burn: 'Đang cháy', snare: 'Bị giữ chân', bound: 'Bị trói', frail: 'Dễ tổn thương', reel: 'Chao đảo', charged: 'Nhiễm điện', cold: 'Nhiễm lạnh' };
 
 export interface Who { id: number; name: string; agent: string; team: string }
-export interface Tag { x: number; y: number; text: string; foe: boolean; hp: number; dim: boolean }
+export interface Tag { x: number; y: number; text: string; foe: boolean; hp: number | null; dim: boolean }
 
 export class Hud {
   root = el('div', { class: 'hud', hidden: true });
@@ -17,13 +19,11 @@ export class Hud {
   private ammo = el('b'); private mag = el('span'); private gun = el('p'); private nades = el('p', { class: 'nades' });
   private left = el('b'); private right = el('b'); private clock = el('span');
   private feed = el('ul', { class: 'feed' });
-  private cross = el('div', { class: 'cross' }, el('i'), el('i'), el('i'), el('i'));
+  private cross = crosshair();
   private jam = el('div', { class: 'jammed', hidden: true }, icon('lockdown'));
-  private mark = el('div', { class: 'mark' });
-  private pops = el('div', { class: 'pops' });
   private banner = el('div', { class: 'banner', role: 'status' });
   private toast = el('div', { class: 'toast', role: 'status' });
-  private aim = el('div', { class: 'aiming', hidden: true }, el('b'), el('span', {}, el('kbd', {}, 'Thả phím'), ' ném', el('kbd', {}, 'Chuột phải'), ' huỷ'));
+  private aim = el('div', { class: 'aiming', hidden: true }, el('b'), el('span'));
   private call = el('div', { class: 'herald', role: 'status' });
   private hurt = el('div', { class: 'hurt' });
   private veil = el('div', { class: 'veil' });
@@ -32,17 +32,16 @@ export class Hud {
   private scope = el('div', { class: 'scope', hidden: true }, el('i'), el('i'));
   private lens = el('div', { class: 'lens', hidden: true }, el('i'), el('i'), el('i'), el('i'));
   private power = el('b'); private bolt = el('span');
+  private watch = el('div', { class: 'watch', hidden: true });
   private death = el('div', { class: 'death', hidden: true });
   map = new MapView();
-  private skills = KEYS.map((k) => ({ box: el('div', { class: 'skill' }), fill: el('i'), key: el('kbd', {}, k), pic: el('div', { class: 'pic' }), name: el('span'), cd: el('b'), more: el('em'), kept: el('u') }));
+  private skills = SKILLS.map((k) => ({ box: el('div', { class: 'skill' }), fill: el('i'), key: cap(k), pic: el('div', { class: 'pic' }), name: el('span'), cd: el('b'), more: el('em'), kept: el('u') }));
   private soak = el('div', { class: 'soak', hidden: true }, el('i'), el('span', {}, 'Đang hấp thụ ngọc năng lượng'));
   private states = el('div', { class: 'states' });
   private tags = el('div', { class: 'tags' });
   private tagPool: { box: HTMLElement; name: HTMLElement; bar: HTMLElement }[] = [];
   private board = el('div', { class: 'board', hidden: true });
-  /** Hits that landed together, whose numbers stand above each other. */
-  private volley = { at: 0, n: 0 };
-  private bannerT = 0; private toastT = 0; private callT = 0; private markT = 0; private hurtK = 0;
+  private bannerT = 0; private toastT = 0; private callT = 0; private hurtK = 0;
   private seen = new Map<unknown, string>();
   /** Whether a player is to be shot at, from this player's side. */
   foe: (id: number) => boolean = () => false;
@@ -51,15 +50,15 @@ export class Hud {
     this.skills.forEach((s, i) => { s.box.append(s.fill, s.pic, s.key, s.cd, s.name, s.more, s.kept); if (i === 3) s.box.classList.add('ult'); });
     this.root.style.setProperty('--own', css(OWN));
     this.root.style.setProperty('--foe', css(FOE));
-    this.lens.append(el('p', {}, el('em', {}, skillName('owl')), this.power, this.bolt, el('span', {}, 'WASD, Space, Shift: bay · E: quay về')));
+    this.lens.append(el('p', {}, el('em', {}, skillName('owl')), this.power, this.bolt, el('span', {}, 'WASD, Space, Shift: bay · ', cap('skill3', 'b'), ': quay về')));
     this.root.append(
-      this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
+      this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.jam, this.map.radar, this.map.place,
       el('div', { class: 'score' }, this.left, this.clock, this.right),
       this.feed, this.call, this.banner, this.toast, this.aim, this.soak,
       el('div', { class: 'vitals' }, el('div', { class: 'num' }, this.hp, this.hpMax, this.ar), el('div', { class: 'bar' }, this.hpBar, this.arBar)),
       el('div', { class: 'kitbar' }, this.states, el('div', { class: 'skills' }, ...this.skills.map((s) => s.box))),
       el('div', { class: 'arms' }, el('div', { class: 'num' }, this.ammo, this.mag), this.gun, this.nades),
-      this.map.full, this.death, this.board,
+      this.map.full, this.watch, this.death, this.board,
     );
   }
 
@@ -86,7 +85,7 @@ export class Hud {
     const w = WEAPONS[id];
     this.text(this.ammo, reloading ? '–' : free ? '∞' : String(ammo));
     this.text(this.mag, free ? '' : `/${mag}`);
-    this.text(this.gun, reloading ? 'Đang nạp đạn' : ammo === 0 ? 'Hết đạn, bấm R' : bolting ? 'Đang lên đạn' : w.name);
+    this.text(this.gun, reloading ? 'Đang nạp đạn' : ammo === 0 ? `Hết đạn, bấm ${label('reload')}` : bolting ? 'Đang lên đạn' : w.name);
     this.text(this.nades, nades ? `${nades} lựu đạn` : 'Hết lựu đạn');
     this.put('ammo', String(!reloading && !free && ammo <= mag * 0.25), (v) => this.ammo.parentElement!.classList.toggle('empty', v === 'true'));
   }
@@ -117,9 +116,10 @@ export class Hud {
     const t = Math.max(0, Math.ceil(ms / 1000));
     this.text(this.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
   }
+  /** gap: how far from the middle a shot may land, in pixels. The inner lines stand still, the outer ones show it. */
   crosshair(gap: number, visible: boolean, on: '' | 'foe' | 'own', locked: boolean) {
     this.put(this.cross, `${gap.toFixed(0)}px`, (v) => { this.cross.style.setProperty('--g', v); });
-    this.put('cross', `cross ${on}${visible && !locked ? '' : ' off'}`, (v) => { this.cross.className = v; });
+    this.put('cross', `cross ${on}${gap > 9 ? ' wide' : ''}${visible && !locked ? '' : ' off'}`, (v) => { this.cross.className = v; });
     this.put(this.jam, String(!locked), (v) => { this.jam.hidden = v === 'true'; });
   }
   scoped(on: boolean) { this.put(this.scope, String(!on), (v) => { this.scope.hidden = v === 'true'; }); }
@@ -137,20 +137,6 @@ export class Hud {
     this.put(this.edge, `edge ${bad.map(([k]) => k).join(' ')}`, (v) => { this.edge.className = v; });
     const list = [...bad.map(([k, s]) => ['bad', STATES[k], s] as const), ...good.map(([n, s]) => ['good', n, s] as const)];
     this.put(this.states, list.map(([c, n, s]) => `${c}${n}${Math.ceil(s)}`).join(), () => this.states.replaceChildren(...list.map(([c, n, s]) => el('span', { class: c }, `${n} ${Math.ceil(s)}`))));
-  }
-  /** part: where the bullet landed, for shots that hit a body. */
-  hit(head: boolean, kill: boolean, dmg: number, part = '') {
-    const blocked = dmg === 0;
-    if (dmg > 0) {
-      const t = performance.now();
-      this.volley = { at: t, n: t - this.volley.at < 60 ? this.volley.n + 1 : 0 };
-      const n = el('span', { class: part, style: `--x:${(Math.random() * 26 + 22).toFixed(0)}px; --y:${-30 - 26 * this.volley.n}px` }, String(dmg), part && el('i', {}, PART[part]));
-      this.pops.append(n);
-      if (this.pops.children.length > 6) this.pops.firstChild!.remove();
-      setTimeout(() => n.remove(), 750);
-    }
-    this.mark.className = `mark on${head ? ' head' : ''}${kill ? ' kill' : ''}${blocked ? ' blocked' : ''}`;
-    this.markT = kill ? 0.35 : 0.14;
   }
   damaged(angle: number, dmg: number) {
     this.hurtK = Math.min(1, this.hurtK + dmg / 70);
@@ -177,7 +163,12 @@ export class Hud {
     this.callT = 3.2;
   }
   /** What is in hand and how far it would land. '': nothing is being aimed. */
-  aiming(what: string) { this.put('aim', what, (v) => { this.aim.hidden = !v; this.aim.firstChild!.textContent = v; }); }
+  /** what: the thing in hand. button, does: how it is used. */
+  aiming(what: string, button = '', does = '') {
+    this.put('aim', what, (v) => { this.aim.hidden = !v; this.aim.firstChild!.textContent = v; });
+    this.put('use', button + does, () => (this.aim.lastChild as HTMLElement).replaceChildren(el('kbd', {}, button), ` ${does}`, el('kbd', {}, 'Chuột phải'), ' cất đi'));
+  }
+  inHand(i: number) { this.put('hand', String(i), () => this.skills.forEach((s, k) => s.box.classList.toggle('held', k === i))); }
   note(text: string) { this.toast.textContent = text; this.toast.classList.add('on'); this.toastT = 1.8; }
   kill(k: Who | undefined, v: Who | undefined, w: string, head: boolean, me: number) {
     if (!v) return;
@@ -188,19 +179,23 @@ export class Hud {
     const li = this.feed.firstChild as HTMLElement;
     setTimeout(() => li.remove(), 6000);
   }
-  died(k: Who | null, w: string, hp: number, head: boolean) {
+  died(k: Who | null, w: string, head: boolean) {
     this.death.hidden = false;
     this.death.replaceChildren(
       ...(!k ? [el('p', {}, 'Bạn tự hạ chính mình')] : [
         el('img', { src: this.faces[k.agent], alt: '', style: `background:${css(AGENTS[k.agent].color)}` }),
         el('div', {}, el('p', {}, 'Bị hạ bởi'), el('h2', { style: 'color:var(--foe)' }, k.name),
-          el('p', {}, `${AGENTS[k.agent].name}, ${ROLES[AGENTS[k.agent].role].name.toLowerCase()}, dùng ${causeName(w)}${head ? ', trúng đầu' : ''}. Còn ${hp} máu.`)),
+          el('p', {}, `${AGENTS[k.agent].name}, ${ROLES[AGENTS[k.agent].role].name.toLowerCase()}, dùng ${causeName(w)}${head ? ', trúng đầu' : ''}.`)),
       ]),
       el('strong'),
     );
   }
+  /** name: the team mate a dead player follows. more: whether there is another one to turn to. */
+  watching(name: string, more: boolean) {
+    this.put(this.watch, `${name}${more}`, () => { this.watch.hidden = !name; this.watch.replaceChildren('Đang theo dõi ', el('b', {}, name), more ? el('span', {}, el('kbd', {}, 'Chuột trái'), ' người khác') : ''); });
+  }
   respawnIn(s: number) { const n = this.death.querySelector('strong'); if (n) this.text(n, `Hồi sinh sau ${Math.max(0, Math.ceil(s))}`); }
-  alive() { this.death.hidden = true; this.hurtK = 0; }
+  alive() { this.death.hidden = true; this.watching('', false); this.hurtK = 0; }
 
   labels(list: Tag[]) {
     while (this.tagPool.length < list.length) {
@@ -214,7 +209,7 @@ export class Hud {
       this.put(t.box, `${l.foe ? 'foe' : 'own'}${l.dim ? ' dim' : ''}`, (v) => { t.box.hidden = false; t.box.className = v; });
       t.box.style.transform = `translate(${l.x.toFixed(1)}px, ${l.y.toFixed(1)}px) translate(-50%, -100%)`;
       this.text(t.name, l.text);
-      this.put(t.bar, l.hp.toFixed(2), (v) => t.bar.style.setProperty('--k', v));
+      this.put(t.bar, l.hp?.toFixed(2) ?? '', (v) => { t.bar.hidden = !v; t.bar.style.setProperty('--k', v); });
     });
   }
 
@@ -227,7 +222,6 @@ export class Hud {
     if ((this.bannerT -= dt) <= 0) this.banner.classList.remove('on');
     if ((this.toastT -= dt) <= 0) this.toast.classList.remove('on');
     if ((this.callT -= dt) <= 0) this.call.classList.remove('on');
-    if ((this.markT -= dt) <= 0 && this.mark.className !== 'mark') this.mark.className = 'mark';
     this.hurtK = Math.max(0, this.hurtK - dt * 1.4);
     this.put(this.hurt, this.hurtK.toFixed(2), (v) => { this.hurt.style.opacity = v; });
   }

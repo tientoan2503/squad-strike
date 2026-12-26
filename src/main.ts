@@ -8,6 +8,7 @@ import './styles/menu.css';
 import './styles/hud.css';
 import * as THREE from 'three';
 import { sound } from './audio';
+import { codes } from './core/keys';
 import { AGENTS, FOE, LIMITS, OWN, TEAMS } from './core/defs';
 import { url } from './core/files';
 import { Hud } from './ui/hud';
@@ -192,7 +193,7 @@ async function boot() {
     try {
       if (document.fullscreenElement) { await document.exitFullscreen(); return; }
       await document.documentElement.requestFullscreen();
-      await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['KeyW', 'KeyT', 'KeyN', 'KeyR', 'KeyQ', 'Tab']);
+      await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['KeyW', 'KeyT', 'KeyN', ...codes()].filter((c) => !c.startsWith('Mouse')));
     } catch { /* not offered here */ }
   }
   // Crouching with Ctrl while walking with W is also "close tab" on Windows; ask before leaving a match.

@@ -3,7 +3,7 @@ import * as C from '../../shared/config.js';
 
 export interface Weapon {
   name: string; kind: string; dmg: number; head: number; rpm: number; mag: number; reload: number; auto: boolean;
-  pellets: number; spread: number; ads: number; adsFov: number; up: number; side: number; climb: number; range: number; scope?: boolean; bolt?: number; sidearm?: boolean; quiet?: boolean;
+  pellets: number; spread: number; bloom: number; run: number; up: number; side: number; climb: number; range: number; scope?: { fov: number; spread: number }; bolt?: number; sidearm?: boolean; quiet?: boolean;
 }
 export interface Skill { id: string; name: string; desc: string; cd: number; dur: number; ult?: boolean; aim?: boolean; radius?: number; speed?: number; reach?: number; again?: string; charges?: number; shots?: number; hold?: number }
 export interface Agent {
@@ -26,5 +26,4 @@ export { HAWK, SANCTUM, VOLCANO, SLAM, STRIKE, BEATS, F, MOVE, ORB, ULT, PLAYER,
 
 /** Colours follow the viewer: your own side is always blue, everyone to shoot at is always red. */
 export const OWN = 0x3ec1ff, FOE = 0xff4a3d;
-export const KEYS = ['Q', 'E', 'C', 'X'];
 export const TEAMS: Record<string, string> = { red: 'Đội Sơn', blue: 'Đội Hải' };

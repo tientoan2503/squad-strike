@@ -241,7 +241,7 @@ export function thinkBot(room, p, now) {
   if (b.burst <= 0 && Math.random() < 0.8) { if (Math.random() < 0.15) b.burst = Math.ceil(rnd(3, 9)); return; }
   if (now - p.lastShot < 60000 / w.rpm / room.boost(p, 'rate', now)) return;
   b.burst--;
-  const spread = w.ads + (room.under(p, 'daze', now) || b.vy > 0.5 ? 0.1 : 0.028);
+  const spread = (w.scope?.spread ?? w.spread) + (room.under(p, 'daze', now) || b.vy > 0.5 ? 0.1 : 0.028);
   const dirs = [];
   for (let i = 0; i < w.pellets; i++) dirs.push(dir(p.yaw + rnd(-spread, spread), p.pitch + rnd(-spread, spread)));
   room.shoot(p, eye, dirs, now, now);
