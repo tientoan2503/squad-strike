@@ -29,7 +29,7 @@ const arr = (v: THREE.Vector3) => v.toArray() as V3;
 const lerpAngle = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
-interface Remote { s: Soldier; x: number; y: number; z: number; yaw: number; pitch: number; f: number; hp: number; walked: number; ground: number; seen: boolean; dead: boolean }
+interface Remote { s: Soldier; x: number; y: number; z: number; yaw: number; pitch: number; f: number; hp: number; walked: number; air: number; ground: number; seen: boolean; dead: boolean }
 type Row = [number, number, number, number, number, number, number, number, number];
 
 /** Everything that happens between "start" and the end screen. */
@@ -468,7 +468,7 @@ export class Match {
     let r = this.remotes.get(m.id);
     if (r && r.s.agent !== m.agent) { this.forget(m.id); r = undefined; }
     if (!r) {
-      r = { s: new Soldier(m.agent, this.hostile(m.id) ? FOE : OWN), x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: 0, hp: m.hp, walked: 0, ground: 0, seen: false, dead: false };
+      r = { s: new Soldier(m.agent, this.hostile(m.id) ? FOE : OWN), x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: 0, hp: m.hp, walked: 0, air: 0, ground: 0, seen: false, dead: false };
       this.world.scene.add(r.s.root);
       this.remotes.set(m.id, r);
     }
@@ -549,19 +549,18 @@ export class Match {
         this.v.x += (w.x * top - this.v.x) * k;
         this.v.z += (w.z * top - this.v.z) * k;
       }
-      if (this.keys.has('Space') && this.ground && !(this.crouched && this.slideT <= 0)) { this.v.y = MOVE.jump * (slowed ? 0.8 : 1); this.ground = false; this.slideT = 0; sound.step(null, 1.2); }
+      if (this.keys.has('Space') && this.ground && !(this.crouched && this.slideT <= 0)) { this.v.y = MOVE.jump * (slowed ? 0.8 : 1); this.ground = false; this.slideT = 0; }
       this.v.y -= MOVE.grav * (this.hoverT > 0 && this.v.y < 1 ? 0.28 : 1) * dt;
     } else this.v.y = 0;
     if (this.hoverT > 0) for (const s of [-1, 1]) this.fx.spark({ x: this.p.x + s * 0.15, y: this.p.y + 0.9, z: this.p.z, vy: -5, max: 0.2, size: 0.2, r: 1, g: 2, b: 3, a: 0.5, add: 1 });
 
     const fallV = this.v.y, was = this.ground;
     this.ground = moveBody(this.p, this.v, dt, this.crouched ? PLAYER.hCrouch : PLAYER.h) as boolean;
-    if (this.ground && !was && fallV < -5) { sound.step(null, 2); this.fx.shake = Math.max(this.fx.shake, 0.12); }
+    if (this.ground && !was && fallV < -5) { sound.step(this.p, 'land', true); this.fx.shake = Math.max(this.fx.shake, 0.12); }
     this.eye += ((this.crouched ? PLAYER.eyeCrouch : PLAYER.eye) - this.eye) * (1 - Math.exp(-15 * dt));
 
     const speed = Math.hypot(this.v.x, this.v.z);
     if (this.ground && this.slideT <= 0) this.walked += speed * dt;
-    if (this.walked > (sprinting ? 2.4 : 1.9)) { this.walked = 0; if (!this.crouched) sound.step(null, 0.5); }
     // A skill the server never confirmed did not happen; give it back.
     const now = this.net.now();
     this.asked.forEach((a, i) => { if (a && now - a > 700 + this.net.ping * 2) { this.asked[i] = 0; this.readyAt[i] = 0; } });
@@ -713,9 +712,17 @@ export class Match {
       r.s.update(dt, { vz: -vx * s - vz * c, vx: -vx * c + vz * s, pitch: r.pitch, flags: r.f });
       const moved = Math.hypot(r.x - ox, r.z - oz);
       if (moved > 0.004 || !r.seen || r.f & F.AIR) r.ground = r.y + 0.3 - rayWorld([r.x, r.y + 0.3, r.z], [0, -1, 0], 20);
-      if (r.seen && !(r.f & (F.AIR | F.CROUCH | F.SLIDE)) && AGENTS[r.s.agent].passive.id !== 'silent') {
+      const feet = r.seen && AGENTS[r.s.agent].passive.id !== 'silent';
+      if (r.f & F.AIR) {
+        if (!r.air && feet && pb[2] - pa[2] > 0.02) sound.step(r.s.root.position, 'jump');
+        r.air += dt;
+      } else {
+        if (r.air > 0.35 && feet) sound.step(r.s.root.position, 'land');
+        r.air = 0;
+      }
+      if (feet && !(r.f & (F.AIR | F.CROUCH | F.SLIDE))) {
         r.walked += Math.min(1, moved);
-        if (r.walked > 2) { r.walked = 0; sound.step(r.s.root.position, 1.1); }
+        if (r.walked > (r.f & F.SPRINT ? 2.4 : 1.9)) { r.walked = 0; sound.step(r.s.root.position, r.f & F.SPRINT ? 'run' : 'walk'); }
       }
       r.seen = true;
     }

@@ -47,7 +47,7 @@ Ctrl đi kèm W là lệnh đóng tab của trình duyệt. Chơi toàn màn hì
 
     npm run dev              # server ở 8080, giao diện ở 5173, tự cập nhật khi sửa mã
     npm test                 # luật chơi, kỹ năng, sát thương theo bộ phận
-    npm run build:artifact   # tạo dist-artifact/: index.html cùng agents/, guns/, maps/, tex/
+    npm run build:artifact   # tạo dist-artifact/: index.html cùng agents/, guns/, maps/, sfx/, tex/
 
 Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-artifact/` và giữ nguyên đường dẫn.
 
@@ -55,11 +55,12 @@ Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-art
 - `shared/maps.js`: khối va chạm của 5 bản đồ. `shared/map.js`: va chạm và tia ngắm, dùng chung cho server và client.
 - `server/hub.js`: phòng và người chơi, dùng chung cho LAN, artifact và Cloudflare. `server/room.js`: luật trận. `server/skills.js`: kỹ năng. `server/bots.js`: bot.
 - `worker/index.js`: server khi chạy trên Cloudflare, bọc `Hub` trong một Durable Object.
+- `src/audio/`: âm thanh 3D. `engine.ts` lo hướng, khoảng cách, tường chặn và tiếng vang của từng bản đồ; `surface.ts` tìm mặt sàn dưới chân cho tiếng bước. Nghe thử ở `/dev/sound.html` khi chạy `npm run dev`.
 - `src/live.ts`: đường truyền qua artifact. `src/match.ts`: điều khiển và vòng lặp trận. `src/quality.ts`: các mức chất lượng.
-- `art/`: script Blender dựng hình. `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng. Kết quả nằm trong `public/`.
+- `art/`: script Blender dựng hình. `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng, `sounds.sh` tải và cắt tiếng (cần ffmpeg có libopus). Kết quả nằm trong `public/`.
 
 Sửa khối va chạm trong `shared/maps.js` thì phải chạy lại `art/maps.py` cho bản đồ đó, nếu không hình và va chạm sẽ lệch nhau.
 
 ## Nguồn
 
-Vật liệu: Poly Haven (CC0). Cơ thể gốc: Human Base Meshes của Blender Studio (CC0). Font: Big Shoulders Display, Be Vietnam Pro (OFL).
+Vật liệu: Poly Haven (CC0). Tiếng bước chân: Impact Sounds của Kenney (CC0). Cơ thể gốc: Human Base Meshes của Blender Studio (CC0). Font: Big Shoulders Display, Be Vietnam Pro (OFL).
