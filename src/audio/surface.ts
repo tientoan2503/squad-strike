@@ -1,0 +1,28 @@
+import { BOXES, MAP } from '../../shared/map.js';
+
+export type Surface = 'concrete' | 'tile' | 'wood' | 'stone' | 'gravel' | 'grass' | 'soft' | 'water' | 'grate' | 'metal' | 'crate';
+
+/** What each paving of the maps sounds like. */
+const PAVING: Record<string, Surface> = { sand: 'gravel', cobble: 'stone', fan: 'stone', marble: 'tile', terra: 'tile', patio: 'tile', plank: 'wood', grass: 'grass' };
+/** What things people climb onto are made of; whatever is not listed is masonry. */
+const THING: Record<string, Surface> = { car: 'metal', bell: 'metal', crate: 'crate', crates: 'crate', stand: 'crate', shelf: 'crate', barrels: 'crate', tarp: 'soft', sacks: 'soft', planter: 'grass', fountain: 'water' };
+
+type Paved = { k: string; p: number[]; w: number; d: number; m: string };
+const paving = (m: string): Surface => PAVING[m] ?? 'stone';
+const under = (kind: string, x: number, z: number) => (MAP.decor as Paved[]).find((f) => f.k === kind && Math.abs(x - f.p[0]) <= f.w / 2 && Math.abs(z - f.p[2]) <= f.d / 2);
+
+/** What the feet at this point stand on: the thing or raised ground right under them, else the paving of the street. */
+export function surfaceAt(x: number, y: number, z: number): Surface {
+  let top = -1, box: { k: string; m?: string } | null = null;
+  for (const b of BOXES) {
+    const h = b.max[1];
+    if (h > top && h < y + 0.2 && h > y - 0.35 && x > b.min[0] - 0.3 && x < b.max[0] + 0.3 && z > b.min[2] - 0.3 && z < b.max[2] + 0.3) { top = h; box = b; }
+  }
+  if (box?.k === 'ground') return paving(box.m!);
+  // Slopes and stairs collide as boxes without a kind; how they look is in the decor.
+  if (box?.k) return THING[box.k] ?? 'stone';
+  const slope = box && under('ramp', x, z);
+  if (slope) return paving(slope.m);
+  const inside = Math.abs(x) < MAP.half.x && Math.abs(z) < MAP.half.z;
+  return paving(under('floor', x, z)?.m ?? (inside ? MAP.ground : MAP.outside ?? MAP.ground));
+}

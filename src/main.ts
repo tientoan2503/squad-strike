@@ -7,7 +7,7 @@ import './styles/base.css';
 import './styles/menu.css';
 import './styles/hud.css';
 import * as THREE from 'three';
-import { sound } from './audio/audio';
+import { sound } from './audio';
 import { AGENTS, FOE, LIMITS, OWN, TEAMS } from './core/defs';
 import { url } from './core/files';
 import { Hud } from './ui/hud';

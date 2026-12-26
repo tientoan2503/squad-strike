@@ -1,4 +1,4 @@
-import { sound } from '../audio/audio';
+import { sound } from '../audio';
 import { AGENTS, FOE, KEYS, LIMITS, OWN, PROJ, ROLES, SQUAD, TEAMS, ULT, WEAPONS, type Skill } from '../core/defs';
 import { demo } from './demo';
 import { css, el } from '../core/dom';
@@ -58,6 +58,8 @@ export class Ui {
   lan: string[] = [];
   /** Playing through a shared page instead of a server. */
   live = false;
+  /** A server on the local network reports its addresses; a hosted one reports none. */
+  private get onLan() { return !this.live && this.lan.length > 0; }
 
   constructor(private act: Actions, private faces: Record<string, string>) { this.root.append(this.plates, this.screen, this.over, this.cover, this.fpsBox); }
 
@@ -180,7 +182,7 @@ export class Ui {
   listRooms(list: RoomRow[], net = 'on') {
     const rows = list.map((r) => el('li', {}, el('button', { type: 'button', onclick: () => { sound.unlock(); sound.ui(); this.named(() => this.act.join(r.code)); } },
       el('b', {}, r.code), el('span', {}, `${MODES[r.mode]}, ${MAP_INFO[r.map]?.name ?? ''}, ${r.n} người, chủ phòng ${r.host}`), el('em', {}, PHASE[r.phase] ?? ''))));
-    this.rooms.replaceChildren(...(rows.length ? rows : [el('li', { class: 'none' }, net === 'wait' ? 'Đang kết nối với những người đang mở trang này.' : net === 'off' ? 'Chưa kết nối được với người khác. Bạn vẫn đấu được với bot.' : this.live ? 'Chưa ai tạo phòng. Tạo phòng rồi gửi mã cho mọi người.' : 'Chưa có phòng nào trong mạng LAN. Tạo phòng rồi gửi mã cho mọi người.')]));
+    this.rooms.replaceChildren(...(rows.length ? rows : [el('li', { class: 'none' }, net === 'wait' ? 'Đang kết nối với những người đang mở trang này.' : net === 'off' ? 'Chưa kết nối được với người khác. Bạn vẫn đấu được với bot.' : this.onLan ? 'Chưa có phòng nào trong mạng LAN. Tạo phòng rồi gửi mã cho mọi người.' : 'Chưa ai tạo phòng. Tạo phòng rồi gửi mã cho mọi người.')]));
   }
 
   /* ---------- Lobby ---------- */
@@ -212,7 +214,7 @@ export class Ui {
         this.tab === 'team' ? el('section', { class: 'teams' }, ...(teams ? [col(self.team), col(self.team === 'red' ? 'blue' : 'red')] : [col('none')])) : this.sheet(self.next)),
       el('section', { class: 'play' },
         el('h3', {}, 'Mời đồng đội'),
-        el('p', { class: 'hint' }, this.live ? 'Gửi link trang này kèm mã phòng.' : 'Cùng mạng LAN: mở địa chỉ, nhập mã phòng.'),
+        el('p', { class: 'hint' }, this.onLan ? 'Cùng mạng LAN: mở địa chỉ, nhập mã phòng.' : 'Gửi link trang này kèm mã phòng.'),
         el('div', { class: 'share' }, this.live ? this.shareBox : el('b', {}, address), el('b', { class: 'code' }, room.code)),
         this.live && host && el('p', { class: 'hint' }, 'Trận chạy trên máy bạn, hãy giữ tab này mở.'),
         el('h3', {}, 'Trận đấu'),
