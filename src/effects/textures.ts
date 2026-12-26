@@ -124,3 +124,43 @@ export function letters(texts: string[]) {
   map.wrapS = map.wrapT = THREE.ClampToEdgeWrapping;
   return { map, spot };
 }
+
+let bronze: THREE.Texture | undefined;
+/** The face of a Dong Son drum in white on black: a sun of fourteen rays, bands of combs, circles and saw teeth, and long-billed birds in flight. */
+export function drumhead() {
+  if (bronze) return bronze;
+  const n = 1024, [c, g] = canvas(n), TAU = Math.PI * 2;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, n, n);
+  g.translate(n / 2, n / 2);
+  g.scale(n / 2, n / 2);
+  g.fillStyle = g.strokeStyle = '#fff';
+  const shape = (pts: number[][], line = 0) => { g.beginPath(); pts.forEach(([x, y]) => g.lineTo(x, y)); g.closePath(); g.lineWidth = line; if (line) g.stroke(); else g.fill(); };
+  const circle = (r: number, w: number, x = 0) => { g.lineWidth = w; g.beginPath(); g.arc(x, 0, r, 0, TAU); g.stroke(); };
+  const around = (k: number, draw: (i: number) => void) => { for (let i = 0; i < k; i++) { g.save(); g.rotate((i / k) * TAU); draw(i); g.restore(); } };
+  g.beginPath(); g.arc(0, 0, 0.06, 0, TAU); g.fill();
+  around(14, () => shape([[0.05, -0.014], [0.19, 0], [0.05, 0.014]]));
+  for (const [r, w] of [[0.215, 0.007], [0.232, 0.004], [0.39, 0.007], [0.405, 0.004], [0.63, 0.004], [0.645, 0.007], [0.79, 0.004], [0.86, 0.004], [0.95, 0.005], [0.975, 0.013]]) circle(r, w);
+  around(48, () => g.fillRect(0.245, -0.003, 0.035, 0.006));
+  around(16, () => { circle(0.026, 0.006, 0.335); g.beginPath(); g.arc(0.335, 0, 0.009, 0, TAU); g.fill(); });
+  // Drawn flying along +x, then set upright on the band so that all of them circle the sun the same way.
+  around(9, () => {
+    g.translate(0.515, 0);
+    g.rotate(Math.PI / 2);
+    g.scale(0.15, 0.15);
+    shape([[1.25, 0.02], [0.62, -0.13], [0.5, -0.3], [0.12, -0.42], [0.34, -0.12], [0.28, 0], [0.6, 0.06]], 0.045);
+    shape([[0.34, -0.1], [-0.35, -0.12], [-1.05, -0.34], [-0.86, -0.04], [-1.05, 0.26], [-0.35, 0.1], [0.34, 0.06]], 0.045);
+    shape([[-0.35, -0.03], [-0.92, -0.18], [-0.78, -0.02], [-0.92, 0.12], [-0.35, 0.02]]);
+    shape([[0.2, -0.08], [-0.12, -0.72], [-0.52, -0.62], [-0.28, -0.08]], 0.045);
+    shape([[0, -0.14], [-0.16, -0.56], [-0.38, -0.52], [-0.2, -0.14]]);
+    shape([[0.2, 0.05], [-0.12, 0.7], [-0.52, 0.6], [-0.28, 0.05]], 0.045);
+    shape([[0, 0.12], [-0.16, 0.54], [-0.38, 0.5], [-0.2, 0.12]]);
+  });
+  around(40, () => shape([[0.66, -0.026], [0.715, 0], [0.66, 0.026]]));
+  around(40, (i) => { if (i % 2) circle(0.016, 0.005, 0.752); else g.fillRect(0.736, -0.004, 0.032, 0.008); });
+  around(72, () => g.fillRect(0.8, -0.003, 0.05, 0.006));
+  around(56, () => shape([[0.94, -0.03], [0.875, 0], [0.94, 0.03]]));
+  bronze = toTexture(c, false);
+  bronze.wrapS = bronze.wrapT = THREE.ClampToEdgeWrapping;
+  return bronze;
+}

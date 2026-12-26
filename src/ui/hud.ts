@@ -1,16 +1,12 @@
-import { AGENTS, FOE, KEYS, OWN, ROLES, WEAPONS } from '../core/defs';
+import { AGENTS, FOE, KEYS, OWN, ROLES, ULT, WEAPONS, skillName } from '../core/defs';
 import { css, el } from '../core/dom';
 import { icon } from './icons';
 import { MapView } from './minimap';
 
-export const CAUSES: Record<string, string> = {
-  nade: 'Lựu đạn', frag: 'Đạn phóng', rocket: 'Tên lửa', shell: 'Mưa lửa', molotov: 'Lửa', mine: 'Mìn cảm biến', slam: 'Giậm đất', strike: 'Không kích',
-  turret: 'Ụ súng', bug: 'Bọ săn', gust: 'Gió giật', feather: 'Phi vũ', mire: 'Đầm lầy', blizzard: 'Bão tuyết', daze: 'Dư chấn',
-};
-export const causeName = (w: string) => WEAPONS[w]?.name ?? CAUSES[w] ?? w;
+export const causeName = (w: string) => WEAPONS[w]?.name ?? (w === 'nade' ? 'Lựu đạn' : skillName(w));
 export const PART: Record<string, string> = { head: 'đầu', chest: 'ngực', belly: 'bụng', arm: 'tay', leg: 'chân' };
 /** What the player suffers from right now, in words. */
-const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Màn đêm', lock: 'Súng bị khoá' };
+const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Tối mắt', lock: 'Súng bị khoá', burn: 'Đang cháy', snare: 'Bị giữ chân', bound: 'Bị trói', frail: 'Dễ tổn thương', reel: 'Chao đảo', charged: 'Nhiễm điện', cold: 'Nhiễm lạnh' };
 
 export interface Who { id: number; name: string; agent: string; team: string }
 export interface Tag { x: number; y: number; text: string; foe: boolean; hp: number; dim: boolean }
@@ -27,31 +23,39 @@ export class Hud {
   private pops = el('div', { class: 'pops' });
   private banner = el('div', { class: 'banner', role: 'status' });
   private toast = el('div', { class: 'toast', role: 'status' });
+  private aim = el('div', { class: 'aiming', hidden: true }, el('b'), el('span', {}, el('kbd', {}, 'Thả phím'), ' ném', el('kbd', {}, 'Chuột phải'), ' huỷ'));
+  private call = el('div', { class: 'herald', role: 'status' });
   private hurt = el('div', { class: 'hurt' });
   private veil = el('div', { class: 'veil' });
   private edge = el('div', { class: 'edge' });
   private arcs = el('div', { class: 'arcs' });
   private scope = el('div', { class: 'scope', hidden: true }, el('i'), el('i'));
+  private lens = el('div', { class: 'lens', hidden: true }, el('i'), el('i'), el('i'), el('i'));
+  private power = el('b'); private bolt = el('span');
   private death = el('div', { class: 'death', hidden: true });
   map = new MapView();
-  private skills = KEYS.map((k) => ({ box: el('div', { class: 'skill' }), fill: el('i'), key: el('kbd', {}, k), pic: el('div', { class: 'pic' }), name: el('span'), cd: el('b') }));
+  private skills = KEYS.map((k) => ({ box: el('div', { class: 'skill' }), fill: el('i'), key: el('kbd', {}, k), pic: el('div', { class: 'pic' }), name: el('span'), cd: el('b'), more: el('em'), kept: el('u') }));
+  private soak = el('div', { class: 'soak', hidden: true }, el('i'), el('span', {}, 'Đang hấp thụ ngọc năng lượng'));
   private states = el('div', { class: 'states' });
   private tags = el('div', { class: 'tags' });
   private tagPool: { box: HTMLElement; name: HTMLElement; bar: HTMLElement }[] = [];
   private board = el('div', { class: 'board', hidden: true });
-  private bannerT = 0; private toastT = 0; private markT = 0; private hurtK = 0;
+  /** Hits that landed together, whose numbers stand above each other. */
+  private volley = { at: 0, n: 0 };
+  private bannerT = 0; private toastT = 0; private callT = 0; private markT = 0; private hurtK = 0;
   private seen = new Map<unknown, string>();
   /** Whether a player is to be shot at, from this player's side. */
   foe: (id: number) => boolean = () => false;
 
   constructor(private faces: Record<string, string>) {
-    this.skills.forEach((s, i) => { s.box.append(s.fill, s.pic, s.key, s.cd, s.name); if (i === 3) s.box.classList.add('ult'); });
+    this.skills.forEach((s, i) => { s.box.append(s.fill, s.pic, s.key, s.cd, s.name, s.more, s.kept); if (i === 3) s.box.classList.add('ult'); });
     this.root.style.setProperty('--own', css(OWN));
     this.root.style.setProperty('--foe', css(FOE));
+    this.lens.append(el('p', {}, el('em', {}, skillName('owl')), this.power, this.bolt, el('span', {}, 'WASD, Space, Shift: bay · E: quay về')));
     this.root.append(
-      this.veil, this.edge, this.hurt, this.scope, this.tags, this.arcs, this.cross, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
+      this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
       el('div', { class: 'score' }, this.left, this.clock, this.right),
-      this.feed, this.banner, this.toast,
+      this.feed, this.call, this.banner, this.toast, this.aim, this.soak,
       el('div', { class: 'vitals' }, el('div', { class: 'num' }, this.hp, this.hpMax, this.ar), el('div', { class: 'bar' }, this.hpBar, this.arBar)),
       el('div', { class: 'kitbar' }, this.states, el('div', { class: 'skills' }, ...this.skills.map((s) => s.box))),
       el('div', { class: 'arms' }, el('div', { class: 'num' }, this.ammo, this.mag), this.gun, this.nades),
@@ -68,7 +72,7 @@ export class Hud {
   agent(id: string) {
     const a = AGENTS[id];
     this.root.style.setProperty('--hero', css(a.color));
-    a.skills.forEach((s, i) => { this.skills[i].name.textContent = s.name; this.skills[i].name.classList.toggle('long', s.name.length > 13); this.skills[i].pic.replaceChildren(icon(s.id)); });
+    a.skills.forEach((s, i) => { this.skills[i].name.textContent = s.name; this.skills[i].name.classList.toggle('long', s.name.length > 10); this.skills[i].pic.replaceChildren(icon(s.id)); });
   }
   health(hp: number, max: number, armor: number) {
     this.text(this.hp, String(Math.max(0, hp)));
@@ -78,21 +82,35 @@ export class Hud {
     this.put(this.arBar, `${Math.max(0, Math.min(1, armor / max)).toFixed(3)}`, (v) => { this.arBar.style.transform = `scaleX(${v})`; });
     this.put('low', String(hp > 0 && hp / max < 0.35), (v) => this.root.classList.toggle('low', v === 'true'));
   }
-  weapon(id: string, ammo: number, reloading: boolean, bolting: boolean, free: boolean, nades: number) {
+  weapon(id: string, ammo: number, mag: number, reloading: boolean, bolting: boolean, free: boolean, nades: number) {
     const w = WEAPONS[id];
     this.text(this.ammo, reloading ? '–' : free ? '∞' : String(ammo));
-    this.text(this.mag, `/${w.mag}`);
+    this.text(this.mag, free ? '' : `/${mag}`);
     this.text(this.gun, reloading ? 'Đang nạp đạn' : ammo === 0 ? 'Hết đạn, bấm R' : bolting ? 'Đang lên đạn' : w.name);
     this.text(this.nades, nades ? `${nades} lựu đạn` : 'Hết lựu đạn');
-    this.put('ammo', String(!reloading && !free && ammo <= w.mag * 0.25), (v) => this.ammo.parentElement!.classList.toggle('empty', v === 'true'));
+    this.put('ammo', String(!reloading && !free && ammo <= mag * 0.25), (v) => this.ammo.parentElement!.classList.toggle('empty', v === 'true'));
   }
-  /** left: seconds until ready. For the ultimate, charge runs from 0 to 100 instead. */
-  skill(i: number, left: number, cd: number, active: boolean, off: boolean, charge = 0) {
-    const s = this.skills[i], ult = i === 3, ready = ult ? charge >= 100 : left <= 0;
-    this.put(s.fill, (ult ? charge / 100 : left > 0 ? 1 - Math.min(1, left / cd) : 1).toFixed(2), (v) => { s.fill.style.transform = `scaleY(${v})`; });
-    this.text(s.cd, ready ? '' : ult ? `${Math.floor(charge)}%` : String(Math.ceil(left)));
-    this.put(s.box, `skill${ult ? ' ult' : ''}${ready ? ' ready' : ''}${active ? ' active' : ''}${off ? ' off' : ''}`, (v) => { s.box.className = v; });
+  /** left: seconds until ready. again: what a second press would do now. kept: uses in store, for skills that keep more than one. */
+  skill(i: number, left: number, cd: number, active: boolean, off: boolean, again = '', kept = 0) {
+    this.tile(i, left > 0 ? 1 - Math.min(1, left / cd) : 1, left > 0 ? String(Math.ceil(left)) : '', active, off, again, kept);
   }
+  /** charge: percent. */
+  ultimate(charge: number, active: boolean, off: boolean, again: string) { this.tile(3, charge / ULT.full, charge < ULT.full ? `${charge}%` : '', active, off, again); }
+  /** full: 0..1, usable at 1. */
+  private tile(i: number, full: number, label: string, active: boolean, off: boolean, again: string, kept = 0) {
+    const s = this.skills[i], ready = full >= 1;
+    this.put(s.fill, full.toFixed(2), (v) => { s.fill.style.transform = `scaleY(${v})`; });
+    this.text(s.cd, label);
+    this.put(s.box, `skill${i === 3 ? ' ult' : ''}${ready ? ' ready' : ''}${active ? ' active' : ''}${off ? ' off' : ''}${again ? ' again' : ''}`, (v) => { s.box.className = v; });
+    this.text(s.more, again);
+    this.text(s.kept, kept > 0 ? String(kept) : '');
+  }
+  /** k: how far taking in an orb has got, 0..1. 0 hides the bar. */
+  absorbing(k: number) {
+    this.put('soak', k.toFixed(2), (v) => { this.soak.hidden = k <= 0; this.soak.style.setProperty('--k', v); });
+  }
+  /** A combo brought this skill back: let it catch the eye. */
+  linked(i: number) { this.skills[i].box.animate([{ transform: 'scale(1.32)', filter: 'brightness(2.2)' }, { transform: 'scale(1)', filter: 'brightness(1)' }], { duration: 520, easing: 'cubic-bezier(.2,.8,.3,1)' }); }
   score(a: number, b: number, ms: number) {
     this.text(this.left, String(a));
     this.text(this.right, String(b));
@@ -105,6 +123,13 @@ export class Hud {
     this.put(this.jam, String(!locked), (v) => { this.jam.hidden = v === 'true'; });
   }
   scoped(on: boolean) { this.put(this.scope, String(!on), (v) => { this.scope.hidden = v === 'true'; }); }
+  /** Looking through the owl's eyes instead of one's own. */
+  drone(on: boolean) { this.lens.hidden = !on; this.root.classList.toggle('flying', on); }
+  /** left: seconds of flight. */
+  flight(left: number, dart: boolean) {
+    this.text(this.power, left.toFixed(1));
+    this.put('dart', String(dart), () => { this.bolt.classList.toggle('used', !dart); this.bolt.textContent = dart ? 'Chuột trái: bắn phi tiêu' : 'Đã bắn phi tiêu'; });
+  }
   /** A flat colour over the view: smoke around the head, a flash in the eyes. */
   cover(rgb: string, a: number) { this.put(this.veil, a < 0.004 ? '' : `rgba(${rgb},${a.toFixed(3)})`, (v) => { this.veil.style.background = v; }); }
   /** names of handicaps and good effects now on the player, with seconds left. */
@@ -117,7 +142,9 @@ export class Hud {
   hit(head: boolean, kill: boolean, dmg: number, part = '') {
     const blocked = dmg === 0;
     if (dmg > 0) {
-      const n = el('span', { class: part, style: `--x:${(Math.random() * 26 + 22).toFixed(0)}px` }, String(dmg), part && el('i', {}, PART[part]));
+      const t = performance.now();
+      this.volley = { at: t, n: t - this.volley.at < 60 ? this.volley.n + 1 : 0 };
+      const n = el('span', { class: part, style: `--x:${(Math.random() * 26 + 22).toFixed(0)}px; --y:${-30 - 26 * this.volley.n}px` }, String(dmg), part && el('i', {}, PART[part]));
       this.pops.append(n);
       if (this.pops.children.length > 6) this.pops.firstChild!.remove();
       setTimeout(() => n.remove(), 750);
@@ -139,6 +166,18 @@ export class Hud {
     this.banner.classList.add('on');
     this.bannerT = 2.2;
   }
+  /** Tells everybody that an ultimate has been used, and by whom. */
+  herald(p: Who | undefined, skill: string) {
+    if (!p) return;
+    this.call.replaceChildren(el('img', { src: this.faces[p.agent], alt: '' }), el('div', {}, el('b', {}, skillName(skill)), el('span', {}, p.name)), icon(skill));
+    this.call.style.setProperty('--side', this.colour(p.id));
+    this.call.classList.remove('on');
+    void this.call.offsetWidth;
+    this.call.classList.add('on');
+    this.callT = 3.2;
+  }
+  /** What is in hand and how far it would land. '': nothing is being aimed. */
+  aiming(what: string) { this.put('aim', what, (v) => { this.aim.hidden = !v; this.aim.firstChild!.textContent = v; }); }
   note(text: string) { this.toast.textContent = text; this.toast.classList.add('on'); this.toastT = 1.8; }
   kill(k: Who | undefined, v: Who | undefined, w: string, head: boolean, me: number) {
     if (!v) return;
@@ -187,6 +226,7 @@ export class Hud {
   update(dt: number) {
     if ((this.bannerT -= dt) <= 0) this.banner.classList.remove('on');
     if ((this.toastT -= dt) <= 0) this.toast.classList.remove('on');
+    if ((this.callT -= dt) <= 0) this.call.classList.remove('on');
     if ((this.markT -= dt) <= 0 && this.mark.className !== 'mark') this.mark.className = 'mark';
     this.hurtK = Math.max(0, this.hurtK - dt * 1.4);
     this.put(this.hurt, this.hurtK.toFixed(2), (v) => { this.hurt.style.opacity = v; });

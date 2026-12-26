@@ -19,6 +19,10 @@ Terminal in ra địa chỉ LAN để mọi người mở bằng Chrome hoặc E
 - **Chọn vai 5v5:** mỗi đội 5 người, mỗi người giữ một vai khác nhau. Ghế trống do bot ngồi. Thắng khi đủ 50.
 - **Hỗn chiến:** một mình chống tất cả.
 
+## Chiêu cuối
+
+Thanh chiêu cuối tự đầy sau 2 phút còn sống. Hạ một địch được thêm 15%, đứng 2 giây cạnh viên ngọc vàng ở điểm A hoặc B được thêm 25%. Ngọc mọc lại sau 40 giây. Bảng điểm (Tab) cho biết ai đã có chiêu cuối.
+
 ## Phím
 
 | Phím | Việc |
@@ -29,8 +33,9 @@ Terminal in ra địa chỉ LAN để mọi người mở bằng Chrome hoặc E
 | Chuột trái, chuột phải | Bắn, ngắm qua kính |
 | R, 1, 2, con lăn | Nạp đạn, đổi súng |
 | Q, E, C | Ba kỹ năng |
-| X | Chiêu cuối |
+| X | Chiêu cuối, khi thanh nạp đầy |
 | G | Lựu đạn |
+| Giữ Q, E, C, X, G | Với thứ ném hoặc đặt ra xa: hiện đường bay và vòng rơi. Thả phím hoặc chuột trái để ném đúng chỗ đó, chuột phải để huỷ |
 | M | Mở, đóng bản đồ: tên khu vực, đồng đội, điểm A và B |
 | Tab, Esc | Bảng điểm, tạm dừng |
 
@@ -45,13 +50,13 @@ Ctrl đi kèm W là lệnh đóng tab của trình duyệt. Chơi toàn màn hì
 Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-artifact/` và giữ nguyên đường dẫn.
 
 - `shared/config.js`: chỉ số súng, nhân vật, kỹ năng, luật thắng. `shared/hit.js`: vùng trúng đạn trên người.
-- `shared/maps.js`: danh sách bản đồ. Mỗi file trong `shared/maps/` là mặt bằng của một bản đồ, chỉ có dữ liệu: `dunes.js` (Đồi Cát), `toscana.js` (Toscana), `medina.js` (Phố Xanh), `lagoon.js` (Thành Phố Nổi), `cloister.js` (Tu Viện Mây). `town.js` biến mặt bằng thành bản đồ, `carve.js` khoét đường và phòng ra khỏi khối nhà. `shared/map.js`: va chạm và tia ngắm, dùng chung cho server và client.
-- `server/hub.js`: phòng và người chơi, dùng chung cho cả LAN lẫn artifact. `server/room.js`: luật trận. `server/skills.js`: kỹ năng. `server/bots.js`: bot.
+- `shared/maps.js`: danh sách bản đồ. Mỗi file trong `shared/maps/` là mặt bằng của một bản đồ, chỉ có dữ liệu: `dunes.js` (Đồi Cát), `toscana.js` (Toscana), `medina.js` (Phố Xanh), `lagoon.js` (Thành Phố Nổi), `cloister.js` (Tu Viện Mây). `town.js` biến mặt bằng thành bản đồ, `carve.js` khoét đường và phòng ra khỏi khối nhà. `shared/map.js`: va chạm và tia ngắm; `shared/aim.js`: chỗ rơi của đồ ném và đồ đặt. Cả hai dùng chung cho server và client, nên chỗ ngắm thấy là chỗ rơi thật.
+- `server/hub.js`: phòng và người chơi, dùng chung cho cả LAN lẫn artifact. `server/room.js`: luật trận. `server/skills.js`: dùng kỹ năng; `server/field.js`: vật kỹ năng để lại trên sân (ụ súng, đĩa xung, vùng lửa…); `server/charge.js`: thanh chiêu cuối và ngọc năng lượng; `server/ultimate.js`: phần chạy tiếp của chiêu cuối sau khi bấm; `server/drone.js`: lái cú máy; `server/hawk.js`: chim ưng của Falcon; `server/mend.js`: truyền máu; `server/status.js`: trạng thái gây lên người (chậm, cháy, trói…); `server/combo.js`: cách các kỹ năng của một nhân vật nối với nhau; `server/space.js`: phép đo vị trí. `server/bots.js`: bot.
 - `src/`: phần chạy trong trình duyệt, chia theo chức năng:
   - `core/`: kiểu dữ liệu, lưu cài đặt, tải file. `net/`: WebSocket và đường truyền qua artifact (`live.ts`).
-  - `match/`: điều khiển và vòng lặp trận. `ui/`: sảnh, HUD, icon, demo kỹ năng. `styles/`: CSS của từng phần.
-  - `characters/`: tải nhân vật, xương, vật liệu, chuyển động; `looks.ts` là màu, cách phối mảng và độ thon của từng người, `physique.ts` nắn dáng khi tải. `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất, vỏ đạn; `finishes.ts` là màu sơn, `handling.ts` là cách từng khẩu loé lửa và thay đạn.
-  - `world/`: bản đồ, ánh sáng, sân khấu ở sảnh. `effects/`: hạt, đạn, khói, lửa, đồ đặt ra sân. `render/`: các bước dựng hình, mức chất lượng, đoạn shader dùng chung (`surface.ts`).
+  - `match/`: điều khiển và vòng lặp trận, lái cú (`drone.ts`). `ui/`: sảnh, HUD, icon, demo kỹ năng. `styles/`: CSS của từng phần.
+  - `characters/`: tải nhân vật, xương, vật liệu, chuyển động; `looks.ts` là màu, cách phối mảng và độ thon của từng người, `physique.ts` nắn dáng khi tải. `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất, vỏ đạn, dao phóng (`blades.ts`); `finishes.ts` là màu sơn, `handling.ts` là cách từng khẩu loé lửa và thay đạn.
+  - `world/`: bản đồ, ánh sáng, sân khấu ở sảnh. `effects/`: `casts.ts` là hiệu ứng lúc dùng từng kỹ năng, ghép từ hoạ tiết (`marks.ts`), mảnh bay (`pieces.ts`) và khối mọc từ đất (`growths.ts`). Đồ đặt ra sân: `models.ts` là hình, `living.ts` là chuyển động, `things.ts` quản lý. `fx.ts`: hạt, đạn, đèn; `zones.ts`: vùng trên mặt đất; `aiming.ts`: đường bay và vòng rơi khi giữ phím; `beams.ts`: luồng sét của Volt; `ribbon.ts`: dải băng cả hai cùng dùng; `waves.ts`: sóng xuyên tường (Dạ triều, Chấn hồn); `sweeps.ts`: sóng âm chạy trên mặt đất và tường (vẽ trong `world/mapshader.ts`); `sound.ts`: cột âm thanh, mặt trống, đá vỡ của Tempo. `render/`: các bước dựng hình, mức chất lượng, đoạn shader dùng chung (`surface.ts`), nạp trước lên card đồ hoạ (`preload.ts`).
 - `dev/`: trang xem riêng từng khẩu súng và bản đồ khi chỉnh hình. `faces.html` dựng lại chân dung ở sảnh; đổi `looks.ts` thì mở trang này, lưu ảnh vào `public/agents`.
 - `art/`: script Blender dựng hình. `paint.py` tự vẽ vật liệu bản đồ, `stylise.py` chuyển ảnh quét thành nét tranh tay, `town.py`, `cover.py`, `landmarks.py` dựng nhà cửa, chỗ nấp và công trình cao, `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng. Kết quả nằm trong `public/`.
 

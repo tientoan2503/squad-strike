@@ -24,6 +24,8 @@ export class MapView {
   private info: Plan = Object.values(MAPS)[0] as unknown as Plan;
   private here = '';
   private odd = false;
+  /** Where orbs wait to be taken. */
+  orbs: { x: number; z: number }[] = [];
 
   set(id: string) {
     this.info = MAPS[id as keyof typeof MAPS] as unknown as Plan;
@@ -89,7 +91,7 @@ export class MapView {
       g.fillStyle = colour;
       g.fillText(text, x, z);
     };
-    for (const s of this.info.sites) write(s.n, (s.r[0] + s.r[2]) / 2, (s.r[1] + s.r[3]) / 2, 5, '#ffd666');
+    for (const s of this.info.sites) write(s.n, s.r[0] + 2, s.r[1] + 2.2, 4, '#ffd666');
     const taken: { x: number; z: number; w: number; h: number }[] = [];
     for (const [name, [a, b, c, d]] of best) {
       const x = (a + c) / 2, z = (b + d) / 2, size = 1.9;
@@ -130,10 +132,9 @@ export class MapView {
     g.globalAlpha = 0.9;
     g.drawImage(this.plan, -half.x, -half.z, half.x * 2, half.z * 2);
     g.globalAlpha = 1;
+    for (const p of this.orbs) stone(g, ...rim(me, p), 1.7);
     for (const p of blips) {
-      // Blips outside the circle stick to its rim.
-      const dx = p.x - me.x, dz = p.z - me.z, m = Math.min(1, RIM / (Math.hypot(dx, dz) || 1));
-      blip(g, me.x + dx * m, me.z + dz * m, p.foe, 1.4);
+      blip(g, ...rim(me, p), p.foe, 1.4);
     }
     g.restore();
     arrow(g, c, c, 0, 7);
@@ -153,6 +154,7 @@ export class MapView {
     g.moveTo(me.x, me.z);
     g.arc(me.x, me.z, 16, -Math.PI / 2 - me.yaw - 0.65, -Math.PI / 2 - me.yaw + 0.65);
     g.fill();
+    for (const p of this.orbs) stone(g, p.x, p.z, 1.6);
     g.textAlign = 'center';
     g.font = `700 1.5px ${getComputedStyle(this.place).fontFamily}`;
     for (const p of blips) {
@@ -168,6 +170,22 @@ export class MapView {
   }
 }
 
+/** Where to draw something on the radar: what lies outside the circle sticks to its rim. */
+function rim(me: Me, p: { x: number; z: number }): [number, number] {
+  const dx = p.x - me.x, dz = p.z - me.z, m = Math.min(1, RIM / (Math.hypot(dx, dz) || 1));
+  return [me.x + dx * m, me.z + dz * m];
+}
+/** The diamond that stands for an orb. */
+function stone(g: CanvasRenderingContext2D, x: number, z: number, r: number) {
+  g.beginPath();
+  for (const [a, b] of [[0, -1.3], [0.9, 0], [0, 1.3], [-0.9, 0]]) g.lineTo(x + a * r, z + b * r);
+  g.closePath();
+  g.fillStyle = '#ffc233';
+  g.strokeStyle = 'rgba(10,18,24,.9)';
+  g.lineWidth = r * 0.35;
+  g.stroke();
+  g.fill();
+}
 /** Mates are dots, enemies diamonds, so that colour is not the only difference. */
 function blip(g: CanvasRenderingContext2D, x: number, z: number, foe: boolean, r: number) {
   g.fillStyle = css(foe ? FOE : OWN);

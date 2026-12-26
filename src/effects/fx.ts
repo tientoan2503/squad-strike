@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { BOXES, SOLIDS } from '../../shared/map.js';
+import { BOXES } from '../../shared/map.js';
+import { Growths } from './growths';
+import { Marks } from './marks';
+import { Pieces } from './pieces';
+import { Rings, row } from './sound';
+import { Sweeps } from './sweeps';
 import { flash, puffs, softDot } from './textures';
 
 const MAX = 2600;
@@ -8,15 +13,17 @@ type V3 = [number, number, number];
 
 interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; grav: number; drag: number; r: number; g: number; b: number; a: number; add: number; spin: number }
 
-/** Direction a surface faces at a point on the map. */
-export function normalAt(p: V3): THREE.Vector3 {
-  if (p[1] < 0.03) return new THREE.Vector3(0, 1, 0);
-  for (const list of [SOLIDS, BOXES]) for (const b of list) for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
-    const face = s < 0 ? b.min[i] : b.max[i];
-    if (Math.abs(p[i] - face) > 0.03) continue;
-    if ([0, 1, 2].every((j) => j === i || (p[j] >= b.min[j] - 0.03 && p[j] <= b.max[j] + 0.03))) return new THREE.Vector3().setComponent(i, s);
+/** Direction the closest surface faces at a point on the map, no further than `reach` from it. */
+export function normalAt(p: V3, reach = 0.03): THREE.Vector3 {
+  const n = new THREE.Vector3(0, 1, 0);
+  let best = p[1] < reach ? p[1] : reach;
+  for (const b of BOXES) for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+    const off = Math.abs(p[i] - (s < 0 ? b.min[i] : b.max[i]));
+    if (off >= best || ![0, 1, 2].every((j) => j === i || (p[j] >= b.min[j] - 0.03 && p[j] <= b.max[j] + 0.03))) continue;
+    best = off;
+    n.set(0, 0, 0).setComponent(i, s);
   }
-  return new THREE.Vector3(0, 1, 0);
+  return n;
 }
 
 export class Fx {
@@ -31,14 +38,22 @@ export class Fx {
   private holes: THREE.InstancedMesh;
   private hole = 0;
   private lights: { l: THREE.PointLight; k: number; fade: number }[] = [];
-  private rings: { m: THREE.Mesh; t: number; d: number; r: number }[] = [];
   private flashes: { s: THREE.Sprite; t: number }[] = [];
   private spare: THREE.Sprite[] = [];
   private blobs: THREE.InstancedMesh;
   readonly flashTex = flash();
+  readonly marks: Marks;
+  readonly pieces: Pieces;
+  readonly growths: Growths;
+  readonly rings: Rings;
+  readonly sweeps = new Sweeps();
   shake = 0;
 
   constructor(private scene: THREE.Scene) {
+    this.marks = new Marks(scene);
+    this.pieces = new Pieces(scene);
+    this.growths = new Growths(scene);
+    this.rings = new Rings(scene);
     const attr = (n: string, a: Float32Array, k: number) => this.geo.setAttribute(n, new THREE.BufferAttribute(a, k).setUsage(THREE.DynamicDrawUsage));
     attr('position', this.pos, 3);
     attr('tint', this.col, 4);
@@ -113,6 +128,11 @@ export class Fx {
   resize(h: number, fov: number) { this.mat.uniforms.scale.value = h / (2 * Math.tan((fov * Math.PI) / 360)); }
 
   clear() {
+    this.marks.clear();
+    this.pieces.clear();
+    this.growths.clear();
+    this.rings.clear();
+    this.sweeps.clear();
     this.sparks = [];
     this.holes.count = 0;
     this.hole = 0;
@@ -121,8 +141,6 @@ export class Fx {
     this.blobs.count = 0;
     this.geo.setDrawRange(0, 0);
     for (const s of this.lights) s.l.intensity = 0;
-    for (const r of this.rings) { r.m.removeFromParent(); r.m.geometry.dispose(); (r.m.material as THREE.Material).dispose(); }
-    this.rings = [];
     for (const f of this.flashes) { f.s.removeFromParent(); this.spare.push(f.s); }
     this.flashes = [];
     this.shake = 0;
@@ -171,9 +189,15 @@ export class Fx {
     const c = new THREE.Color(color);
     for (let i = 0; i < n; i++) this.spark({ x: p[0], y: p[1], z: p[2], vx: rnd(-3, 3), vy: rnd(-1, 3.5), vz: rnd(-3, 3), max: rnd(0.12, 0.34), size: 0.05, grav: 9, r: c.r * 3, g: c.g * 3, b: c.b * 3, add: 1 });
   }
-  muzzle(p: THREE.Vector3, size = 0.5) {
-    const s = this.spare.pop() ?? new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(2.4, 2, 1.5) }));
+  private flash() {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.flashTex, blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(2.4, 2, 1.5) }));
     s.renderOrder = 63;
+    return s;
+  }
+  /** One of each kind of effect, so the graphics card prepares them before the fight. */
+  sample() { return new THREE.Group().add(this.flash(), this.marks.sample(), this.growths.sample(), row(true)); }
+  muzzle(p: THREE.Vector3, size = 0.5) {
+    const s = this.spare.pop() ?? this.flash();
     s.material.rotation = Math.random() * 6;
     s.position.copy(p);
     s.scale.setScalar(size * rnd(0.8, 1.2));
@@ -188,40 +212,28 @@ export class Fx {
       this.spark({ x: p.x, y: p.y, z: p.z, vx: dir.x * v + rnd(-0.15, 0.15), vy: dir.y * v + rnd(0.1, 0.45), vz: dir.z * v + rnd(-0.15, 0.15), max: rnd(0.35, 0.8), size: 0.16, grow: 0.4, drag: 3, r: 0.5, g: 0.5, b: 0.5, a: 0.045 });
     }
   }
-  ring(p: V3, color: number, radius: number, dur = 0.6) {
-    const m = new THREE.Mesh(new THREE.RingGeometry(1 - Math.min(0.14, 0.8 / radius), 1, radius > 15 ? 96 : 48), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(2), transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false }));
-    m.rotation.x = -Math.PI / 2;
-    m.renderOrder = 62;
-    m.position.set(p[0], p[1] + 0.12, p[2]);
-    this.scene.add(m);
-    this.rings.push({ m, t: 0, d: dur, r: radius });
-  }
-  /** A burst of specks in one colour, drifting outward. */
-  puff(p: V3, color: number, n = 24, speed = 3, size = 0.12, life = 0.6) {
-    const c = new THREE.Color(color);
+  /** Earth thrown up from the ground. */
+  dust(p: V3, n: number, speed: number) {
     for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.3, u = rnd(-0.6, 1), k = Math.sqrt(1 - Math.min(1, u * u)), v = speed * rnd(0.4, 1);
-      this.spark({ x: p[0], y: p[1], z: p[2], vx: Math.cos(a) * k * v, vy: u * v, vz: Math.sin(a) * k * v, max: life * rnd(0.5, 1.2), size: size * rnd(0.6, 1.4), drag: 2.5, r: c.r * 2.4, g: c.g * 2.4, b: c.b * 2.4, a: 0.8, add: 0.9 });
+      const a = Math.random() * 7, r = rnd(0.5, 2);
+      this.spark({ x: p[0] + Math.cos(a) * r, y: p[1] + 0.1, z: p[2] + Math.sin(a) * r, vx: Math.cos(a) * speed, vy: rnd(1, 4), vz: Math.sin(a) * speed, max: 0.9, size: 0.5, grow: 1.4, drag: 3, r: 0.42, g: 0.39, b: 0.34, a: 0.5 });
     }
   }
-  explode(p: V3, r: number, eye: THREE.Vector3) {
-    const k = r / 5, [x, y, z] = p;
-    this.light([x, y + 0.6, z], 0xff9a40, 160 * k, 7);
-    for (let i = 0; i < 26; i++) {
-      const a = Math.random() * 7, u = rnd(0.2, 1), s = rnd(2, 8) * k;
-      this.spark({ x, y: y + 0.2, z, vx: Math.cos(a) * s, vy: u * 6 * k, vz: Math.sin(a) * s, max: rnd(0.25, 0.55), size: rnd(0.7, 1.5) * k, grow: 2.2, drag: 5, r: 2.4, g: 0.78, b: 0.16, a: 0.8, add: 0.8 });
-    }
-    for (let i = 0; i < 24; i++) {
+  smoke(p: V3, n: number, k: number, lum = 0.18) {
+    for (let i = 0; i < n; i++) {
       const a = Math.random() * 7, s = rnd(0.5, 4) * k;
-      this.spark({ x, y: y + 0.3, z, vx: Math.cos(a) * s, vy: rnd(0.6, 3.4) * k, vz: Math.sin(a) * s, max: rnd(0.9, 2), size: rnd(1, 2) * k, grow: 1.3, drag: 2.4, r: 0.15, g: 0.14, b: 0.13, a: 0.62 });
+      this.spark({ x: p[0], y: p[1] + 0.3, z: p[2], vx: Math.cos(a) * s, vy: rnd(0.6, 3.4) * k, vz: Math.sin(a) * s, max: rnd(0.8, 1.6), size: rnd(0.8, 1.6) * k, grow: 1.2, drag: 2.4, r: lum, g: lum, b: lum, a: 0.5 });
     }
-    for (let i = 0; i < 34; i++) this.spark({ x, y: y + 0.1, z, vx: rnd(-11, 11) * k, vy: rnd(2, 12) * k, vz: rnd(-11, 11) * k, max: rnd(0.4, 1), size: 0.06, grav: 16, drag: 0.6, r: 4, g: 2, b: 0.6, add: 1 });
-    this.ring([x, y, z], 0xffb070, r, 0.32);
-    const d = eye.distanceTo(new THREE.Vector3(x, y, z));
-    this.shake = Math.max(this.shake, Math.max(0, 1 - d / 26) * 1.3 * k);
   }
+  /** Shakes the view of anyone near a blast. */
+  jolt(p: V3, r: number, eye: THREE.Vector3) { this.shake = Math.max(this.shake, Math.max(0, 1 - Math.hypot(eye.x - p[0], eye.y - p[1], eye.z - p[2]) / 26) * 0.26 * r); }
 
-  update(dt: number) {
+  update(dt: number, eye: THREE.Vector3) {
+    this.marks.update(dt, eye);
+    this.pieces.update(dt, eye);
+    this.growths.update(dt, eye);
+    this.rings.update(dt, eye);
+    this.sweeps.update(dt);
     let n = 0;
     const keep: Spark[] = [];
     for (const s of this.sparks) {
@@ -256,13 +268,6 @@ export class Fx {
       return true;
     });
     for (const s of this.lights) s.l.intensity *= Math.exp(-s.fade * dt);
-    this.rings = this.rings.filter((r) => {
-      r.t += dt / r.d;
-      if (r.t >= 1) { r.m.removeFromParent(); r.m.geometry.dispose(); (r.m.material as THREE.Material).dispose(); return false; }
-      r.m.scale.setScalar(Math.max(0.01, r.r * (1 - (1 - r.t) ** 3)));
-      (r.m.material as THREE.MeshBasicMaterial).opacity = (1 - r.t) ** 1.5;
-      return true;
-    });
     this.flashes = this.flashes.filter((f) => {
       f.t += dt;
       if (f.t < 0.045) return true;

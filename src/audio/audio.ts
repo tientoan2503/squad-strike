@@ -81,6 +81,8 @@ class Sound {
 
   shot(w: string, at: Pos) {
     if (!this.ctx) return;
+    if (w === 'blade') { const d = this.dest(at, 6); this.hiss(d, { f: 5600, f2: 1800, g: at ? 0.7 : 0.45, d: 0.16, a: 0.008, type: 'bandpass', q: 3 }); this.tone(d, { f: 2600, f2: 3300, g: 0.12, d: 0.2, a: 0.004 }); return; }
+    if (w === 'beam') { this.skill('arc', at); return; }
     // body pitch, crack brightness, tail length, loudness
     const [f, hi, tail, g] = ({
       ar: [150, 5200, 0.2, 0.8], smg: [190, 6000, 0.12, 0.6], sniper: [85, 4200, 0.75, 1.3], lmg: [125, 4300, 0.2, 0.85],
@@ -127,39 +129,46 @@ class Sound {
     const d = this.dest(at, 8);
     switch (id) {
       case 'adrenaline': this.hiss(d, { f: 300, f2: 3800, g: 0.4, d: 0.35, a: 0.1 }); this.tone(d, { f: 90, f2: 200, g: 0.6, d: 0.3 }); break;
-      case 'scan': for (const i of [0, 1, 2]) this.tone(d, { f: 1500, f2: 1300, g: 0.35, d: 0.28, at: i * 0.2 }); break;
+      case 'owl': [0, 0.26].forEach((at, i) => this.tone(d, { f: i ? 470 : 560, f2: i ? 390 : 480, g: 0.5, d: i ? 0.42 : 0.18, a: 0.04, at })); this.hiss(d, { f: 900, f2: 2400, g: 0.3, d: 0.3, a: 0.08, type: 'bandpass' }); break;
+      case 'snare': this.click(at, 1200); this.tone(d, { f: 520, f2: 140, g: 0.6, d: 0.2, type: 'square' }); this.click(at, 2600, 0.09); break;
+      case 'arc': this.hiss(d, { f: 6200, f2: 1500, g: 0.35, d: 0.09, type: 'bandpass', q: 2 }); break;
       case 'heal': [520, 660, 880].forEach((f, i) => this.tone(d, { f, g: 0.32, d: 0.4, a: 0.03, at: i * 0.08 })); break;
       case 'shield': this.tone(d, { f: 110, f2: 460, g: 0.55, d: 0.45, type: 'sawtooth', a: 0.05 }); break;
       case 'slam': this.boom(at, 0.8); break;
-      case 'cloak': this.hiss(d, { f: 6000, f2: 400, g: 0.35, d: 0.6, a: 0.05, type: 'bandpass', q: 3 }); break;
+      case 'gloom': this.tone(d, { f: 150, f2: 46, g: 0.9, d: 1, type: 'sawtooth', a: 0.08 }); this.hiss(d, { f: 500, f2: 1900, g: 0.6, d: 0.9, a: 0.25, type: 'bandpass', q: 1.6 }); break;
+      case 'phase': this.hiss(d, { f: 6000, f2: 300, g: 0.45, d: 0.8, a: 0.05, type: 'bandpass', q: 3 }); this.tone(d, { f: 420, f2: 90, g: 0.5, d: 0.7, a: 0.04 }); break;
+      case 'appear': this.hiss(d, { f: 300, f2: 5200, g: 0.6, d: 0.45, a: 0.2, type: 'bandpass', q: 3 }); this.tone(d, { f: 90, f2: 380, g: 0.5, d: 0.4, a: 0.1 }); break;
       case 'dash': this.hiss(d, { f: 700, f2: 4200, g: 0.7, d: 0.2, a: 0.03, type: 'bandpass' }); break;
       case 'jet': this.hiss(d, { f: 2400, f2: 260, g: 1, d: 1, a: 0.03 }); break;
-      case 'emp': this.tone(d, { f: 1900, f2: 45, g: 0.8, d: 0.6, type: 'sawtooth' }); this.hiss(d, { f: 7000, f2: 300, g: 0.5, d: 0.4 }); break;
-      case 'rocket': case 'frag': this.hiss(d, { f: 1700, f2: 260, g: 1.1, d: 0.5 }); this.tone(d, { f: 170, f2: 60, g: 0.9, d: 0.2 }); break;
-      case 'turret': case 'mine': this.click(at, 900); this.click(at, 1700, 0.12); this.tone(d, { f: 800, f2: 1300, g: 0.2, d: 0.15, at: 0.25 }); break;
+      case 'disc': case 'emp': this.tone(d, { f: 1900, f2: 45, g: 0.8, d: 0.6, type: 'sawtooth' }); this.hiss(d, { f: 7000, f2: 300, g: 0.5, d: 0.4 }); break;
+      case 'bolt': this.hiss(d, { f: 7200, f2: 1300, g: 0.8, d: 0.22, type: 'bandpass', q: 1.5 }); this.tone(d, { f: 1500, f2: 130, g: 0.6, d: 0.2, type: 'sawtooth' }); break;
+      case 'keg': this.tone(d, { f: 120, f2: 62, g: 0.9, d: 0.2 }); this.click(at, 700); this.hiss(d, { f: 3200, f2: 5200, g: 0.25, d: 0.6, a: 0.1, at: 0.12 }); break;
+      case 'turret': case 'wire': this.click(at, 900); this.click(at, 1700, 0.12); this.tone(d, { f: 800, f2: 1300, g: 0.2, d: 0.15, at: 0.25 }); break;
       case 'strike': this.tone(d, { f: 900, g: 0.25, d: 0.1, type: 'square' }); this.tone(d, { f: 900, g: 0.25, d: 0.1, type: 'square', at: 0.16 }); break;
-      case 'shell': this.hiss(d, { f: 1500, f2: 240, g: 0.8, d: 0.25 }); this.tone(d, { f: 150, f2: 55, g: 0.7, d: 0.14 }); break;
+      case 'rocket': this.hiss(d, { f: 900, f2: 3400, g: 1.3, d: 0.9, a: 0.03 }); this.tone(d, { f: 160, f2: 48, g: 1.1, d: 0.5 }); break;
       case 'storm': case 'pierce': this.tone(d, { f: 110, f2: 440, g: 0.5, d: 0.5, type: 'sawtooth', a: 0.03 }); this.tone(d, { f: 880, f2: 1760, g: 0.22, d: 0.45, a: 0.05, at: 0.12 }); break;
-      case 'blink': this.hiss(d, { f: 300, f2: 6000, g: 0.6, d: 0.16, a: 0.02, type: 'bandpass', q: 2 }); this.tone(d, { f: 1400, f2: 180, g: 0.4, d: 0.22, at: 0.08 }); break;
+      case 'drift': case 'decoy': this.hiss(d, { f: 300, f2: 6000, g: 0.6, d: 0.16, a: 0.02, type: 'bandpass', q: 2 }); this.tone(d, { f: 1400, f2: 180, g: 0.4, d: 0.22, at: 0.08 }); break;
       case 'dark': this.tone(d, { f: 180, f2: 38, g: 0.9, d: 1.3, type: 'sawtooth', a: 0.1 }); this.hiss(d, { f: 900, f2: 120, g: 0.6, d: 1.2, a: 0.2 }); break;
       case 'grapple': this.click(at, 2400); this.hiss(d, { f: 1800, f2: 5200, g: 0.45, d: 0.32, a: 0.02, type: 'bandpass', q: 2 }); break;
       case 'revive': [262, 330, 392, 523, 659].forEach((f, i) => this.tone(d, { f, g: 0.34, d: 0.9, a: 0.05, at: i * 0.09, type: 'triangle' })); break;
-      case 'bastion': this.boom(at, 0.35); this.tone(d, { f: 95, f2: 70, g: 0.8, d: 0.4, type: 'square' }); break;
+      case 'magnet': this.tone(d, { f: 70, f2: 260, g: 0.8, d: 0.7, type: 'sawtooth', a: 0.25 }); break;
+      case 'yank': this.boom(at, 0.35); this.tone(d, { f: 300, f2: 60, g: 0.8, d: 0.3, type: 'square' }); break;
+      case 'ward': [660, 880, 1320].forEach((f, i) => this.tone(d, { f, g: 0.24, d: 0.6, a: 0.06, at: i * 0.1 })); break;
       case 'bulwark': this.tone(d, { f: 140, f2: 280, g: 0.7, d: 0.6, type: 'triangle', a: 0.04 }); this.click(at, 700, 0.2); break;
       case 'bug': for (const i of [0, 1, 2, 3]) this.tone(d, { f: 1800 + i * 240, f2: 1500, g: 0.2, d: 0.05, type: 'square', at: i * 0.07 }); break;
       case 'lockdown': this.tone(d, { f: 300, f2: 900, g: 0.4, d: 0.9, type: 'sawtooth', a: 0.2 }); break;
-      case 'firewall': case 'molotov': this.hiss(d, { f: 500, f2: 2600, g: 0.8, d: 0.7, a: 0.08 }); break;
-      case 'barrage': this.tone(d, { f: 420, f2: 300, g: 0.35, d: 0.3, type: 'square' }); break;
+      case 'drill': case 'molotov': this.hiss(d, { f: 500, f2: 2600, g: 0.8, d: 0.7, a: 0.08 }); break;
       case 'gust': this.hiss(d, { f: 400, f2: 3200, g: 1, d: 0.55, a: 0.08, type: 'bandpass', q: 0.9 }); break;
-      case 'feather': [0, 1, 2, 3, 4].forEach((i) => this.hiss(d, { f: 5200, f2: 2600, g: 0.4, d: 0.16, a: 0.01, at: i * 0.13, type: 'bandpass', q: 4 })); break;
-      case 'cloud': case 'fogline': case 'smoke': this.hiss(d, { f: 2200, f2: 700, g: 0.45, d: 0.9, a: 0.12 }); break;
-      case 'icewall': this.hiss(d, { f: 7000, f2: 2400, g: 0.6, d: 0.5, type: 'highpass' }); [1900, 2500, 3100].forEach((f, i) => this.tone(d, { f, g: 0.16, d: 0.25, at: i * 0.05 })); break;
+      case 'feather': [0, 1, 2, 3, 4].forEach((i) => this.tone(d, { f: 1500 + i * 260, f2: 1900 + i * 260, g: 0.14, d: 0.3, a: 0.01, at: i * 0.06 })); this.hiss(d, { f: 5200, f2: 2600, g: 0.35, d: 0.4, a: 0.02, type: 'bandpass', q: 4 }); break;
+      case 'cloud': this.hiss(d, { f: 2200, f2: 700, g: 0.45, d: 0.9, a: 0.12 }); break;
+      case 'lance': this.hiss(d, { f: 7000, f2: 2400, g: 0.6, d: 0.5, type: 'highpass' }); [1900, 2500, 3100].forEach((f, i) => this.tone(d, { f, g: 0.16, d: 0.25, at: i * 0.05 })); break;
       case 'blizzard': this.hiss(d, { f: 700, f2: 1900, g: 0.9, d: 1.8, a: 0.4, type: 'bandpass', q: 1.4 }); break;
       case 'drum': this.tone(d, { f: 130, f2: 62, g: 0.9, d: 0.5 }); this.hiss(d, { f: 700, f2: 160, g: 0.3, d: 0.08 }); break;
-      case 'aegis': [330, 495].forEach((f, i) => this.tone(d, { f, g: 0.4, d: 0.7, a: 0.03, at: i * 0.1 })); break;
+      case 'quake': this.tone(d, { f: 62, f2: 120, g: 1, d: 0.5, type: 'triangle', a: 0.1 }); this.hiss(d, { f: 160, f2: 620, g: 0.7, d: 0.5, a: 0.2 }); break;
+      case 'echo': case 'pulse': this.tone(d, { f: 540, f2: 500, g: id === 'echo' ? 0.4 : 0.22, d: 0.7, a: 0.01 }); this.tone(d, { f: 540, f2: 500, g: 0.12, d: 0.5, a: 0.01, at: 0.26 }); break;
       case 'daze': this.tone(d, { f: 240, f2: 90, g: 0.7, d: 0.6, type: 'triangle' }); this.tone(d, { f: 247, f2: 85, g: 0.7, d: 0.6, type: 'triangle' }); break;
       case 'warcry': this.tone(d, { f: 196, f2: 200, g: 0.6, d: 0.45, type: 'sawtooth', a: 0.04 }); this.tone(d, { f: 294, f2: 300, g: 0.6, d: 0.7, type: 'sawtooth', a: 0.04, at: 0.35 }); for (const i of [0, 1, 2]) this.tone(d, { f: 120, f2: 55, g: 0.9, d: 0.3, at: i * 0.18 }); break;
-      case 'mire': this.hiss(d, { f: 600, f2: 130, g: 0.7, d: 0.4 }); break;
+      case 'thorns': this.hiss(d, { f: 600, f2: 130, g: 0.7, d: 0.4 }); break;
       default: this.hiss(d, { f: 900, f2: 300, g: 0.35, d: 0.18, type: 'bandpass' });
     }
   }
@@ -173,8 +182,11 @@ class Sound {
     if (!this.ctx) return;
     const d = this.dest(at, 7);
     if (kind === 'drum') { this.tone(d, { f: 118, f2: 58, g: 0.7, d: 0.35 }); this.hiss(d, { f: 600, f2: 160, g: 0.2, d: 0.06 }); }
-    if (kind === 'lock') this.tone(this.dest(at, 14), { f: 1250, g: 0.3, d: 0.07, type: 'square' });
-    if (kind === 'bug') this.click(at, 3200 + Math.random() * 900);
+    if (kind === 'lock' || kind === 'disc') this.tone(this.dest(at, 14), { f: 1250, g: 0.3, d: 0.07, type: 'square' });
+    if (kind === 'bug' || kind === 'drill') this.click(at, 3200 + Math.random() * 900);
+    if (kind === 'decoy') this.step(at, 1.1);
+    if (kind === 'quake') { this.boom(at, 0.55); this.tone(this.dest(at, 14), { f: 170, f2: 44, g: 1, d: 0.35 }); }
+    if (kind === 'owl') this.tone(this.dest(at, 12), { f: 1500, f2: 1300, g: 0.25, d: 0.16 });
   }
   /** Flash and ringing ears. */
   bang(at: Pos) { if (this.ctx) { const d = this.dest(at, 12); this.hiss(d, { f: 9000, f2: 1200, g: 1.4, d: 0.18 }); this.tone(d, { f: 220, f2: 60, g: 0.9, d: 0.16 }); } }

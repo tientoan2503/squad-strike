@@ -34,8 +34,8 @@ export class Quality {
     this.onLevel();
   }
   private to(i: number) { this.level = ORDER[i]; this.k = 1; this.wait = 3; save('ss.auto', this.level); this.onLevel(); }
-  /** Called every frame with the time since the last one, in seconds. */
-  frame(dt: number) {
+  /** Called every frame with the time since the last one, in seconds. calm: nobody is fighting, so a short stutter does no harm. */
+  frame(dt: number, calm: boolean) {
     if (dt > 0.25 || (this.wait -= dt) > 0) { this.slow = this.fast = 0; return; }
     this.slow = dt > 1 / 50 ? this.slow + dt : Math.max(0, this.slow - dt * 1.5);
     this.fast = dt < 1 / 56 ? this.fast + dt : Math.max(0, this.fast - dt * 4);
@@ -44,7 +44,7 @@ export class Quality {
       this.slow = this.fast = 0;
       this.wait = 0.6;
       if (this.k > 0.75) { this.k = Math.max(0.7, this.k - 0.12); this.onScale(); } else if (this.auto && i > 0) { this.ceiling = i - 1; this.to(i - 1); } else if (this.k > 0.55) { this.k -= 0.08; this.onScale(); }
-    } else if (this.fast > 9) {
+    } else if (this.fast > 9 && calm) {
       this.fast = 0;
       if (this.k < 1) { this.k = Math.min(1, this.k + 0.1); this.onScale(); } else if (this.auto && i < Math.min(2, this.ceiling)) this.to(i + 1);
     }

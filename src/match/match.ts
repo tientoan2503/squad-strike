@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { lineOfSight, moveBody, overlaps, rayShield, rayWorld, useMap } from '../../shared/map.js';
-import { rayPlayer } from '../../shared/hit.js';
+import { lineOfSight, moveBody, overlaps, rayBox, rayShield, rayWorld, useMap } from '../../shared/map.js';
+import { rayPlayer, rayWire } from '../../shared/hit.js';
 import { sound } from '../audio/audio';
-import { AGENTS, F, FOE, MOVE, OWN, PLAYER, SHIELD, WEAPONS, boost, nadeCount } from '../core/defs';
+import { AGENTS, BLIZZARD, COMBO, CONJURED, DRUM, F, FOE, MOVE, ORB, OWN, PLAYER, PROJ, QUAKE, SHIELD, SLAM, STRIKE, TARGETS, THORNS, ULT, WEAPONS, boost, nadeCount, skillName, spare, stock } from '../core/defs';
 import { load } from '../core/store';
+import { AURAS, appear, arc, beat, bond, burst, cast, dart, drift, heard, lunge, mend, pulse, raise, rally, reborn, saved, settle, sprawl, swap, taken, tremble } from '../effects/casts';
 import { Fx } from '../effects/fx';
 import type { Hud, Tag } from '../ui/hud';
 import type { Blip } from '../ui/minimap';
@@ -13,16 +14,33 @@ import { Things } from '../effects/things';
 import { handling } from '../weapons/handling';
 import { ViewModel } from '../weapons/viewmodel';
 import { newProbe, type World } from '../world/world';
+import { Drone } from './drone';
 
-export interface Player { id: number; name: string; agent: string; next: string; team: string; bot: boolean; alive: boolean; locked: boolean; k: number; d: number; a: number }
+export interface Player { id: number; name: string; agent: string; next: string; team: string; bot: boolean; alive: boolean; locked: boolean; k: number; d: number; a: number;
+  /** 1 while the ultimate is ready. */
+  u: number;
+}
 export interface RoomInfo { code: string; mode: string; map: string; phase: string; host: number; score: { red: number; blue: number }; left: number; limit: number }
 
 /** Others are drawn slightly in the past. The delay grows when updates arrive late. */
 const INTERP = { min: 100, max: 350 };
 const FOV = 74;
 /** Good effects shown above the skills. */
-const GOOD: Record<string, string> = { adrenaline: 'Adrenaline', storm: 'Cuồng lôi', warcry: 'Trống trận', pierce: 'Xuyên phá', bulwark: 'Thành đồng', cloak: 'Tàng hình' };
-const BAD = ['blind', 'lock', 'daze', 'dark', 'slow'];
+const GOOD = ['adrenaline', 'edge', 'storm', 'warcry', 'pierce', 'bulwark', 'phase', 'feather', 'drum', 'echo', 'heal', 'ward'];
+const BAD = ['blind', 'lock', 'snare', 'bound', 'daze', 'dark', 'frail', 'reel', 'charged', 'burn', 'cold', 'slow'];
+/** Skills that carry their user somewhere. */
+const MOVES = ['dash', 'jet', 'grapple', 'drift'];
+const AURA: [number, string][] = [[F.BURN, 'burn'], [F.FRAIL, 'frail'], [F.WARD, 'ward'], [F.CHARGED, 'charged'], [F.COLD, 'cold'], [F.REEL, 'reel'], [F.BOUND, 'bound'], [F.AWAY, 'away']];
+/** Why a skill could not be used. */
+const NOFIT: Record<string, string> = { drift: 'Hãy ngắm vào một màn sương của bạn', drill: 'Hãy ngắm vào một bức tường ở gần, không quá dày', heal: 'Không ai trong tầm nhìn cần hồi máu' };
+/** What a good effect is called when it is not a skill by itself. */
+const EFFECT: Record<string, string> = { heal: 'Đang truyền máu', edge: 'Phát đầu cực mạnh' };
+/** The grenade is held in hand like a skill, in a slot of its own. */
+const NADE = -1;
+/** Falcon's second press: how long after the first, in ms, and what is left of the speed at the end. */
+const LUNGE = { window: 2500, rest: 0.35 };
+/** Heard along with the bang, so a blast can be told apart by ear. */
+const ECHO: Record<string, string> = { bolt: 'storm', bug: 'emp', strike: 'gust', swoop: 'gust', veil: 'dark', ember: 'molotov', rocket: 'molotov', drill: 'molotov' };
 /** Short numbers keep messages small. */
 const brief = (a: number[]) => a.map((v) => Math.round(v * 1e4) / 1e4);
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -42,6 +60,7 @@ export class Match {
   camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 900);
   sens = Number(load('ss.sens') || 1);
   active = false;
+  alive = false;
   /** Set while a menu covers the game, so keys and mouse are ignored. */
   paused = true;
   endsAt = 0;
@@ -63,23 +82,35 @@ export class Match {
   /** How far the camera still trails behind a step the feet have taken. */
   private stepLag = 0;
   private ads = 0; private sprint = 0; private crouched = false; private ground = true;
-  private slideT = 0; private dashT = 0; private hoverT = 0;
+  private slideT = 0; private dashT = 0;
+  /** Falcon: until when the second press works, and whether he is shooting along. */
+  private wing = 0; private soaring = false;
   private pull: { to: THREE.Vector3; until: number; stuck: number } | null = null;
   private walked = 0;
   private seq = 0; private sentAt = 0;
-  private hp = 100; private armor = 0; private alive = false;
+  private hp = 100; private armor = 0;
   private slot = 0; private ammo = [0, 0]; private nades = 0; private reloadAt = 0; private boltAt = 0;
   private nextShot = 0; private heat = 0;
   private readyAt = [0, 0, 0, 0]; private asked = [0, 0, 0, 0]; private rang = [true, true, true, true];
   private charge = 0;
   private buffs = new Map<string, number>();
+  /** Whether the second use of a skill that has one is spent. */
+  private repeated = false;
+  /** Shots left of an ultimate that puts its own in the hands. */
+  private loaded = 0;
   private ills = new Map<string, { until: number; dur: number }>();
   private marks = new Map<number, number>();
   private pings = new Map<number, number>();
   private killer = 0; private respawnAt = 0; private diedAt = 0;
   private lookX = 0; private lookY = 0;
-  private time = 0; private gloom = 0;
+  private time = 0; private gloom = 0; private shade = 0;
+  /** How blind somebody else's snow storm makes the player, 0..1. */
+  private snowed = 0;
   private corpse: Soldier | null = null;
+  /** The owl while it is being steered, and the player's own body left standing meanwhile. */
+  private drone: Drone | null = null; private shell: Soldier | null = null;
+  /** The skill whose key is down: being aimed, gathering strength since `at`, or running for as long as it stays down. */
+  private held: { i: number; at: number } | null = null;
   private light = newProbe(); private mine = newProbe(); private sunny = 1;
   private aimed = { id: 0, until: 0 };
 
@@ -87,6 +118,7 @@ export class Match {
     this.fx = new Fx(world.scene);
     this.things = new Things(world, this.fx, () => net.now());
     this.vm = new ViewModel(world.scene.environment);
+    this.things.tied = () => [...this.remotes.values()].filter((r) => !r.dead && r.f & F.BOUND).map((r) => [r.x, r.y, r.z] as V3).concat(this.alive && this.ill('bound') ? [arr(this.p)] : []);
     world.onEnv = (t, k) => { this.vm.scene.environment = t; this.vm.scene.environmentIntensity = k; };
     hud.foe = (id) => this.hostile(id);
     this.listen();
@@ -95,11 +127,16 @@ export class Match {
 
   private get self() { return this.who(this.me())!; }
   private get agent() { return AGENTS[this.self.agent]; }
-  private get wid() { return this.agent.weapons[this.slot]; }
+  private get wid() { return this.conjured ?? this.agent.weapons[this.slot]; }
+  /** The weapon a running ultimate has put in the hands. */
+  private get conjured() { const { id } = this.agent.skills[3]; return this.has(id) ? CONJURED[id as keyof typeof CONJURED] : undefined; }
+  /** The ultimate whose shots are in hand instead of those of the gun. */
+  private get special() { return this.agent.skills.find((s) => s.shots && this.has(s.id)); }
   hostile(id: number) { return id !== this.me() && (this.room().mode === 'ffa' || this.who(id)?.team !== this.who(this.me())?.team); }
+  private hostileTo(a: number, b: number) { return a !== b && (this.room().mode === 'ffa' || this.who(a)?.team !== this.who(b)?.team); }
   private has(id: string) { return (this.buffs.get(id) ?? 0) > this.net.now(); }
   private ill(id: string) { return (this.ills.get(id)?.until ?? 0) > this.net.now(); }
-  private boost(stat: 'speed' | 'rate' | 'reload') { return boost([...this.buffs.keys()].filter((id) => this.has(id)), stat); }
+  private boost(stat: 'speed' | 'slide' | 'rate' | 'reload') { return boost([...this.buffs.keys()].filter((id) => this.has(id)), stat); }
   private eyePos() { return V(this.p.x, this.p.y + this.eye, this.p.z); }
   private get aimPitch() { return Math.max(-1.52, Math.min(1.52, this.pitch + this.rec.y)); }
   private get aimYaw() { return this.yaw + this.rec.x; }
@@ -108,7 +145,7 @@ export class Match {
   start() {
     this.stop();
     this.active = true;
-    useMap(this.room().map, this.things.solids);
+    useMap(this.room().map);
     this.hud.map.set(this.room().map);
     this.hud.reset();
     this.hud.show(true);
@@ -119,6 +156,8 @@ export class Match {
     for (const r of this.remotes.values()) r.s.dispose();
     this.remotes.clear();
     this.dropCorpse();
+    this.back();
+    this.letGo();
     this.snaps = [];
     this.marks.clear();
     this.pings.clear();
@@ -147,20 +186,23 @@ export class Match {
       this.keys.add(e.code);
       if (e.code === 'KeyM') this.hud.map.toggle();
       if (!this.alive) return;
-      const skill = ['KeyQ', 'KeyE', 'KeyC', 'KeyX'].indexOf(e.code);
-      if (skill >= 0) this.useSkill(skill);
+      const skill = SKILL_KEYS.indexOf(e.code);
+      if (skill >= 0) this.press(skill);
+      if (this.drone) return;
       if (e.code === 'KeyR') this.reload();
-      if (e.code === 'KeyG') this.throwNade();
+      if (e.code === 'KeyG') this.takeNade();
       if (e.code === 'Digit1') this.switchTo(0);
       if (e.code === 'Digit2') this.switchTo(1);
       if (CROUCH.includes(e.code)) this.trySlide();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
-    addEventListener('blur', () => { this.keys.clear(); this.fireHeld = this.aimHeld = false; });
+    addEventListener('keyup', (e) => { this.keys.delete(e.code); if (this.held && e.code === (this.held.i === NADE ? 'KeyG' : SKILL_KEYS[this.held.i])) this.release(); });
+    addEventListener('blur', () => { this.keys.clear(); this.fireHeld = this.aimHeld = false; this.letGo(); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.paused) return;
+      // With a throw in hand the left button lets it fly and the right one puts it away.
+      if (this.held && this.readying && e.button !== 1) { if (e.button === 0) this.release(); else this.letGo(); return; }
       if (e.button === 0) { this.fireHeld = true; this.firePressed = true; }
-      if (e.button === 2) this.aimHeld = true;
+      if (e.button === 2) { this.aimHeld = true; this.throwAll(); }
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 0) this.fireHeld = false;
@@ -170,7 +212,7 @@ export class Match {
     addEventListener('wheel', (e) => {
       if (!this.active || this.paused) return;
       e.preventDefault(); // Ctrl with the wheel would zoom the page.
-      if (this.alive && Math.abs(e.deltaY) > 3) this.switchTo(1 - this.slot);
+      if (this.alive && !this.drone && Math.abs(e.deltaY) > 3) this.switchTo(1 - this.slot);
     }, { passive: false });
     addEventListener('mousemove', (e) => {
       if (!this.active || this.paused || document.pointerLockElement !== canvas) return;
@@ -196,7 +238,8 @@ export class Match {
   }
 
   private switchTo(i: number) {
-    if (i === this.slot) return;
+    if (this.readying) this.letGo();
+    if (i === this.slot || this.conjured) return;
     this.slot = i;
     this.reloadAt = this.boltAt = 0;
     this.burst = 0;
@@ -205,7 +248,7 @@ export class Match {
   }
   private reload() {
     const w = WEAPONS[this.wid];
-    if (this.reloadAt || this.ammo[this.slot] >= w.mag) return;
+    if (this.reloadAt || this.special || this.conjured || this.ammo[this.slot] >= w.mag) return;
     const ms = w.reload * 1000 * this.boost('reload') * (this.agent.passive.id === 'quick' ? 0.7 : 1);
     this.reloadAt = performance.now() + ms;
     this.boltAt = 0;
@@ -220,34 +263,124 @@ export class Match {
     this.hud.note('Đang bị khoá, chưa dùng được');
     return true;
   }
-  private throwNade() {
+  /** In the shadows, or with a skill in hand, nothing can be shot or thrown. */
+  private away() {
+    const why = this.has('phase') ? 'Đang ở trong bóng, bấm X để hiện hình' : this.held || this.has('heal') ? 'Đang bận tay, thả phím kỹ năng ra đã' : '';
+    if (!why) return false;
+    sound.deny();
+    this.hud.note(why);
+    return true;
+  }
+  private takeNade() {
     if (this.nades <= 0) { sound.deny(); this.hud.note('Hết lựu đạn'); return; }
-    if (this.locked()) return;
+    if (this.readying) this.letGo();
+    if (this.locked() || this.away()) return;
+    this.held = { i: NADE, at: performance.now() };
+    sound.click(null, 1500);
+  }
+  private throwNade() {
     this.nades--;
     this.sync(true);
-    this.net.send({ t: 'nade', o: brief(arr(this.eyePos())), d: brief(arr(this.forward())) });
+    this.net.send({ t: 'nade', o: brief(arr(this.eyePos())), d: brief(this.sight('nade')) });
     this.vm.gesture();
     sound.click(null, 900);
   }
   private trySlide() {
     if (this.ground && this.sprint > 0.5 && !this.ill('slow') && Math.hypot(this.v.x, this.v.z) > 5) { this.slideT = MOVE.slideTime; sound.skill('dash', null); }
   }
-  private useSkill(i: number) {
-    const now = this.net.now(), s = this.agent.skills[i], eye = this.eyePos(), dir = this.forward();
-    if (s.ult && this.charge < s.ult) { sound.deny(); this.hud.note(`Chiêu cuối mới nạp ${Math.floor(this.charge)}%`); return; }
-    if (now < this.readyAt[i]) { sound.deny(); return; }
+  /** What pressing a skill again would do right now, if anything. */
+  private repeat(i: number) {
+    const s = this.agent.skills[i];
+    if (!s.again || !this.alive) return '';
+    const out = s.id === 'owl' ? !!this.drone : s.id === 'jet' ? !this.ground && this.net.now() < this.wing : !this.repeated && this.things.waits(s.id, this.me());
+    return out || this.has(s.id) ? s.again : '';
+  }
+  private ask(i: number, k = 1, d = arr(this.forward())) { this.net.send({ t: 'skill', i, o: brief(arr(this.eyePos())), d: brief(d), k: Math.round(k * 100) / 100 }); }
+  /** A skill key goes down. What has to be aimed or gathers strength waits until the key is let go; the rest runs at once. */
+  private press(i: number) {
+    const now = this.net.now(), s = this.agent.skills[i];
+    if (this.readying) this.letGo();
     if (this.locked()) return;
+    if (this.repeat(i)) { if (s.id === 'jet' && !this.lunge(s.reach!)) return; this.ask(i); if (!this.drone) this.vm.gesture(); return; }
+    if (this.drone) { sound.deny(); return; }
+    if (now < this.readyAt[i] - spare(s) || (s.ult && this.charge < ULT.full)) {
+      sound.deny();
+      if (s.ult) this.hud.note(`Chiêu cuối mới nạp ${this.charge}%`);
+      return;
+    }
+    if (s.aim || s.hold !== undefined) this.held = { i, at: performance.now() };
+    if (this.readying) sound.click(null, 1500); else this.useSkill(i);
+  }
+  /** Whether the held key only aims so far: nothing has been used yet. */
+  private get readying() { const { held } = this, s = held && this.agent.skills[held.i]; return !!held && (held.i === NADE || !!s?.aim || !!s?.hold); }
+  /** How much strength the held key has gathered, 0..1. */
+  private get gathered() { const s = this.held && this.agent.skills[this.held.i]; return s?.hold ? Math.min(1, (performance.now() - this.held!.at) / (s.hold * 1000)) : 1; }
+  private release() {
+    const { i } = this.held!, k = this.gathered, ready = this.readying;
+    this.letGo();
+    if (!this.alive) return;
+    if (i === NADE) this.throwNade(); else if (ready) this.useSkill(i, k); else this.ask(i);
+  }
+  private letGo() { this.held = null; this.things.aim(null); this.things.target(null); this.hud.aiming(''); }
+  /** Shows what the held key would do if it were let go now. */
+  private preview() {
+    if (!this.held || !this.readying) return;
+    const s = this.agent.skills[this.held.i] as (typeof this.agent.skills)[number] | undefined;
+    if (!s?.hold) {
+      // Rounded like the message to the server, so both work out the very same throw.
+      const o = brief(arr(this.eyePos())) as V3, id = s?.id ?? 'nade', d = brief(this.sight(id)) as V3;
+      const end = this.things.target({ id, o, d, yaw: this.aimYaw, reach: s?.reach, prey: id === 'strike' ? this.prey(s!.reach!) : undefined, gap: id === 'slam' && this.has('bulwark') ? SLAM.gap : undefined }, this.eyePos());
+      this.hud.aiming(`${s?.name ?? 'Lựu đạn'} · ${Math.round(Math.hypot(end![0] - o[0], end![2] - o[2]))} m`);
+      return;
+    }
+    const drum = [...this.things.ents.values()].some((e) => e.kind === 'drum' && e.by === this.me() && this.p.distanceTo(V(e.x, e.y, e.z)) < DRUM.radius);
+    this.things.aim(arr(this.p), this.aimYaw, QUAKE.half * (drum ? COMBO.reach : 1), QUAKE.near + (QUAKE.far - QUAKE.near) * this.gathered);
+  }
+  /** The way something is sent. With an enemy in the crosshair it comes down at their feet and not on the ground far behind them; what flies straight goes straight. */
+  private sight(id: string): V3 {
+    const c = PROJ[id], o = this.eyePos(), d = this.forward(), flat = Math.hypot(d.x, d.z);
+    let near = rayWorld(arr(o), arr(d), 90), to = d;
+    if (!c || (c.reach && !c.bursts)) for (const [who, r] of this.remotes) {
+      if (r.dead || !r.seen || r.f & F.CLOAK || !this.hostile(who)) continue;
+      const x = r.x - o.x, z = r.z - o.z, l = (x * d.x + z * d.z) / flat ** 2, high = o.y + d.y * l - r.y;
+      if (l <= 0 || l >= near || Math.abs(x * d.z - z * d.x) / flat > 0.55 || high < -0.2 || high > 2.1 || this.things.hidden(o, V(r.x, r.y + 1, r.z))) continue;
+      near = l;
+      to = V(x, r.y + 0.05 - o.y, z).normalize();
+    }
+    return arr(to);
+  }
+  /** Where the enemies stand that missiles would go after: those whose place is known, the ones next to the crosshair first. */
+  private prey(reach: number) {
+    const now = this.net.now(), f = this.forward(), o = this.eyePos(), known = [...this.marks].filter(([id, until]) => until > now && this.hostile(id)).map(([id]) => this.where(id)).filter((p) => p && this.p.distanceTo(V(...p)) < reach) as V3[];
+    const off = (p: V3) => V(...p).add(V(0, 1, 0)).sub(o).angleTo(f);
+    return known.sort((a, b) => off(a) - off(b)).slice(0, STRIKE.count);
+  }
+  /** Shoots off along the crosshair, up or down as well. */
+  private lunge(reach: number) {
+    if (this.ill('snare')) { sound.deny(); this.hud.note('Đang bị trói chân'); return false; }
+    const jet = this.agent.skills.find((s) => s.id === 'jet')!;
+    this.wing = 0;
+    this.v.copy(this.forward().multiplyScalar(reach / jet.dur));
+    this.dashT = jet.dur;
+    this.soaring = true;
+    this.sync(true);
+    return true;
+  }
+  private useSkill(i: number, k = 1) {
+    const now = this.net.now(), s = this.agent.skills[i], eye = this.eyePos(), dir = this.forward();
+    if (this.ill('snare') && MOVES.includes(s.id)) { sound.deny(); this.hud.note('Đang bị trói chân'); return; }
     let anchor = 0;
     if (s.id === 'grapple') {
       anchor = rayWorld(arr(eye), arr(dir), s.reach! + 1);
       if (anchor > s.reach! || anchor < 2.5) { sound.deny(); this.hud.note(anchor < 2.5 ? 'Quá gần để bắn móc' : 'Ngoài tầm móc'); return; }
     }
-    this.readyAt[i] = now + (s.ult ? 1000 : s.cd * 1000);
+    this.readyAt[i] = Math.max(now, this.readyAt[i]) + (s.ult ? 1000 : s.cd * 1000);
     if (s.ult) this.charge = 0;
     this.asked[i] = now;
+    if (s.again) this.repeated = false;
     this.rang[i] = false;
     this.sync(true);
-    this.net.send({ t: 'skill', i, o: brief(arr(eye)), d: brief(arr(dir)) });
+    this.ask(i, k, s.aim ? this.sight(s.id) : undefined);
     this.vm.gesture();
     // Movement skills run at once; waiting for the server would feel sluggish.
     if (s.id === 'dash') {
@@ -256,7 +389,7 @@ export class Match {
       this.v.copy(d.normalize().multiplyScalar(s.speed!));
       this.dashT = s.dur;
     }
-    if (s.id === 'jet') { this.v.y = s.speed!; this.hoverT = s.dur; this.ground = false; }
+    if (s.id === 'jet') { this.v.y = s.speed!; this.ground = false; this.wing = now + LUNGE.window; }
     if (s.id === 'grapple') {
       const at = eye.clone().addScaledVector(dir, anchor);
       this.pull = { to: at.clone().addScaledVector(dir, -0.45).add(V(0, -0.25, 0)), until: performance.now() + (anchor / s.speed!) * 1000 + 450, stuck: 0 };
@@ -269,7 +402,7 @@ export class Match {
 
   private listen() {
     const on = (t: string, f: (m: Msg) => void) => this.net.on(t, (m) => { if (this.active) f(m); });
-    on('spawn', (m) => (m.id === this.me() ? this.spawnSelf(m) : this.spawnRemote(m)));
+    on('spawn', (m) => { if (m.id === this.me()) this.spawnSelf(m); else this.spawnRemote(m); if (m.raised) reborn(this.fx, [m.x, m.y, m.z]); });
     on('fix', (m) => { this.seq = m.seq; this.p.set(m.x, m.y, m.z); this.v.set(0, 0, 0); this.pull = null; });
     on('push', (m) => { this.v.fromArray(m.v); this.ground = false; this.pull = null; this.fx.shake = 0.8; });
     on('snap', (m) => {
@@ -289,7 +422,7 @@ export class Match {
       sound.hurt();
     });
     on('ult', (m) => {
-      if (m.v >= 100 && this.charge < 100 && this.alive) { sound.full(); this.hud.note(`${this.agent.skills[3].name} đã sẵn sàng, bấm X`); }
+      if (m.v >= ULT.full && this.charge < ULT.full && this.alive) { sound.full(); this.hud.note(`${this.agent.skills[3].name} đã sẵn sàng, bấm X`); }
       this.charge = m.v;
     });
     on('hm', (m) => { this.hud.hit(!!m.head, !!m.kill, m.dmg, m.part); sound.hit(!!m.head, !!m.kill); });
@@ -298,10 +431,11 @@ export class Match {
       if (!r) return;
       r.s.fire();
       const from = r.s.muzzleWorld(V());
-      this.fx.muzzle(from, handling(m.w).flash * 2);
+      if (handling(m.w).flash) this.fx.muzzle(from, handling(m.w).flash * 2);
       sound.shot(m.w, from);
+      const hands = () => arr(r.s.muzzleWorld(V()));
       if (WEAPONS[m.w]?.bolt) sound.bolt(from, WEAPONS[m.w].bolt!);
-      for (const e of m.e) this.impact(from, e, m.x ? 0x9f7bff : undefined);
+      for (const e of m.e) this.impact(from, e, m.x ? 0x9f7bff : undefined, m.w, m.id, hands);
       if (this.hostile(m.id) && AGENTS[r.s.agent].passive.id !== 'silent') this.pings.set(m.id, performance.now() + 1500);
     });
     on('tshot', (m) => {
@@ -312,43 +446,85 @@ export class Match {
       this.impact(from, m.e);
     });
     on('rl', (m) => { const r = this.remotes.get(m.id); if (r) { r.s.startReload(m.d); sound.reload(r.s.root.position, m.d); } });
-    on('proj', (m) => { this.things.launch(m); if (m.kind === 'shell') sound.skill('shell', { x: m.p[0], y: m.p[1], z: m.p[2] }); });
+    on('proj', (m) => this.things.launch(m));
     on('boom', (m) => this.onBoom(m));
     on('ea', (m) => this.addThing(m));
-    on('er', (m) => { const e = this.things.ents.get(m.id); if (m.fx === 2 && e) sound.skill('emp', e); this.things.remove(m.id, m.fx ?? 0); });
+    on('back', (m) => this.drone?.p.set(m.x, m.y, m.z));
+    on('dart', (m) => { dart(this.fx, m.a, m.b, !!m.hit); sound.skill('snare', { x: m.b[0], y: m.b[1], z: m.b[2] }); if (m.id === this.me()) this.hud.note(m.hit ? `Đã đánh dấu ${this.who(m.hit)?.name}` : 'Phi tiêu trượt'); });
+    on('mend', (m) => { const a = this.where(m.id); for (const id of m.to) { const b = this.where(id); if (a && b) { mend(this.fx, a, b); if (id === m.id || id === this.me()) sound.skill('heal', { x: b[0], y: b[1], z: b[2] }); } } });
+    on('er', (m) => { if (m.id === this.drone?.id) this.back(); const e = this.things.ents.get(m.id); if (m.fx === 2 && e) sound.skill('emp', e); this.things.remove(m.id, m.fx ?? 0); });
     on('strike', (m) => {
       const foe = m.by !== this.me() && this.hostile(m.by);
-      this.things.strike(m, foe);
+      this.things.warn([m.x, m.y, m.z], STRIKE.radius, m.dur, foe, true);
       sound.incoming({ x: m.x, y: 12, z: m.z });
-      if ((foe || m.by === this.me()) && this.p.distanceTo(V(m.x, m.y, m.z)) < 9) this.hud.say('Chạy ngay!', 'Pháo sắp rơi vào chỗ bạn');
+      if (foe || m.by === this.me()) this.flee(m.x, m.y, m.z, STRIKE.radius + 1.5, 'Tên lửa sắp rơi vào chỗ bạn');
     });
+    on('rift', (m) => {
+      const foe = m.by !== this.me() && this.hostile(m.by);
+      this.things.warn(m.p, m.r, m.dur, foe, false);
+      tremble(this.fx, m.p, m.r, m.dur / 1000);
+      sound.beat('quake', { x: m.p[0], y: m.p[1], z: m.p[2] });
+      if (foe) this.flee(m.p[0], m.p[1], m.p[2], m.r, 'Đất dưới chân sắp nứt');
+    });
+    on('lunge', (m) => { lunge(this.fx, m.p, m.d); sound.skill('gust', m.id === this.me() ? null : { x: m.p[0], y: m.p[1], z: m.p[2] }); });
+    on('swoop', (m) => { const e = this.things.ents.get(m.id); if (e) { e.dive = true; sound.skill('owl', e); } });
+    on('beat', (m) => {
+      beat(this.fx, m.p, m.r, m.n);
+      sound.skill('drum', { x: m.p[0], y: m.p[1], z: m.p[2] });
+      this.jolt(m.p, m.r, 0.5 + m.n * 0.2);
+    });
+    on('risen', (m) => { saved(this.fx, m.p); sound.skill('revive', { x: m.p[0], y: m.p[1], z: m.p[2] }); if (m.id === this.me()) this.hud.say('Hồi sinh', `${skillName('revive')} đã cứu bạn`); });
+    on('orb', (m) => { taken(this.fx, m.p, this.where(m.id)); if (m.id === this.me()) this.hud.note(`+${ULT.orb}% chiêu cuối`); });
     on('skill', (m) => this.onSkill(m));
-    on('buff', (m) => { if (m.id === this.me()) this.buffs.set(m.k, this.net.now() + m.dur); });
+    on('buff', (m) => {
+      if (m.id !== this.me()) return;
+      this.buffs.set(m.k, this.net.now() + m.dur);
+      if (this.conjured && this.reloadAt) { this.reloadAt = 0; this.ammo[this.slot] = this.full(); }
+    });
     on('buffend', (m) => { if (m.id === this.me()) this.buffs.delete(m.k); });
+    on('load', (m) => { this.loaded = m.n; this.reloadAt = 0; });
+    on('quake', (m) => this.things.quake(m, m.by !== this.me() && this.hostile(m.by)));
+    on('pulse', (m) => {
+      const foe = m.id !== this.me() && this.hostile(m.id);
+      // Enemies hear it, but the ring would show them where she is.
+      if (!foe) pulse(this.fx, m.p, m.reach);
+      sound.skill('pulse', { x: m.p[0], y: m.p[1], z: m.p[2] });
+    });
     on('fx', (m) => {
       if (m.k === 'clear') { this.ills.clear(); return; }
       this.ills.set(m.k, { until: this.net.now() + m.dur, dur: m.dur });
+      if (m.k === 'lock' && this.readying) this.letGo();
       if (m.k === 'blind') sound.ringing(m.dur / 1000);
       if (m.k === 'daze') { this.fx.shake = 1; sound.skill('daze', null); }
       if (m.k === 'dark') sound.skill('dark', null);
+      if (m.k === 'snare' || (m.k === 'bound' && m.dur)) sound.skill('snare', null);
       if (m.k === 'lock') { sound.skill('emp', null); this.hud.say('Súng bị khoá', 'Tìm chỗ nấp cho tới khi hết hiệu lực'); }
     });
     on('nofit', (m) => {
+      this.letGo();
       this.asked[m.slot] = this.readyAt[m.slot] = 0;
       this.pull = null;
       const s = this.agent.skills[m.slot];
-      if (s.ult) this.charge = 100;
+      if (s.ult) this.charge = ULT.full;
       sound.deny();
-      this.hud.note(s.id === 'feather' ? 'Không thấy địch nào phía trước' : 'Chỗ này không đủ khoảng trống');
+      this.hud.note(NOFIT[s.id] ?? 'Chỗ này không đủ khoảng trống');
     });
     on('blink', (m) => {
-      const color = AGENTS[this.who(m.id)?.agent ?? 'bong'].color;
-      for (const p of [m.a, m.b] as V3[]) { this.fx.puff([p[0], p[1] + 1, p[2]], color, 34, 4, 0.16, 0.6); this.fx.light([p[0], p[1] + 1, p[2]], color, 30, 7); }
+      if (!m.ent) { drift(this.fx, m.a, m.b); return; }
+      swap(this.fx, m.a, m.b);
+      this.things.hop(m.ent, m.a);
+      for (const [x, y, z] of [m.a, m.b]) sound.skill('dash', { x, y, z });
+      if (m.id === this.me()) this.repeated = true;
     });
-    on('feather', (m) => {
-      const to = () => { if (m.to === this.me()) return this.eyePos().add(V(0, -0.4, 0)); const r = this.remotes.get(m.to); return r ? V(r.x, r.y + 1.1, r.z) : V(...(m.p as V3)); };
-      this.things.blade(m.p, to, m.dur, 0x7fc4ff);
+    on('arc', (m) => { arc(this.fx, m.a, m.b); sound.skill('arc', { x: m.b[0], y: m.b[1], z: m.b[2] }); });
+    on('bond', (m) => {
+      bond(this.fx, m.a, m.b);
+      const me = this.me();
+      if (m.id !== m.to && m.id === me) this.hud.note(`${skillName('ward')} theo ${this.who(m.to)?.name}`);
+      else if (m.id !== m.to && m.to === me) this.hud.note(`${this.who(m.id)?.name} gắn ${skillName('ward')} cho bạn`);
     });
+    on('saved', (m) => { saved(this.fx, m.p); sound.skill('heal', { x: m.p[0], y: m.p[1], z: m.p[2] }); });
+    on('cd', (m) => { const now = this.net.now(); this.readyAt = m.cd.map((c: number) => now + c); for (const i of m.hot ?? []) this.hud.linked(i); });
     on('jam', (m) => {
       const now = this.net.now();
       this.readyAt = m.cd.map((c: number) => now + c);
@@ -358,14 +534,31 @@ export class Match {
     });
     on('mark', (m) => {
       const until = this.net.now() + m.dur;
-      for (const id of m.ids) this.marks.set(id, Math.max(until, this.marks.get(id) ?? 0));
+      for (const id of m.ids) { this.marks.set(id, Math.max(until, this.marks.get(id) ?? 0)); const at = m.heard && this.where(id); if (at) heard(this.fx, at); }
     });
     on('kill', (m) => this.onKill(m));
   }
 
+  /** A warning, but not one for every missile of a volley. */
+  private flee(x: number, y: number, z: number, near: number, why: string) {
+    const t = performance.now();
+    if (t < this.warned || !this.alive || this.p.distanceTo(V(x, y, z)) > near) return;
+    this.warned = t + 2500;
+    this.hud.say('Chạy ngay!', why);
+  }
+  private warned = 0;
+  private jolt(p: V3, reach: number, k: number) { this.fx.shake = Math.max(this.fx.shake, k * (1 - this.p.distanceTo(V(...p)) / reach)); }
+  /** Rounds a full magazine of the gun itself holds. */
+  private full() { return WEAPONS[this.agent.weapons[this.slot]].mag; }
+
+  /** Where somebody stands, if they are in sight of this machine at all. */
+  private where(id: number): V3 | null { if (id === this.me()) return this.alive ? arr(this.p) : null; const r = this.remotes.get(id); return r && !r.dead ? [r.x, r.y, r.z] : null; }
   addThing(m: Msg) {
-    this.things.add(m, m.e.by !== this.me() && (this.room().mode === 'ffa' || m.e.team !== this.self.team));
-    if (m.e.kind === 'wall') { sound.skill(m.e.skin === 'ice' ? 'icewall' : 'bastion', m.e); this.fx.puff([m.e.x, m.e.y + 0.3, m.e.z], m.e.skin === 'ice' ? 0xbfe8ff : 0xb09a7a, 26, 3, 0.3, 0.8); }
+    this.things.add(m, m.e.by !== this.me() && (this.room().mode === 'ffa' || m.e.team !== this.self.team), m.e.by === this.me(), this.who(m.e.by)?.agent);
+    if (m.e.kind === 'owl' && m.e.by === this.me() && this.alive) this.board(m.e);
+    if (m.e.kind === 'thorns') { sprawl(this.fx, [m.e.x, m.e.y, m.e.z], THORNS.radius); sound.skill('thorns', m.e); }
+    if (m.e.kind === 'smoke') settle(this.fx, [m.e.x, m.e.y, m.e.z]);
+    if (m.e.kind === 'blizzard') raise(this.fx, [m.e.x, m.e.y, m.e.z], BLIZZARD.radius);
   }
 
   private onBoom(m: Msg) {
@@ -373,45 +566,32 @@ export class Match {
     this.things.land(m.id);
     switch (m.kind) {
       case 'molotov': sound.skill('molotov', at); sound.boom(at, 0.35); break;
-      case 'smoke': sound.skill('smoke', at); break;
-      case 'mire': sound.skill('mire', at); this.fx.puff(p, 0x6f7a2a, 24, 3, 0.2, 0.7); break;
-      case 'flash': sound.bang(at); this.fx.puff(p, 0xffffff, 40, 9, 0.16, 0.35); this.fx.light(p, 0xffffff, 260, 9); break;
-      case 'daze': sound.skill('daze', at); this.fx.ring(p, 0xff6ab0, m.r, 0.5); this.fx.ring([p[0], p[1] + 0.8, p[2]], 0xff6ab0, m.r * 0.8, 0.6); this.fx.puff(p, 0xff6ab0, 30, 6, 0.14, 0.5); break;
-      default: this.fx.explode(p, m.r, this.camera.position); sound.boom(at, m.r / 6);
+      case 'thorns': case 'magnet': case 'yank': sound.skill(m.kind, at); break;
+      case 'lance': sound.skill('lance', at); break;
+      case 'disc': sound.skill('emp', at); break;
+      case 'wire': sound.skill('snare', at); break;
+      case 'flash': sound.bang(at); break;
+      case 'veil': break;
+      case 'keg': if (m.r) sound.boom(at, m.r / 6); else sound.click(at, 700); break;
+      default: sound.boom(at, m.r / 6);
     }
+    if (ECHO[m.kind]) sound.skill(ECHO[m.kind], at);
+    burst(this.fx, m.kind, p, m.r, this.camera.position, m.d);
   }
 
   private onSkill(m: Msg) {
     const mine = m.id === this.me(), at = m.p as V3, pos = mine ? null : { x: at[0], y: at[1] + 1, z: at[2] }, { fx } = this;
-    const up = (h: number): V3 => [at[0], at[1] + h, at[2]], color = AGENTS[this.who(m.id)?.agent ?? 'loi'].color;
     if (mine) this.asked[m.slot] = 0;
-    sound.skill(m.skill, pos);
-    const near = Math.max(0, 1 - this.p.distanceTo(V(...at)) / 14);
-    const dust = (n: number, speed: number) => { for (let i = 0; i < n; i++) { const a = Math.random() * 7, r = rnd(0.5, 2); fx.spark({ x: at[0] + Math.cos(a) * r, y: at[1] + 0.1, z: at[2] + Math.sin(a) * r, vx: Math.cos(a) * speed, vy: rnd(1, 4), vz: Math.sin(a) * speed, max: 0.9, size: 0.5, grow: 1.4, drag: 3, r: 0.42, g: 0.39, b: 0.34, a: 0.5 }); } };
-    const rise = (n: number, r0: number, c: THREE.Color) => { for (let i = 0; i < n; i++) { const a = Math.random() * 7, r = Math.random() * r0; fx.spark({ x: at[0] + Math.cos(a) * r, y: at[1] + 0.1, z: at[2] + Math.sin(a) * r, vy: rnd(1, 2.6), max: 0.9, size: 0.09, r: c.r * 2.6, g: c.g * 2.6, b: c.b * 2.6, add: 1 }); } };
-    switch (m.skill) {
-      case 'scan': fx.ring(at, 0x46ffb0, 40, 1.1); break;
-      case 'heal': fx.ring(at, 0x35f0d8, 8, 0.8); rise(40, 7, new THREE.Color(0.15, 1, 0.8)); break;
-      case 'revive': fx.ring(at, 0x9dffd8, 9, 1); fx.ring(up(0.8), 0xffffff, 6, 0.8); rise(90, 4, new THREE.Color(0.5, 1, 0.7)); fx.light(up(1.5), 0x9dffd8, 90, 3); break;
-      case 'aegis': fx.ring(at, 0x9fd0ff, 14, 0.8); fx.ring(up(0.9), 0x9fd0ff, 14, 0.7); break;
-      case 'warcry': fx.ring(at, 0xffb040, 16, 0.9); fx.ring(up(1), 0xffb040, 12, 0.6); fx.light(up(1.4), 0xffa030, 60, 4); break;
-      case 'emp': fx.ring(at, 0x57d2ff, 12, 0.5); fx.ring(up(0.8), 0x57d2ff, 12, 0.7); fx.light(up(1.4), 0x60c8ff, 120, 6); break;
-      case 'dark': fx.ring(at, 0x6a3aff, 30, 1.2); fx.puff(up(1), 0x5a2ad0, 60, 9, 0.3, 0.9); break;
-      case 'storm': case 'pierce': case 'bulwark': fx.ring(at, color, 4, 0.6); fx.puff(up(1), color, 40, 5, 0.14, 0.6); fx.light(up(1.4), color, 70, 5); break;
-      case 'slam': fx.ring(at, 0xffa050, 5, 0.4); dust(46, 6); fx.shake = Math.max(fx.shake, near); break;
-      case 'gust': {
-        const r = this.remotes.get(m.id), yaw = mine ? this.aimYaw : r?.yaw ?? 0;
-        for (let i = 0; i < 50; i++) { const a = yaw + rnd(-0.6, 0.6), v = rnd(12, 24); fx.spark({ x: at[0], y: at[1] + rnd(0.4, 1.8), z: at[2], vx: -Math.sin(a) * v, vy: rnd(-1, 2), vz: -Math.cos(a) * v, max: rnd(0.3, 0.6), size: 0.5, grow: 1.5, drag: 1.5, r: 0.8, g: 0.86, b: 0.9, a: 0.28 }); }
-        break;
-      }
-      case 'jet': case 'dash': for (let i = 0; i < 24; i++) fx.spark({ x: at[0], y: at[1] + (m.skill === 'jet' ? 0.6 : 1), z: at[2], vx: rnd(-1.5, 1.5), vy: m.skill === 'jet' ? -2 : 0.5, vz: rnd(-1.5, 1.5), max: 0.7, size: 0.35, grow: 1.4, r: 0.6, g: 0.62, b: 0.66, a: 0.4 }); break;
-      case 'adrenaline': if (!mine) fx.ring(at, color, 2, 0.4); break;
-      case 'grapple': {
-        const r = this.remotes.get(m.id);
-        if (!r) break;
-        const d = V(0, 0, -1).applyEuler(new THREE.Euler(r.pitch, r.yaw, 0, 'YXZ')), o = V(at[0], at[1] + 1.5, at[2]), l = Math.min(24, rayWorld(arr(o), arr(d), 25));
-        this.things.rope(() => V(r.x, r.y + 1.2, r.z), arr(o.addScaledVector(d, l)), l * 50 + 200, color);
-      }
+    if (m.slot === 3) this.hud.herald(this.who(m.id), m.skill);
+    // The blow of these comes later, where it lands.
+    if (m.skill !== 'slam') sound.skill(m.skill, pos);
+    const r = this.remotes.get(m.id);
+    // A ring opening at your own feet on every small boost would only be in the way.
+    if (!mine || m.skill !== 'adrenaline') cast(fx, m.skill, { at, yaw: mine ? this.aimYaw : r?.yaw ?? 0 });
+    if (m.skill === 'warcry') for (const q of this.everyone()) { const p = q.id === m.id || !this.hostileTo(q.id, m.id) ? this.where(q.id) : null; if (p) rally(fx, p); }
+    if (m.skill === 'grapple' && r) {
+      const d = V(0, 0, -1).applyEuler(new THREE.Euler(r.pitch, r.yaw, 0, 'YXZ')), o = V(at[0], at[1] + 1.5, at[2]), l = Math.min(24, rayWorld(arr(o), arr(d), 25));
+      this.things.rope(() => V(r.x, r.y + 1.2, r.z), arr(o.addScaledVector(d, l)), l * 50 + 200, AGENTS[r.s.agent].color);
     }
   }
 
@@ -426,6 +606,8 @@ export class Match {
       this.buffs.clear();
       this.ills.clear();
       this.pull = null;
+      this.back();
+      this.letGo();
       this.hud.died(m.k === me ? null : k ?? null, m.w, m.hp, m.head);
       this.hud.scoped(false);
       this.dropCorpse();
@@ -449,7 +631,7 @@ export class Match {
   private spawnSelf(m: Msg) {
     this.p.set(m.x, m.y, m.z);
     this.v.set(0, 0, 0);
-    Object.assign(this, { yaw: m.yaw, pitch: 0, hp: m.hp, armor: 0, seq: m.seq, alive: true, slot: 0, reloadAt: 0, boltAt: 0, heat: 0, burst: 0, ads: 0, eye: PLAYER.eye, slideT: 0, dashT: 0, hoverT: 0, crouched: false, pull: null });
+    Object.assign(this, { yaw: m.yaw, pitch: 0, hp: m.hp, armor: 0, seq: m.seq, alive: true, slot: 0, loaded: 0, reloadAt: 0, boltAt: 0, heat: 0, burst: 0, ads: 0, eye: PLAYER.eye, slideT: 0, dashT: 0, wing: 0, soaring: false, crouched: false, pull: null });
     this.rec = { x: 0, y: 0 };
     this.recTo = { x: 0, y: 0 };
     const now = this.net.now();
@@ -484,9 +666,10 @@ export class Match {
     this.marks.delete(m.id);
   }
 
-  private impact(from: THREE.Vector3, e: number[], color?: number) {
+  /** hands: where the weapon of `by` is from now on, for lightning that stays tied to it. */
+  private impact(from: THREE.Vector3, e: number[], color?: number, w = '', by = this.me(), hands: () => V3 = () => arr(this.vm.muzzleWorld(this.camera))) {
     const p: V3 = [e[0], e[1], e[2]];
-    this.fx.tracer(from, p, color);
+    if (w === 'beam') this.things.beam(by, hands, p); else if (w === 'blade') this.things.blade(arr(from), p); else this.fx.tracer(from, p, color);
     if (e[3] === 0) this.fx.impact(p, from);
     else if (e[3] === 2) { this.fx.strike(p, 0x90d8ff, 6); this.things.shieldHit(); }
     else this.fx.strike(p, e[3] === 3 ? 0x9fd8ff : 0xffb070, 7);
@@ -497,14 +680,15 @@ export class Match {
   update(dt: number) {
     this.time += dt;
     // A room hosted in this tab shares the collision module; claim it back for this player's view.
-    useMap(this.room().map, this.things.solids);
+    useMap(this.room().map);
     const now = this.net.now();
     const lag = Math.min(INTERP.max, Math.max(INTERP.min, this.late + 60));
     this.interp += Math.max(-dt * 40, Math.min(dt * 250, lag - this.interp));
-    if (this.alive) { this.move(dt); this.shootLoop(dt); this.sync(false); } else if (this.corpse) this.corpse.update(dt, { vx: 0, vz: 0, pitch: 0, flags: 0 });
+    if (this.alive) { this.move(dt); if (this.drone) this.pilot(dt); else this.shootLoop(dt); this.preview(); this.sync(false); } else if (this.corpse) this.corpse.update(dt, { vx: 0, vz: 0, pitch: 0, flags: 0 });
     this.updateRemotes(dt, now - this.interp);
-    this.things.update(dt, this.time, (kind, at) => sound.beat(kind, at));
-    this.fx.update(dt);
+    if (this.alive && this.vm.held !== this.wid) this.vm.setWeapon(this.wid);
+    this.things.update(dt, this.time, this.camera.position, (kind, at) => sound.beat(kind, at));
+    this.fx.update(dt, this.camera.position);
     this.placeCamera(dt);
     this.shades();
     this.world.update(this.camera, this.fx.lamps);
@@ -518,36 +702,39 @@ export class Match {
     this.fx.shade(list);
   }
 
-  private wish() {
-    const k = this.keys, f = Number(k.has('KeyW') || k.has('ArrowUp')) - Number(k.has('KeyS') || k.has('ArrowDown')), r = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'));
+  private wish(k = this.keys) {
+    const f = Number(k.has('KeyW') || k.has('ArrowUp')) - Number(k.has('KeyS') || k.has('ArrowDown')), r = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'));
     const s = Math.sin(this.yaw), c = Math.cos(this.yaw);
     return V(-s * f + c * r, 0, -c * f - s * r);
   }
 
   private move(dt: number) {
-    const w = this.wish(), moving = w.lengthSq() > 0, t = performance.now(), slowed = this.ill('slow') || this.ill('daze');
+    // While the owl is out the keys steer it, and the body only comes to a halt.
+    const keys = this.drone ? NO_KEYS : this.keys, w = this.wish(keys), moving = w.lengthSq() > 0, t = performance.now(), held = this.ill('snare'), slowed = held || this.ill('slow') || this.ill('daze');
     if (moving) w.normalize();
-    const forward = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    const forward = keys.has('KeyW') || keys.has('ArrowUp');
     const reloading = this.reloadAt > 0;
     this.slideT = slowed ? 0 : Math.max(0, this.slideT - dt);
     this.dashT = Math.max(0, this.dashT - dt);
-    this.hoverT = Math.max(0, this.hoverT - dt);
+    if (this.soaring && this.dashT <= 0) { this.soaring = false; this.v.multiplyScalar(LUNGE.rest); }
 
-    const wantCrouch = CROUCH.some((c) => this.keys.has(c)) || this.slideT > 0;
+    // Falcon hangs on his jets for as long as the key is held.
+    const gliding = this.agent.passive.id === 'steady' && !this.ground && this.v.y < 0 && keys.has('Space');
+    const wantCrouch = CROUCH.some((c) => keys.has(c)) || this.slideT > 0;
     if (wantCrouch) this.crouched = true;
     else if (this.crouched && !overlaps(this.p.x, this.p.y + 0.01, this.p.z, PLAYER.h)) this.crouched = false;
 
     // Working the bolt takes the sight off the eye.
-    const aiming = this.aimHeld && !reloading && t >= this.boltAt && this.vm.ready && this.dashT <= 0 && !this.pull;
+    const aiming = this.aimHeld && !this.busy && !reloading && t >= this.boltAt && this.vm.ready && this.dashT <= 0 && !this.pull;
     this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-(WEAPONS[this.wid].scope ? 11 : 16) * dt));
-    const sprinting = this.keys.has('ShiftLeft') && forward && moving && !slowed && !aiming && !this.crouched && !this.fireHeld && !reloading;
+    const sprinting = keys.has('ShiftLeft') && forward && moving && !slowed && !aiming && !this.crouched && !this.fireHeld && !reloading;
     this.sprint += ((sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-12 * dt));
 
     if (this.pull) this.reel(dt);
     else if (this.dashT <= 0) {
-      const top = this.agent.speed * this.boost('speed') * (slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.ads) * this.ads) * (this.keys.has('KeyS') && !forward ? 0.85 : 1);
+      const top = this.agent.speed * this.boost('speed') * (held ? 0 : slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.ads) * this.ads) * (keys.has('KeyS') && !forward ? 0.85 : 1);
       if (this.slideT > 0) {
-        const s = Math.hypot(this.v.x, this.v.z) || 1, to = MOVE.slide * (0.45 + 0.55 * (this.slideT / MOVE.slideTime));
+        const s = Math.hypot(this.v.x, this.v.z) || 1, to = MOVE.slide * (0.45 + 0.55 * (this.slideT / MOVE.slideTime)) * this.boost('slide');
         this.v.x *= to / s;
         this.v.z *= to / s;
       } else {
@@ -555,15 +742,17 @@ export class Match {
         this.v.x += (w.x * top - this.v.x) * k;
         this.v.z += (w.z * top - this.v.z) * k;
       }
-      if (this.keys.has('Space') && this.ground && !(this.crouched && this.slideT <= 0)) { this.v.y = MOVE.jump * (slowed ? 0.8 : 1); this.ground = false; this.slideT = 0; sound.step(null, 1.2); }
-      this.v.y -= MOVE.grav * (this.hoverT > 0 && this.v.y < 1 ? 0.28 : 1) * dt;
-    } else this.v.y = 0;
-    if (this.hoverT > 0) for (const s of [-1, 1]) this.fx.spark({ x: this.p.x + s * 0.15, y: this.p.y + 0.9, z: this.p.z, vy: -5, max: 0.2, size: 0.2, r: 1, g: 2, b: 3, a: 0.5, add: 1 });
+      if (keys.has('Space') && this.ground && !held && !(this.crouched && this.slideT <= 0)) { this.v.y = MOVE.jump * (slowed ? 0.8 : 1); this.ground = false; this.slideT = 0; sound.step(null, 1.2); }
+      this.v.y -= MOVE.grav * dt;
+      if (gliding) this.v.y = Math.max(this.v.y, -MOVE.glide);
+    } else if (!this.soaring) this.v.y = 0;
+    if (gliding) for (const s of [-1, 1]) this.fx.spark({ x: this.p.x + s * 0.15, y: this.p.y + 0.9, z: this.p.z, vy: -5, max: 0.2, size: 0.2, r: 1, g: 2, b: 3, a: 0.5, add: 1 });
 
     const fallV = this.v.y, was = this.ground;
     const y0 = this.p.y;
     this.ground = moveBody(this.p, this.v, dt, this.crouched ? PLAYER.hCrouch : PLAYER.h) as boolean;
     const rise = this.p.y - y0;
+    this.chained();
     this.stepLag = (this.stepLag + (was && this.ground && Math.abs(rise) < 0.46 ? rise : 0)) * Math.exp(-14 * dt);
     if (this.ground && !was && fallV < -5) { sound.step(null, 2); this.fx.shake = Math.max(this.fx.shake, 0.12); }
     this.eye += ((this.crouched ? PLAYER.eyeCrouch : PLAYER.eye) - this.eye) * (1 - Math.exp(-15 * dt));
@@ -574,7 +763,19 @@ export class Match {
     // A skill the server never confirmed did not happen; give it back.
     const now = this.net.now();
     this.asked.forEach((a, i) => { if (a && now - a > 700 + this.net.ping * 2) { this.asked[i] = 0; this.readyAt[i] = 0; } });
-    this.readyAt.forEach((r, i) => { if (i < 3 && !this.rang[i] && now >= r) { this.rang[i] = true; sound.ready(); } });
+    this.readyAt.forEach((r, i) => { if (i < 3 && !this.rang[i] && now >= r - spare(this.agent.skills[i])) { this.rang[i] = true; sound.ready(); } });
+  }
+  /** Chains of ice let nobody get further from the lance than they are long. */
+  private chained() {
+    if (!this.ill('bound')) return;
+    for (const e of this.things.ents.values()) {
+      const x = this.p.x - e.x, z = this.p.z - e.z, l = Math.hypot(x, z), r = PROJ.lance.radius;
+      if (e.kind !== 'lance' || !e.hostile || l <= r || l > r + 3) continue;
+      const out = (this.v.x * x + this.v.z * z) / l, at = [e.x + x / l * r, e.z + z / l * r];
+      if (out > 0) { this.v.x -= x / l * out; this.v.z -= z / l * out; }
+      if (!overlaps(at[0], this.p.y + 0.02, at[1], PLAYER.hCrouch)) { this.p.x = at[0]; this.p.z = at[1]; }
+      return;
+    }
   }
   /** Being drawn along the hook's rope. */
   private reel(dt: number) {
@@ -602,7 +803,9 @@ export class Match {
     if (!force && t - this.sentAt < 33) return;
     this.sentAt = t;
     const r = (v: number) => Math.round(v * 1000) / 1000;
-    this.net.send({ t: 'st', s: this.seq, x: r(this.p.x), y: r(this.p.y), z: r(this.p.z), yaw: r(this.aimYaw), pitch: r(this.aimPitch), f: this.flags(), w: this.slot });
+    const { drone } = this, body = drone?.rest ?? { yaw: this.aimYaw, pitch: this.aimPitch };
+    this.net.send({ t: 'st', s: this.seq, x: r(this.p.x), y: r(this.p.y), z: r(this.p.z), yaw: r(body.yaw), pitch: r(body.pitch), f: this.flags(), w: this.slot });
+    if (drone) this.net.send({ t: 'fly', x: r(drone.p.x), y: r(drone.p.y), z: r(drone.p.z), yaw: r(this.yaw), pitch: r(this.pitch) });
   }
 
   private spread() {
@@ -633,20 +836,76 @@ export class Match {
     this.rec.y += (this.recTo.y - this.rec.y) * k;
   }
 
+  /** Hands that hold a skill hold no gun. */
+  private get busy() { return !!this.drone || !!this.held || this.has('heal'); }
+  /** Every blade left at once. A kill does not bring these back. */
+  private throwAll() {
+    if (!this.alive || this.special?.id !== 'feather' || !this.vm.ready || this.locked()) return;
+    const eye = this.eyePos(), fwd = this.forward(), right = V().crossVectors(fwd, V(0, 1, 0)).normalize(), up = V().crossVectors(right, fwd);
+    const dirs = Array.from({ length: this.loaded }, (_, i) => { const k = i - (this.loaded - 1) / 2; return fwd.clone().addScaledVector(right, k * 0.02).addScaledVector(up, (Math.abs(k) - 1) * -0.012).normalize().toArray(); });
+    this.sync(true);
+    this.net.send({ t: 'shoot', o: brief(arr(eye)), d: dirs.map(brief), at: Math.round(this.net.now() - this.interp), all: 1 });
+    this.loaded = 0;
+    this.vm.fire();
+    sound.shot('blade', null);
+    this.fx.shake = Math.max(this.fx.shake, 0.3);
+    const from = this.vm.muzzleWorld(this.camera);
+    for (const d of dirs) this.impact(from, this.trace(eye, d), undefined, 'blade');
+  }
+
+  /* ---------- The owl ---------- */
+
+  /** The player's eyes leave their body, which others and the owl itself can still see. */
+  private board(m: Msg['e']) {
+    this.drone = new Drone(m.id, [m.x, m.y, m.z], { yaw: this.aimYaw, pitch: this.aimPitch }, m.until);
+    this.rec = { x: 0, y: 0 };
+    this.recTo = { x: 0, y: 0 };
+    this.reloadAt = this.reloadAt && performance.now() + 1;
+    this.shell = new Soldier(this.self.agent, OWN, { weapon: this.wid });
+    this.world.scene.add(this.shell.root);
+    this.hud.drone(true);
+    this.things.ents.get(m.id)!.obj.visible = false;
+  }
+  private back() {
+    if (this.drone) { this.yaw = this.drone.rest.yaw; this.pitch = this.drone.rest.pitch; }
+    this.drone = null;
+    this.shell?.dispose();
+    this.shell = null;
+    this.hud.drone(false);
+  }
+  private pilot(dt: number) {
+    const d = this.drone!, k = this.keys, f = this.forward(), ahead = Number(k.has('KeyW') || k.has('ArrowUp')) - Number(k.has('KeyS') || k.has('ArrowDown')), side = Number(k.has('KeyD') || k.has('ArrowRight')) - Number(k.has('KeyA') || k.has('ArrowLeft'));
+    const lift = Number(k.has('Space')) - Number(k.has('ShiftLeft') || CROUCH.some((c) => k.has(c)));
+    d.update(dt, f.multiplyScalar(ahead).add(V(Math.cos(this.yaw) * side, lift, -Math.sin(this.yaw) * side)), this.lookX);
+    if (this.shell) {
+      this.shell.root.position.copy(this.p);
+      this.shell.root.rotation.y = d.rest.yaw;
+      this.shell.setLight(this.world.probe(this.p.x, this.p.y + 1, this.p.z, this.light));
+      this.shell.update(dt, { vx: 0, vz: 0, pitch: -0.25, flags: 0 });
+      if (Math.random() < dt * 60) AURAS.away(this.fx, arr(this.p), dt);
+    }
+    if (!this.firePressed || !d.dart) return;
+    d.dart = false;
+    this.net.send({ t: 'dart', d: brief(arr(this.forward())), at: Math.round(this.net.now() - this.interp) });
+    sound.shot('blade', null);
+  }
+
   private shootLoop(dt: number) {
-    const t = performance.now(), w = WEAPONS[this.wid];
+    const t = performance.now(), w = WEAPONS[this.wid], { special, conjured } = this;
     this.heat = Math.max(0, this.heat - dt * 3.2);
     this.settle(dt);
-    if (this.reloadAt && t >= this.reloadAt) { this.reloadAt = 0; this.ammo[this.slot] = w.mag; }
+    if (this.reloadAt && t >= this.reloadAt) { this.reloadAt = 0; this.ammo[this.slot] = this.full(); }
     const want = w.auto ? this.fireHeld : this.firePressed;
     if (!want || this.reloadAt || !this.vm.ready || this.dashT > 0 || this.pull || t < this.nextShot || t < this.boltAt || this.sprint > 0.55) return;
     if (this.ill('lock')) { if (this.firePressed) this.locked(); return; }
-    if (this.ammo[this.slot] <= 0) { if (this.firePressed) sound.click(null, 3000); this.reload(); return; }
+    if (this.has('phase') || this.busy) { if (this.firePressed) this.away(); return; }
+    if (special) { if (this.loaded <= 0) return; } else if (!conjured && this.ammo[this.slot] <= 0) { if (this.firePressed) sound.click(null, 3000); this.reload(); return; }
     const gap = 60000 / w.rpm / this.boost('rate');
     this.nextShot = Math.max(t, this.nextShot + gap > t ? this.nextShot : t) + gap;
-    if (!this.has('storm')) this.ammo[this.slot]--;
+    if (special) this.loaded--;
+    else if (!conjured) this.ammo[this.slot]--;
 
-    const eye = this.eyePos(), fwd = this.forward(), sp = this.spread(), dirs: number[][] = [], pierce = this.has('pierce');
+    const eye = this.eyePos(), fwd = this.forward(), sp = this.spread(), dirs: number[][] = [], pierce = special?.id === 'pierce';
     const right = V().crossVectors(fwd, V(0, 1, 0)).normalize(), up = V().crossVectors(right, fwd);
     for (let i = 0; i < w.pellets; i++) {
       const a = Math.random() * 7, r = Math.sqrt(Math.random()) * sp;
@@ -657,7 +916,6 @@ export class Match {
 
     this.vm.fire();
     sound.shot(this.wid, null);
-    this.buffs.delete('cloak');
     this.heat = Math.min(1, this.heat + 0.16);
     this.kick();
     this.fx.shake = Math.max(this.fx.shake, Math.min(0.55, w.up * 6));
@@ -668,10 +926,9 @@ export class Match {
     }
 
     const muzzle = this.ads > 0.7 ? eye.clone().addScaledVector(fwd, 0.6).addScaledVector(up, -0.06) : this.vm.muzzleWorld(this.camera);
-    this.fx.light(arr(muzzle), 0xffb060, 12, 26);
-    this.fx.wisp(muzzle, fwd);
-    for (const d of dirs) this.impact(muzzle, this.trace(eye, d, pierce), pierce ? 0x9f7bff : undefined);
-    if (this.ammo[this.slot] === 0) setTimeout(() => { if (this.alive && this.ammo[this.slot] === 0) this.reload(); }, 250);
+    if (handling(this.wid).flash) { this.fx.light(arr(muzzle), 0xffb060, 12, 26); this.fx.wisp(muzzle, fwd); }
+    for (const d of dirs) this.impact(muzzle, this.trace(eye, d, pierce), pierce ? 0x9f7bff : undefined, this.wid);
+    if (!conjured && this.ammo[this.slot] === 0) setTimeout(() => { if (this.alive && this.ammo[this.slot] === 0) this.reload(); }, 250);
   }
 
   /** Local guess of where a bullet ends, for instant feedback. The server decides the real hits. */
@@ -679,12 +936,18 @@ export class Match {
     const oa = arr(o);
     let dist = pierce ? 220 : rayWorld(oa, d), kind = pierce ? 4 : 0;
     if (!pierce) for (const e of this.things.ents.values()) {
+      const t = TARGETS[e.kind as keyof typeof TARGETS];
+      if (t && (e.hostile || e.kind === 'keg')) {
+        const far = rayBox(oa, d, [e.x - t.r, e.y, e.z - t.r], [e.x + t.r, e.y + t.h, e.z + t.r]);
+        if (far < dist) { dist = far; kind = 3; }
+      }
+      if (e.kind === 'wire' && e.hostile) { const far = rayWire(oa, d, e as Parameters<typeof rayWire>[2]); if (far < dist) { dist = far; kind = 3; } }
       if (e.kind !== 'shield' || !e.hostile) continue;
       const s = rayShield(oa, d, e, SHIELD);
       if (s < dist) { dist = s; kind = 2; }
     }
     for (const [id, r] of this.remotes) {
-      if (r.dead || !r.seen || !this.hostile(id)) continue;
+      if (r.dead || !r.seen || r.f & F.CLOAK || !this.hostile(id)) continue;
       const h = rayPlayer(oa, d, r);
       if (h && h.dist < dist) { dist = h.dist; kind = 1; }
     }
@@ -706,6 +969,7 @@ export class Match {
       r.x = L(1); r.y = L(2); r.z = L(3);
       r.yaw = lerpAngle(pa[4], pb[4], k);
       r.pitch = L(5);
+      if (r.f & F.CLOAK && !(pb[6] & F.CLOAK)) { appear(this.fx, [r.x, r.y, r.z]); sound.skill('appear', r); }
       r.f = pb[6];
       r.hp = pb[8];
       const dist = Math.hypot(r.x - cam.x, r.y - cam.y, r.z - cam.z), shown = (this.marks.get(id) ?? 0) > now;
@@ -714,13 +978,16 @@ export class Match {
       r.s.root.position.set(r.x, r.y, r.z);
       r.s.root.rotation.y = r.yaw;
       // The outline ignores fog, so whoever stands beyond the darkness is not drawn at all.
-      r.s.root.visible = shown || dist < 60 - this.gloom * 51;
+      const foe = this.hostile(id), unseen = r.f & F.CLOAK && foe;
+      r.s.root.visible = shown || dist < (unseen ? 6 : Math.min(60 - this.gloom * 53, 60 - this.snowed * 53));
       r.s.lod(dist * (this.camera.fov / FOV));
       r.s.setLight(this.world.probe(r.x, r.y + 1.1, r.z, this.light));
-      r.s.setWeapon(AGENTS[r.s.agent].weapons[pb[7]]);
-      r.s.setCloak(r.f & F.CLOAK ? (this.hostile(id) ? 1 : 2) : 0);
+      const { skills, weapons } = AGENTS[r.s.agent];
+      r.s.setWeapon(r.f & F.CONJURED ? CONJURED[skills[3].id as keyof typeof CONJURED] : weapons[pb[7]]);
+      r.s.setCloak(r.f & F.CLOAK ? (foe ? 1 : 2) : 0);
       r.s.reveal(shown);
       r.s.update(dt, { vz: -vx * s - vz * c, vx: -vx * c + vz * s, pitch: r.pitch, flags: r.f });
+      for (const [bit, k] of AURA) if (r.f & bit) AURAS[k](this.fx, [r.x, r.y, r.z], dt);
       const moved = Math.hypot(r.x - ox, r.z - oz);
       if (moved > 0.004 || !r.seen || r.f & F.AIR) r.ground = r.y + 0.3 - rayWorld([r.x, r.y + 0.3, r.z], [0, -1, 0], 20);
       if (r.seen && !(r.f & (F.AIR | F.CROUCH | F.SLIDE)) && AGENTS[r.s.agent].passive.id !== 'silent') {
@@ -740,8 +1007,9 @@ export class Match {
       cam.rotation.set(this.aimPitch + Math.sin(this.time * 5.1) * 0.03 * dizzy, this.aimYaw + Math.sin(this.time * 3.7) * 0.045 * dizzy, (this.slideT > 0 ? 0.05 : 0) + Math.sin(this.time * 2.9) * 0.09 * dizzy, 'YXZ');
       const a = w.scope ? (scoped ? 1 : this.ads * 0.35) : this.ads, quick = this.boost('speed') > 1;
       fov = FOV + (w.adsFov - FOV) * a + this.sprint * 5 + (this.dashT > 0 || this.pull ? 14 : 0) + (quick ? 5 : 0) + dizzy * 8;
-      this.vm.visible = !scoped;
-      this.vm.cloak(this.has('cloak'));
+      this.vm.visible = !scoped && !this.drone;
+      this.vm.cloak(this.has('phase'));
+      this.vm.count(this.loaded);
       // Sunlight on the arms: is the way from the eyes to the sun free?
       const { dir, power } = this.world.info.light.sun, l = Math.hypot(...dir), eye = arr(cam.position);
       this.sunny += ((rayWorld(eye, dir.map((c) => c / l), 90) > 89 ? 1 : 0) - this.sunny) * (1 - Math.exp(-9 * dt));
@@ -749,6 +1017,11 @@ export class Match {
       this.mine.sun = this.sunny * Math.min(1.1, power / 4.4);
       this.vm.setLight(this.mine);
       this.vm.update(dt, { ads: this.ads, sprint: this.sprint, speed: Math.hypot(this.v.x, this.v.z), ground: this.ground, lookX: this.lookX, lookY: this.lookY, vy: this.v.y, slide: this.slideT > 0 ? 1 : 0 });
+      if (this.drone) {
+        cam.position.copy(this.drone.eye());
+        cam.rotation.set(this.pitch, this.yaw, this.drone.roll, 'YXZ');
+        fov = 84;
+      }
     } else {
       this.vm.visible = false;
       this.killCam();
@@ -762,6 +1035,7 @@ export class Match {
     const s = this.fx.shake * 0.03 * (cam.fov / FOV);
     if (s > 0.0005) { cam.rotation.x += (Math.random() - 0.5) * s; cam.rotation.y += (Math.random() - 0.5) * s; cam.rotation.z += (Math.random() - 0.5) * s; }
     this.gloom += ((this.alive && this.ill('dark') ? 1 : 0) - this.gloom) * (1 - Math.exp(-5 * dt));
+    this.shade += ((this.alive && this.has('phase') ? 1 : 0) - this.shade) * (1 - Math.exp(-7 * dt));
     this.weather(cam.position);
     cam.updateMatrixWorld();
     sound.listen(cam.position, cam.getWorldDirection(V()));
@@ -769,19 +1043,21 @@ export class Match {
 
   /** Fog and overlays: the map's own haze, plus smoke, snow, darkness and flashes around this player. */
   private weather(at: THREE.Vector3 | null) {
-    const { fog, info, scene } = this.world, f = info.light.fog, smoke = at ? this.things.smokeAt(at) : 0, snow = at ? this.things.snowAt(at) : 0, dark = at ? this.gloom : 0;
+    const { fog, info, scene } = this.world, f = info.light.fog, smoke = at ? this.things.smokeAt(at) : 0, storm = at ? this.things.snowAt(at) : { k: 0, mine: true }, snow = storm.k, dark = at ? this.gloom : 0, away = at ? this.shade : 0;
     fog.color.setHex(f.color);
     fog.near = f.near;
     fog.far = f.far;
     const mix = (k: number, near: number, far: number, c: number, lum = 1) => { if (k < 0.01) return; fog.near += (near - fog.near) * k; fog.far += (far - fog.far) * k; fog.color.lerp(TINT.setHex(c).multiplyScalar(lum), k); };
     const lum = Math.min(1, (this.mine.side.r + this.mine.side.g + this.mine.side.b) / 1.4 + 0.15);
-    mix(snow, 1, 20, 0xdfeaf4, lum);
-    mix(dark, 1.5, 9, 0x04040a);
+    this.snowed = storm.mine ? 0 : snow;
+    if (storm.mine) mix(snow, 10, 80, 0xdfeaf4, lum); else mix(snow, 0.4, 6.5, 0xcfdfee, lum);
+    mix(away, 6, 46, 0x2a1a52, 0.8);
+    mix(dark, 1, 7.5, 0x04040a);
     mix(smoke, 0, 2.6, 0xb4b6b8, lum);
-    scene.backgroundIntensity = 1 - dark * 0.985;
+    scene.backgroundIntensity = (1 - dark * 0.985) * (1 - away * 0.75);
     const now = this.net.now(), b = this.ills.get('blind'), blind = b && at ? Math.min(1, Math.max(0, (b.until - now) / (b.dur * 0.55))) : 0;
     const g = Math.round(180 * lum);
-    this.hud.cover(blind > 0.02 ? '255,255,255' : smoke > 0.02 ? `${g},${g},${g + 3}` : '223,234,244', blind > 0.02 ? blind : smoke > 0.02 ? smoke * 0.9 : snow * 0.16);
+    this.hud.cover(blind > 0.02 ? '255,255,255' : away > 0.02 ? '46,24,96' : smoke > 0.02 ? `${g},${g},${g + 3}` : '223,234,244', blind > 0.02 ? blind : away > 0.02 ? away * 0.2 : smoke > 0.02 ? smoke * 0.9 : snow * (storm.mine ? 0.08 : 0.22));
   }
 
   /** Shows the body falling, then the face of whoever did it. */
@@ -804,16 +1080,35 @@ export class Match {
     cam.lookAt(at);
   }
 
+  /** Standing by an orb takes it in; the server decides when it is done, this only shows how far it has got. */
+  private absorb(now: number) {
+    let most = 0;
+    for (const e of this.things.ents.values()) {
+      if (e.kind !== 'orb') continue;
+      const near = this.alive && !this.drone && !this.has('phase') && this.charge < ULT.full && this.p.distanceTo(V(e.x, e.y, e.z)) < ORB.radius;
+      if (!near) this.soaking.delete(e.id); else if (!this.soaking.has(e.id)) this.soaking.set(e.id, now);
+      most = Math.max(most, (e.taken = near ? Math.min(1, (now - this.soaking.get(e.id)!) / ORB.hold) : 0));
+    }
+    this.hud.absorbing(most);
+  }
+  private soaking = new Map<number, number>();
+
   private drawHud(dt: number, now: number) {
     const { hud } = this, me = this.me(), room = this.room(), ffa = room.mode === 'ffa', t = performance.now();
     if (!this.who(me)) return;
     hud.update(dt);
     hud.health(this.alive ? this.hp : 0, this.agent.hp, this.alive ? this.armor : 0);
-    hud.weapon(this.wid, this.ammo[this.slot], this.reloadAt > 0, t < this.boltAt, this.has('storm'), this.nades);
+    const { special } = this;
+    hud.weapon(this.wid, special ? this.loaded : this.ammo[this.slot], special?.shots ?? WEAPONS[this.wid].mag, this.reloadAt > 0, t < this.boltAt, !!this.conjured && !special, this.nades);
+    this.absorb(now);
     const locked = this.alive && this.ill('lock');
-    this.agent.skills.forEach((s, i) => hud.skill(i, (this.readyAt[i] - now) / 1000, s.cd, this.has(s.id), locked, this.charge));
+    this.agent.skills.forEach((s, i) => {
+      const wait = this.readyAt[i] - spare(s) - now;
+      if (s.ult) hud.ultimate(this.charge, this.has(s.id), locked, this.repeat(i));
+      else hud.skill(i, wait / 1000, s.cd, this.has(s.id), locked, wait > 0 ? this.repeat(i) : '', s.charges ? stock(s, this.readyAt[i], now) : 0);
+    });
     const left = (x: number) => (x - now) / 1000;
-    hud.effects(this.alive ? BAD.filter((k) => this.ill(k)).map((k) => [k, left(this.ills.get(k)!.until)]) : [], [...this.buffs].filter(([k]) => GOOD[k] && this.has(k)).map(([k, u]) => [GOOD[k], left(u)]));
+    hud.effects(this.alive ? BAD.filter((k) => this.ill(k)).map((k) => [k, left(this.ills.get(k)!.until)]) : [], [...this.buffs].filter(([k]) => GOOD.includes(k) && this.has(k)).map(([k, u]) => [EFFECT[k] ?? skillName(k), left(u)]));
     if (ffa) hud.score(this.self.k, Math.max(0, ...[...this.everyone()].filter((p) => p.id !== me).map((p) => p.k)), this.endsAt - now);
     else { const own = this.self.team as 'red' | 'blue'; hud.score(this.score[own], this.score[own === 'red' ? 'blue' : 'red'], this.endsAt - now); }
     if (!this.alive) hud.respawnIn((this.respawnAt - t) / 1000);
@@ -827,16 +1122,17 @@ export class Match {
       if (!p || r.dead || !r.seen) continue;
       const foe = this.hostile(id), chest = V(r.x, r.y + 1.2, r.z), to = chest.clone().sub(cam.position), dist = to.length();
       const clear = lineOfSight(eye, [r.x, r.y + 1.3, r.z]);
-      if (this.alive && clear && !(r.f & F.CLOAK && foe) && to.normalize().dot(fwd) > Math.cos(Math.atan(0.42 / dist)) && !this.things.hidden(cam.position, chest) && !(this.gloom > 0.5 && dist > 8)) {
+      if (this.alive && clear && !(r.f & F.CLOAK && foe) && to.normalize().dot(fwd) > Math.cos(Math.atan(0.42 / dist)) && !this.things.hidden(cam.position, chest) && !(this.gloom > 0.5 && dist > 7)) {
         on = foe ? 'foe' : on || 'own';
         if (foe) this.aimed = { id, until: t + 900 };
       }
-      if (foe && (this.aimed.id !== id || t > this.aimed.until || !clear)) continue;
+      if (foe && (this.aimed.id !== id || t > this.aimed.until || !clear || r.f & F.CLOAK)) continue;
       const s = V(r.x, r.y + (r.f & (F.CROUCH | F.SLIDE) ? 1.55 : 2.06), r.z).project(cam);
       if (s.z < 1) tags.push({ x: (s.x * 0.5 + 0.5) * innerWidth, y: (0.5 - s.y * 0.5) * innerHeight, text: p.name, foe, hp: r.hp / AGENTS[r.s.agent].hp, dim: !clear });
     }
     hud.labels(this.alive ? tags : []);
-    hud.crosshair(px, this.alive && this.ads < 0.6 && this.sprint < 0.5, on, locked);
+    if (this.drone) hud.flight(Math.max(0, this.drone.until - now) / 1000, this.drone.dart);
+    hud.crosshair(this.drone ? 5 : px, this.alive && this.ads < 0.6 && this.sprint < 0.5, on, locked);
 
     /* Radar */
     const blips: Blip[] = [];
@@ -845,6 +1141,7 @@ export class Match {
       const foe = this.hostile(id);
       if (!foe || (this.marks.get(id) ?? 0) > now || (this.pings.get(id) ?? 0) > t) blips.push({ x: r.x, z: r.z, foe, name: foe ? undefined : this.who(id)?.name });
     }
+    hud.map.orbs = [...this.things.ents.values()].filter((e) => e.kind === 'orb');
     hud.map.update({ x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.aimYaw }, blips);
     if (this.keys.has('Tab') !== this.boardUp || (this.boardUp && t > this.boardAt)) {
       this.boardUp = this.keys.has('Tab');
@@ -856,5 +1153,7 @@ export class Match {
   everyone: () => Iterable<Player> = () => [];
   boardNode: () => HTMLElement = () => document.createElement('div');
 }
+const SKILL_KEYS = ['KeyQ', 'KeyE', 'KeyC', 'KeyX'];
+const NO_KEYS = new Set<string>();
 const CROUCH = ['ControlLeft', 'ControlRight', 'KeyZ'];
 const TINT = new THREE.Color();

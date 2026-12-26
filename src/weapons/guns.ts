@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../core/defs';
 import { file, picture } from '../core/files';
+import { blades } from './blades';
+import { coil } from './coil';
 import { finish } from './finishes';
 import { glow, sketch } from './sketch';
 
@@ -23,12 +25,14 @@ interface Head { id: string; places: Record<'muzzle' | 'gripL' | 'sight' | 'home
 interface Kit { head: Head; geo: THREE.BufferGeometry[]; skin: THREE.MeshStandardMaterial }
 
 const kits = new Map<string, Kit>();
+/** Weapons made of shapes drawn here, without a file. */
+const DRAWN: Record<string, () => Gun> = { blade: blades, beam: coil };
 /** Beyond this many metres the simple meshes are drawn. */
 const FAR = 7;
 
 /** Fetches every weapon. Await it before the first soldier or first-person view is made; a weapon that fails to load is drawn in its plain form. */
 export async function loadGuns(onProgress?: (k: number) => void) {
-  const ids = Object.keys(WEAPONS);
+  const ids = Object.keys(WEAPONS).filter((id) => !DRAWN[id]);
   let n = 0;
   await Promise.all(ids.map(async (id) => {
     if (!kits.has(id)) await fetchKit(id).then((k) => kits.set(id, k), (e) => console.warn(String(e)));
@@ -105,6 +109,7 @@ const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** The master copy of a weapon. Copies share its geometry and textures. */
 export function buildGun(id: string): Gun {
   const kit = kits.get(id);
+  if (DRAWN[id]) return DRAWN[id]();
   return kit ? assemble(kit) : sketch(id);
 }
 

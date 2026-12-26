@@ -1,5 +1,5 @@
 import { sound } from '../audio/audio';
-import { AGENTS, FOE, KEYS, LIMITS, OWN, ROLES, SQUAD, TEAMS, WEAPONS } from '../core/defs';
+import { AGENTS, FOE, KEYS, LIMITS, OWN, PROJ, ROLES, SQUAD, TEAMS, ULT, WEAPONS, type Skill } from '../core/defs';
 import { demo } from './demo';
 import { css, el } from '../core/dom';
 import { url } from '../core/files';
@@ -28,8 +28,9 @@ export interface Actions {
 const HELP: [string, string][] = [
   ['W A S D', 'Di chuyển'], ['Shift', 'Chạy nhanh'], ['Space', 'Nhảy'], ['Ctrl hoặc Z', 'Ngồi, trượt khi đang chạy'],
   ['Chuột trái', 'Bắn'], ['Chuột phải', 'Ngắm'], ['R', 'Nạp đạn'], ['1, 2, cuộn', 'Đổi súng'],
-  ['Q, E, C', 'Kỹ năng'], ['X', 'Chiêu cuối'], ['G', 'Lựu đạn'], ['M', 'Xem bản đồ'], ['Tab', 'Bảng điểm'], ['Esc', 'Menu'],
+  ['Q, E, C', 'Kỹ năng'], ['X', 'Chiêu cuối'], ['G', 'Lựu đạn'], ['Giữ phím rồi thả', 'Ngắm chỗ rơi rồi ném, chuột phải để huỷ'], ['M', 'Xem bản đồ'], ['Tab', 'Bảng điểm'], ['Esc', 'Menu'],
 ];
+const aiming = (s: Skill) => { const far = s.reach ?? PROJ[s.id].reach; return `Giữ phím để ngắm${far ? `, tầm ${far} m` : ''}`; };
 const IDS = Object.keys(AGENTS);
 /** Agents of each role, in roster order. */
 const CAST = Object.keys(ROLES).map((role) => [role, IDS.filter((id) => AGENTS[id].role === role)] as const);
@@ -83,18 +84,19 @@ export class Ui {
     const a = AGENTS[id], w = WEAPONS[a.weapons[0]], dps = Math.round((w.dmg * w.pellets * w.rpm) / 60);
     const meter = (label: string, k: number, text: string) => el('div', { class: 'meter' }, el('span', {}, label), el('i', { style: `--k:${Math.max(0.04, Math.min(1, k)).toFixed(2)}` }), el('span', {}, text));
     const secs = (n: number) => `${n.toLocaleString('vi')} giây`;
-    const cards = [
-      ...a.skills.map((s, i) => ({ id: s.id, pic: icon(s.id), key: KEYS[i], name: s.name, desc: s.desc, ult: !!s.ult, facts: [s.ult ? 'Chiêu cuối' : `Hồi ${secs(s.cd)}`, s.dur > 1 ? `Kéo dài ${secs(s.dur)}` : ''] })),
+    const cards: { id: string; pic: Element; key: string; name: string; desc: string; ult: boolean; facts: string[]; steps?: string[] }[] = [
+      ...a.skills.map((s, i) => ({ id: s.id, pic: icon(s.id), key: KEYS[i], name: s.name, desc: s.desc, ult: !!s.ult, facts: [s.ult ? 'Chiêu cuối, tự nạp trong 2 phút' : `Hồi ${secs(s.cd)}`, s.dur > 1 ? `Kéo dài ${secs(s.dur)}` : '', s.aim ? aiming(s) : '', s.ult ? `Hạ địch +${ULT.kill}%, nhặt ngọc +${ULT.orb}%` : ''] })),
       { id: '', pic: icon('passive'), key: '', name: a.passive.name, desc: a.passive.desc, ult: false, facts: ['Nội tại, luôn có hiệu lực'] },
-      { id: '', pic: icon('tip'), key: '', name: 'Cách chơi', desc: a.tip, ult: false, facts: [] },
+      { id: `combo_${id}`, pic: icon('combo'), key: '', name: `Nối chiêu: ${a.combo.name}`, desc: a.combo.desc, ult: false, facts: [], steps: a.combo.steps },
     ];
     const detail = el('div', { class: 'detail', role: 'status' });
-    const tiles = cards.map((c, i) => el('button', { type: 'button', class: c.ult ? 'ult' : '', 'aria-label': c.name, onpointerenter: () => show(i), onfocus: () => show(i), onclick: () => show(i) }, c.pic, c.key && el('kbd', {}, c.key)));
+    const tiles = cards.map((c, i) => el('button', { type: 'button', class: c.ult ? 'ult' : c.steps ? 'combo' : '', 'aria-label': c.name, onpointerenter: () => show(i), onfocus: () => show(i), onclick: () => show(i) }, c.pic, c.key && el('kbd', {}, c.key)));
     const show = (i: number) => {
       this.card = i;
       const c = cards[i];
       tiles.forEach((t, j) => t.setAttribute('aria-pressed', String(i === j)));
-      detail.replaceChildren(...(c.id ? [demo(c.id, a.color)] : []), el('b', {}, c.name), el('p', {}, c.desc), el('p', { class: 'facts' }, ...c.facts.filter(Boolean).map((f) => el('span', {}, f))));
+      detail.replaceChildren(...(c.id ? [demo(c.id, a.color)] : []), el('b', {}, c.name),
+        ...(c.steps ? [el('ol', { class: 'steps' }, ...c.steps.map((s) => el('li', {}, el('kbd', {}, KEYS[a.skills.findIndex((k) => k.id === s)]), icon(s))))] : []), el('p', {}, c.desc), el('p', { class: 'facts' }, ...c.facts.filter(Boolean).map((f) => el('span', {}, f))));
     };
     show(this.card);
     return el('section', { class: 'sheet', style: `--hero:${css(a.color)}` },
@@ -268,8 +270,8 @@ export class Ui {
   board(room: RoomInfo, players: Player[], me: number) {
     const own = players.find((p) => p.id === me)?.team ?? 'red', sorted = [...players].sort((a, b) => b.k - a.k || a.d - b.d);
     const table = (list: Player[], team: string) => el('table', { style: `--team:${this.side(team, own)}` },
-      el('thead', {}, el('tr', {}, el('th', {}, team === 'none' ? 'Người chơi' : `${TEAMS[team]}: ${room.score[team as 'red' | 'blue']}`), el('th', {}, 'Hạ'), el('th', {}, 'Chết'), el('th', {}, 'Hỗ trợ'))),
-      el('tbody', {}, ...list.map((p) => el('tr', { class: p.id === me ? 'me' : '' }, el('td', {}, this.face(p.agent), p.name, el('span', {}, ` ${AGENTS[p.agent].name}`)), el('td', {}, String(p.k)), el('td', {}, String(p.d)), el('td', {}, String(p.a))))));
+      el('thead', {}, el('tr', {}, el('th', {}, team === 'none' ? 'Người chơi' : `${TEAMS[team]}: ${room.score[team as 'red' | 'blue']}`), el('th', {}, 'Hạ'), el('th', {}, 'Chết'), el('th', {}, 'Hỗ trợ'), el('th', {}, 'Chiêu cuối'))),
+      el('tbody', {}, ...list.map((p) => el('tr', { class: p.id === me ? 'me' : '' }, el('td', {}, this.face(p.agent), p.name, el('span', {}, ` ${AGENTS[p.agent].name}`)), el('td', {}, String(p.k)), el('td', {}, String(p.d)), el('td', {}, String(p.a)), el('td', {}, p.u ? el('b', { class: 'full' }, 'Sẵn sàng') : 'Đang nạp')))));
     return el('div', { class: 'tables' }, ...(room.mode === 'ffa' ? [table(sorted, 'none')] : [own, own === 'red' ? 'blue' : 'red'].map((t) => table(sorted.filter((p) => p.team === t), t))));
   }
 

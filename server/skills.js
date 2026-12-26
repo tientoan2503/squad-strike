@@ -1,329 +1,294 @@
-import { AGENTS, BLIZZARD, BUG, DRUM, FEATHER, FIRE, LOCK, MINE, MIRE, PLAYER, PROJ, SHIELD, STRIKE, TICK_MS, TURRET, WALL } from '../shared/config.js';
-import { HALF, landing, lineOfSight, overlaps, rayWorld, wallBox } from '../shared/map.js';
-import { dir, findPath } from './bots.js';
+// The moment a skill is used. What it leaves on the field lives in field.js, what it does to people in status.js.
+import { AGENTS, BLAZE, BUG, COMBO, DECOY, DISC, DRILL, DRUM, ECHO, F, GLOOM, KEG, LANCE, LOCK, MAGNET, PLAYER, PROJ, QUAKE, SEED, SHIELD, SLAM, STRIKE, THORNS, TURRET, VOLCANO, WIRE } from '../shared/config.js';
+import { lineOfSight, overlaps, rayWorld } from '../shared/map.js';
+import { dir } from './bots.js';
 import { passive, r2, r3 } from './room.js';
+import { ahead as seenFrom, aimed, apart, behind, chest, clampX, clampZ, eyeOf, flat, floorAt, toward } from './space.js';
+import { nearDrum, struck } from './combo.js';
+import { land, takeOff } from './drone.js';
+import { release, swoop } from './hawk.js';
+import { mend, rest } from './mend.js';
+import { push, tie } from './status.js';
+import { drumroll } from './ultimate.js';
 
-const clampX = (v, m = 1) => Math.max(m - HALF.x, Math.min(HALF.x - m, v));
-const clampZ = (v, m = 1) => Math.max(m - HALF.z, Math.min(HALF.z - m, v));
-/** Height of the ground (or whatever stands on it) below a point. */
-const floorAt = (x, y, z) => r2(Math.max(0, y + 0.1 - rayWorld([x, y + 0.1, z], [0, -1, 0], 40)));
-const eyeOf = (q) => [q.x, q.y + PLAYER.eye, q.z];
-const chest = (q) => [q.x, q.y + 1.1, q.z];
+/** Skills that carry their user somewhere: no use while the feet are held. */
+const MOVES = ['dash', 'jet', 'grapple', 'drift'];
 
-/** Spot on the ground the player looks at, at most `reach` metres away. */
-function aimed(o, d, reach) {
-  const r = Math.min(reach, rayWorld(o, d, reach) - 0.3);
-  const x = clampX(o[0] + d[0] * r), z = clampZ(o[2] + d[2] * r), y = Math.max(0.1, o[1] + d[1] * r);
-  return { x: r2(x), y: floorAt(x, y, z), z: r2(z) };
+/** p: who, s: the skill, o and d: where from and which way they look, ahead: the same on the ground, k: how long the key was held, 0..1. Returning false means there was no room for it. */
+const USE = {
+  adrenaline: self, storm: self,
+  bolt: launch, molotov: launch, flash: launch, thorns: launch, magnet: launch, rocket: launch, disc: launch, lance: launch, keg: launch,
+  dash: leap,
+  pierce: arm, feather: arm,
+
+  gloom(room, p, { now }) { room.deploy(p, 'gloom', { x: r2(p.x), y: r2(p.y), z: r2(p.z) }, GLOOM.reach / GLOOM.speed, now, { yaw: r3(p.yaw), hit: new Set() }); },
+  phase(room, p, { s, now }) { room.cleanse(p); room.give(p, 'phase', s.dur * 1000, now); p.veiled = true; },
+  decoy(room, p, { s, now }) { room.deploy(p, 'decoy', room.spot(p, 0.8), s.dur, now, { hp: DECOY.hp, yaw: r3(p.yaw) }); },
+
+  owl(room, p, { s, ahead, now }) { takeOff(room, p, s, ahead, now); },
+  wire(room, p, { s, o, d, ahead, now }) {
+    only(room, p, 'wire', WIRE.max - 1);
+    const at = aimed(o, d, s.reach), reach = (k) => r2(Math.min(WIRE.span, rayWorld([at.x, at.y + WIRE.high, at.z], [-ahead.z * k, 0, ahead.x * k], WIRE.span)));
+    room.deploy(p, 'wire', at, s.dur, now, { hp: 1, yaw: r3(p.yaw), span: [reach(-1), reach(1)] });
+  },
+  grapple(room, p, { s, o, d, now }) {
+    const r = rayWorld(o, d, s.reach + 1);
+    if (r > s.reach || r < 2.5) return false;
+    p.freeUntil = now + 2200;
+    p.freeCap = r + 8;
+    p.budget = r + 6;
+  },
+
+  jet(room, p, { now }) { leap(room, p, { now }); p.wing = now + WING; },
+  hawk(room, p, { s, ahead, now }) { release(room, p, s, ahead, now); },
+  /** Each missile picks one of the enemies whose place is known and follows them until shortly before it lands. */
+  strike(room, p, { s, o, d, now }) {
+    const c = aimed(o, d, s.reach), prey = room.foes(p).map(([q]) => q).filter((q) => room.under(q, 'seen', now) && flat(p, q) < s.reach).sort((a, b) => flat(a, c) - flat(b, c)).slice(0, STRIKE.count);
+    for (let i = 0; i < STRIKE.count; i++) room.timers.push({ at: now + STRIKE.delay + i * STRIKE.gap - STRIKE.lock, run: (t) => {
+      const q = prey.length ? prey[i % prey.length] : null, a = Math.random() * 7, r = q || !i ? 0 : Math.sqrt(Math.random()) * STRIKE.spread, to = q?.alive ? q : c;
+      const x = r2(clampX(to.x + Math.cos(a) * r)), z = r2(clampZ(to.z + Math.sin(a) * r)), y = floorAt(x, 30, z);
+      room.cast({ t: 'strike', by: p.id, team: p.team, x, y, z, dur: STRIKE.lock });
+      // Missiles come from above, so roofs protect whoever is inside.
+      room.timers.push({ at: t + STRIKE.lock, run: (t) => {
+        const pos = [x, r2(y + 0.05), z];
+        room.cast({ t: 'boom', id: 0, kind: 'strike', p: pos, r: STRIKE.radius });
+        room.blast(p, pos, STRIKE.radius, STRIKE.dmg, 'strike', t);
+      } });
+    } });
+  },
+  shield(room, p, { s, ahead, now }) {
+    room.deploy(p, 'shield', { x: r2(p.x + ahead.x * SHIELD.dist), y: r2(p.y), z: r2(p.z + ahead.z * SHIELD.dist) }, s.dur, now, { yaw: r3(p.yaw) });
+  },
+  slam(room, p, { s, o, d, now }) {
+    const to = aimed(o, d, s.reach), l = flat(p, to), steps = room.has(p, 'bulwark', now) ? Math.max(1, Math.ceil(l / SLAM.gap)) : 1, hit = new Set();
+    for (let i = 1; i <= steps; i++) {
+      const k = i / steps, x = r2(p.x + (to.x - p.x) * k), z = r2(p.z + (to.z - p.z) * k), at = k === 1 ? to : { x, y: floorAt(x, o[1] + (to.y - o[1]) * k, z), z };
+      const wait = SLAM.delay + (i - 1) * SLAM.run;
+      room.cast({ t: 'rift', by: p.id, p: [at.x, at.y, at.z], r: SLAM.radius, dur: wait });
+      room.timers.push({ at: now + wait, run: (t) => erupt(room, p, at, hit, steps > 1, t) });
+    }
+  },
+  bulwark(room, p, { s, now }) {
+    room.give(p, 'bulwark', s.dur * 1000, now);
+    room.armorUp(p, s.armor, s.dur * 1000, now);
+    room.cleanse(p);
+  },
+
+  turret(room, p, { s, o, d, now }) { only(room, p, 'turret'); room.deploy(p, 'turret', aimed(o, d, s.reach, s.id), s.dur, now, { hp: TURRET.hp, yaw: r3(p.yaw), next: now + 700 }); },
+  bug(room, p, { s, now }) { room.deploy(p, 'bug', room.spot(p, 1), s.dur, now, { hp: BUG.hp, yaw: r3(p.yaw), path: [], think: 0 }); },
+  lockdown(room, p, { s, o, d, now }) { only(room, p, 'lock'); room.deploy(p, 'lock', aimed(o, d, s.reach, s.id), s.dur, now, { hp: LOCK.hp }); },
+
+  drill(room, p, { o, d, now }) {
+    const hole = behind(o, d, DRILL.reach, DRILL.thick, DRILL.out);
+    if (!hole) return false;
+    const [x, y, z] = hole.at.map(r2);
+    room.deploy(p, 'drill', { x, y, z }, (DRILL.delay + DRILL.count * DRILL.gap) / 1000, now, { to: hole.to, dir: hole.dir, next: now + DRILL.delay, left: DRILL.count });
+  },
+
+  cloud(room, p, { s, o, d, now }) { room.deploy(p, 'smoke', aimed(o, d, s.reach), s.dur, now); },
+  drift(room, p, { s, o, d, now }) {
+    const [to] = room.ents.filter((e) => (e.kind === 'smoke' || e.kind === 'blizzard') && e.by === p.id).map((e) => ({ e, ...toward(o, d, [e.x, e.y + 1.3, e.z]) }))
+      .filter((c) => c.l < s.reach && c.dot > 0.9).sort((a, b) => b.dot - a.dot);
+    const at = to && standing(to.e, 2.6);
+    if (!at) return false;
+    room.cast({ t: 'blink', id: p.id, a: [p.x, p.y, p.z].map(r2), b: at.map(r2) });
+    room.place(p, at, now);
+  },
+  blizzard(room, p, { s, o, d, now }) { room.deploy(p, 'blizzard', aimed(o, d, s.reach), s.dur, now); },
+
+  heal(room, p, { s, now }) { return mend(room, p, s, now); },
+  ward(room, p, { s, o, d, now }) {
+    const [to] = room.allies(p).filter((q) => q !== p && q.alive).map((q) => ({ q, ...toward(o, d, chest(q)) }))
+      .filter((c) => c.l < s.reach && c.dot > 0.95 && lineOfSight(o, chest(c.q))).sort((a, b) => b.dot - a.dot);
+    const q = to?.q ?? p;
+    room.give(q, 'ward', s.dur * 1000, now);
+    room.cast({ t: 'bond', id: p.id, to: q.id, a: chest(p).map(r2), b: [q.x, q.y, q.z].map(r2) });
+  },
+  /** Teammates already down stand up in it at once; whoever goes down later does so in ultimate.js. */
+  revive(room, p, { s, o, d, now }) {
+    const at = aimed(o, d, s.reach), e = room.deploy(p, 'sanctum', at, s.dur, now, { risen: new Set() });
+    for (const q of room.allies(p)) {
+      const to = !q.alive && standing(at, 4, 1.1, [at.x, at.y + 1.2, at.z]);
+      if (!to) continue;
+      e.risen.add(q.id);
+      room.spawn(q, now, { x: r2(to[0]), y: to[1], z: r2(to[2]) });
+      room.give(q, 'ward', COMBO.ward, now);
+    }
+  },
+
+  drum(room, p, { s, o, d, now }) { only(room, p, 'drum'); room.deploy(p, 'drum', aimed(o, d, s.reach, s.id), s.dur, now, { hp: DRUM.hp, yaw: r3(p.yaw), next: now + 700 }); },
+  quake(room, p, { now, k }) {
+    const from = { x: p.x, y: p.y, z: p.z }, { yaw } = p, half = QUAKE.half * (nearDrum(room, p) ? COMBO.reach : 1), hit = new Set();
+    const reach = QUAKE.near + (QUAKE.far - QUAKE.near) * k, steps = Math.ceil(reach / 4), long = reach / steps;
+    room.cast({ t: 'quake', by: p.id, p: [p.x, p.y, p.z].map(r2), yaw: r3(yaw), half, reach: r2(reach) });
+    for (let i = 0; i < steps; i++) room.timers.push({ at: now + QUAKE.delay + i * long / QUAKE.speed * 1000, run: (t) => {
+      for (const [q] of room.foes(p)) {
+        const { along, side } = seenFrom(from, yaw, q);
+        if (hit.has(q) || along < i * long - 0.5 || along > (i + 1) * long || side > half || Math.abs(q.y - from.y) > QUAKE.tall) continue;
+        hit.add(q);
+        room.afflict(q, 'daze', QUAKE.stun, t);
+        room.damage(q, p, QUAKE.dmg, 'quake', false, t);
+      }
+    } });
+  },
+  echo(room, p, { s, now }) {
+    room.give(p, 'echo', s.dur * 1000, now);
+    for (let at = 0; at < s.dur * 1000; at += ECHO.every) room.timers.push({ at: now + at, run: (t) => {
+      if (!room.has(p, 'echo', t)) return;
+      room.cast({ t: 'pulse', id: p.id, p: [p.x, p.y, p.z].map(r2), reach: s.radius });
+      const heard = room.foes(p).filter(([q]) => apart(p, q) < s.radius && q.f & F.MOVING && !(q.f & F.CROUCH) && passive(q) !== 'silent').map(([q]) => q.id);
+      if (heard.length) room.reveal(p, heard, ECHO.seen, t);
+    } });
+  },
+  warcry(room, p, { s, now }) {
+    for (const q of room.allies(p)) if (q.alive) { room.give(q, 'warcry', s.dur * 1000, now); room.armorUp(q, s.armor, s.dur * 1000, now); room.cleanse(q); }
+    drumroll(room, p, now);
+  },
+};
+
+/** Milliseconds after taking off during which Falcon can still lunge. */
+const WING = 2500;
+/** How far beside the way of a lunge smoke is still blown away. */
+const WAKE = 4;
+
+const own = (room, p, kind) => room.ents.find((e) => e.kind === kind && e.by === p.id);
+/** What a second press finds still going on, if anything. */
+const OUT = {
+  decoy: (room, p) => { const e = own(room, p, 'decoy'); return e && !e.spent && e; },
+  thorns: (room, p) => own(room, p, 'seed'),
+  lance: (room, p) => room.shots.find((n) => n.kind === 'lance' && n.owner === p && !n.fell),
+  owl: (room, p) => p.pilot,
+  hawk: (room, p) => own(room, p, 'hawk'),
+  jet: (room, p, now) => p.wing > now,
+  heal: (room, p, now) => room.has(p, 'heal', now),
+  phase: (room, p, now) => room.has(p, 'phase', now),
+};
+/** What it then does to it. */
+const AGAIN = {
+  decoy(room, p, e, now) {
+    const at = !room.under(p, 'snare', now) && standing(e, 1);
+    if (!at) return;
+    const from = [p.x, p.y, p.z].map(r2);
+    e.spent = true;
+    [e.x, e.y, e.z] = from;
+    room.place(p, at, now);
+    room.cast({ t: 'blink', id: p.id, a: from, b: at.map(r2), ent: e.id });
+  },
+  thorns(room, p, e, now) {
+    if (now < e.at + SEED.arm) return;
+    room.drop(e);
+    room.deploy(p, 'thorns', { x: e.x, y: e.y, z: e.z }, THORNS.dur, now);
+  },
+  lance(room, p, n) { room.plunge(n); },
+  owl(room, p) { land(room, p); },
+  hawk(room, p, e, now, o, d) { swoop(room, p, e, o, d, now); },
+  jet(room, p, on, now, o, d) {
+    if (room.under(p, 'snare', now)) return;
+    const { reach } = AGENTS[p.agent].skills.find((s) => s.id === 'jet');
+    p.wing = 0;
+    p.freeUntil = now + 900;
+    p.freeCap = p.budget = reach + 4;
+    room.cast({ t: 'lunge', id: p.id, p: [p.x, p.y, p.z].map(r2), d: d.map(r2) });
+    for (const e of room.ents.filter((e) => e.kind === 'smoke' && room.foreign(p, e))) {
+      const { l, dot } = toward(o, d, [e.x, e.y + 1.3, e.z]), along = Math.max(0, Math.min(reach, l * dot));
+      if (Math.hypot(...[e.x, e.y + 1.3, e.z].map((c, i) => c - o[i] - d[i] * along)) < WAKE) room.drop(e);
+    }
+  },
+  heal(room, p, on, now) { rest(room, p, now); },
+  phase(room, p) { room.endBuff(p, 'phase'); },
+};
+/** Uses a skill whose first use is still out there. Returns whether there was one. */
+export function againSkill(room, p, s, o, d, now) {
+  const it = OUT[s.id]?.(room, p, now);
+  if (it) AGAIN[s.id](room, p, it, now, o, d);
+  return !!it;
 }
-const allies = (room, p) => [...room.players.values()].filter((q) => q === p || !room.hostile(p, q));
 
-function push(room, q, v, now) {
-  if (room.has(q, 'bulwark', now)) return;
-  q.freeUntil = now + 1100;
-  q.freeCap = 12;
-  q.budget = Math.max(q.budget, 7);
-  room.send(q, { t: 'push', v: v.map(r2) });
+/** Puts the shots of an ultimate in the hands. */
+function arm(room, p, { s, now }) { room.give(p, s.id, s.dur * 1000, now); room.load(p, s.id); }
+function self(room, p, { s, now }) { room.give(p, s.id, s.dur * 1000, now); }
+function launch(room, p, { s, o, d, now }) { room.launch(p, s.id, o, d, now); }
+function leap(room, p, { now }) {
+  p.freeUntil = now + 700;
+  p.freeCap = 12;
+  p.budget = Math.max(p.budget, 8);
+}
+/** Rocks break out of the ground and throw everyone on it into the air. rift: the great one, which nothing that stands in its way survives. */
+function erupt(room, p, at, hit, rift, now) {
+  const pos = [at.x, at.y, at.z], c = [at.x, at.y + 0.8, at.z];
+  room.cast({ t: 'boom', id: 0, kind: 'slam', p: pos, r: SLAM.radius });
+  for (const [q] of room.foes(p)) {
+    const l = flat(q, at);
+    if (hit.has(q) || l > SLAM.radius || Math.abs(q.y - at.y) > SLAM.tall || !lineOfSight(c, chest(q))) continue;
+    hit.add(q);
+    const reeling = room.under(q, 'reel', now);
+    room.damage(q, p, SLAM.dmg * (reeling ? COMBO.slam : 1), 'slam', false, now);
+    if (!q.alive) continue;
+    if (reeling) room.afflict(q, 'daze', COMBO.stun, now);
+    push(room, q, [(q.x - at.x) / (l || 1) * 1.5, 8, (q.z - at.z) / (l || 1) * 1.5], now);
+  }
+  if (rift) for (const e of [...room.ents]) if (room.foreign(p, e) && ('hp' in e || e.kind === 'shield') && flat(e, at) < SLAM.radius && Math.abs(e.y - at.y) < SLAM.tall) room.drop(e, 1);
+}
+/** Takes away older ones of the same kind, so that at most `keep` stay beside the new one. */
+function only(room, p, kind, keep = 0) {
+  const old = room.ents.filter((e) => e.kind === kind && e.by === p.id);
+  for (const e of old.slice(0, Math.max(0, old.length - keep))) room.drop(e);
+}
+/** Free ground for one person around a point, spiralling outwards. eye: they must be in sight of it. */
+function standing(c, reach, from = 0, eye = null) {
+  for (let i = 0; i < 20; i++) {
+    const a = i * 2.4, r = from + (reach - from) * (i / 20), x = c.x + Math.cos(a) * r, z = c.z + Math.sin(a) * r, y = floorAt(x, c.y + 0.3, z);
+    if (clampX(x) !== x || clampZ(z) !== z || overlaps(x, y + 0.02, z, PLAYER.h) || (eye && !lineOfSight(eye, [x, y + 1, z]))) continue;
+    return [x, y, z];
+  }
+  return null;
 }
 
 /** Runs a skill. Returns false when there was no room for it. */
-export function startSkill(room, p, s, o, d, now) {
-  const ahead = { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) };
-  switch (s.id) {
-    case 'adrenaline': case 'cloak': case 'storm':
-      room.give(p, s.id, s.dur * 1000, now);
-      break;
-    case 'pierce':
-      room.give(p, 'pierce', s.dur * 1000, now);
-      room.send(p, { t: 'mark', ids: room.foes(p).map(([q]) => q.id), dur: s.dur * 1000 });
-      break;
-    case 'bulwark':
-      room.give(p, 'bulwark', s.dur * 1000, now);
-      room.armorUp(p, s.armor, s.dur * 1000, now);
-      p.fx = {};
-      room.send(p, { t: 'fx', k: 'clear' });
-      break;
-    case 'warcry':
-      for (const q of allies(room, p)) if (q.alive) room.give(q, 'warcry', s.dur * 1000, now);
-      break;
-    case 'dash': case 'jet':
-      p.freeUntil = now + 700;
-      p.freeCap = 12;
-      p.budget = Math.max(p.budget, 8);
-      break;
-    case 'grapple': {
-      const r = rayWorld(o, d, s.reach + 1);
-      if (r > s.reach || r < 2.5) return false;
-      p.freeUntil = now + 2200;
-      p.freeCap = r + 8;
-      p.budget = r + 6;
-      break;
-    }
-    case 'blink': {
-      const at = landing(o, d, s.reach, p.y);
-      if (!at) return false;
-      const from = [r2(p.x), r2(p.y), r2(p.z)];
-      room.place(p, at, now);
-      room.cast({ t: 'blink', id: p.id, a: from, b: at.map(r2) });
-      break;
-    }
-    case 'frag': case 'rocket': case 'molotov': case 'smoke': case 'flash': case 'mire': case 'daze':
-      room.launch(p, s.id, o, d, now);
-      break;
-    case 'barrage':
-      for (let i = 0; i < s.count; i++) {
-        room.timers.push({ at: now + i * s.gap, run: (t) => {
-          if (!p.alive) return;
-          const j = () => (Math.random() - 0.5) * 0.06, v = dir(p.yaw + j(), p.pitch + j());
-          room.launch(p, 'shell', eyeOf(p).map((c, k) => c + v[k] * 0.5), v, t);
-        } });
-      }
-      break;
-    case 'scan':
-      room.reveal(p, room.foes(p).map(([q]) => q.id), s.dur * 1000);
-      break;
-    case 'heal':
-      for (const q of allies(room, p)) if (q.alive && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) <= s.radius) room.healUp(q, s.amount);
-      break;
-    case 'aegis':
-      for (const q of allies(room, p)) if (q.alive && Math.hypot(q.x - p.x, q.z - p.z) <= s.radius) room.armorUp(q, s.armor, s.dur * 1000, now);
-      break;
-    case 'revive':
-      if (room.mode === 'ffa') { room.healUp(p, 999); room.armorUp(p, 100, 12000, now); break; }
-      for (const q of allies(room, p)) {
-        if (q.alive) { room.healUp(q, 999); continue; }
-        // Stand them around the caster, on ground that has room.
-        for (let i = 0; i < 16; i++) {
-          const a = i * 2.4, r = 1.1 + i * 0.12, x = p.x + Math.cos(a) * r, z = p.z + Math.sin(a) * r;
-          if (overlaps(x, p.y + 0.02, z, PLAYER.h) || !lineOfSight(eyeOf(p), [x, p.y + 1, z])) continue;
-          room.spawn(q, now, { x: r2(x), y: floorAt(x, p.y + 0.3, z), z: r2(z) });
-          break;
-        }
-      }
-      break;
-    case 'shield':
-      room.deploy(p, 'shield', { x: r2(p.x + ahead.x * SHIELD.dist), y: r2(p.y), z: r2(p.z + ahead.z * SHIELD.dist) }, s.dur, now, { yaw: r3(p.yaw) });
-      break;
-    case 'bastion': case 'icewall': {
-      const r = Math.min(WALL.reach, Math.max(2.2, d[1] < -0.02 ? -o[1] / d[1] * Math.hypot(d[0], d[2]) : WALL.reach));
-      for (let k = Math.min(r, rayWorld(o, [ahead.x, 0, ahead.z], r + 0.5) - 0.5); k > 1.1; k -= 0.4) {
-        const x = p.x + ahead.x * k, z = p.z + ahead.z * k, y = floorAt(x, p.y + 0.4, z), box = wallBox(x, y, z, p.yaw, WALL);
-        if ([...room.players.values()].some((q) => q.alive && q.x + 0.4 > box.min[0] && q.x - 0.4 < box.max[0] && q.z + 0.4 > box.min[2] && q.z - 0.4 < box.max[2] && q.y < box.max[1])) continue;
-        room.deploy(p, 'wall', { x: r2(x), y, z: r2(z) }, s.dur, now, { yaw: r3(p.yaw), hp: WALL.hp[s.wall], skin: s.wall, box });
-        return true;
-      }
-      return false;
-    }
-    case 'mine': {
-      const mine = room.ents.filter((e) => e.kind === 'mine' && e.by === p.id);
-      if (mine.length >= MINE.max) room.drop(mine[0]);
-      room.deploy(p, 'mine', room.spot(p, 0.9), s.dur, now, { hp: 1 });
-      break;
-    }
-    case 'turret': case 'drum': case 'lockdown': {
-      const kind = s.id === 'lockdown' ? 'lock' : s.id;
-      for (const e of room.ents.filter((e) => e.kind === kind && e.by === p.id)) room.drop(e);
-      const hp = { turret: TURRET.hp, drum: DRUM.hp, lock: LOCK.hp }[kind];
-      room.deploy(p, kind, room.spot(p, 1.4), s.dur, now, { hp, yaw: r3(p.yaw), next: now + 700 });
-      break;
-    }
-    case 'bug':
-      room.deploy(p, 'bug', room.spot(p, 1), s.dur, now, { hp: BUG.hp, yaw: r3(p.yaw), path: [], think: 0 });
-      break;
-    case 'slam':
-      for (const [q] of room.foes(p)) {
-        const dx = q.x - p.x, dz = q.z - p.z, h = Math.hypot(dx, dz) || 1;
-        if (Math.hypot(dx, q.y - p.y, dz) > s.radius || !lineOfSight([p.x, p.y + 1, p.z], [q.x, q.y + 1, q.z])) continue;
-        push(room, q, [dx / h * 6, 6, dz / h * 6], now);
-        room.damage(q, p, s.dmg, 'slam', false, now);
-      }
-      break;
-    case 'gust':
-      for (const [q] of room.foes(p)) {
-        const v = [q.x - o[0], q.y + 1 - o[1], q.z - o[2]], l = Math.hypot(...v) || 1;
-        if (l > s.radius || (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l < 0.7 || !lineOfSight(o, chest(q))) continue;
-        const k = 14 - l * 0.5;
-        push(room, q, [d[0] * k, 5.5, d[2] * k], now);
-        room.damage(q, p, s.dmg, 'gust', false, now);
-      }
-      for (const e of room.ents.filter((e) => e.kind === 'smoke' && room.foreign(p, e))) {
-        const v = [e.x - o[0], e.z - o[2]], l = Math.hypot(...v) || 1;
-        if (l < s.radius + 3 && (v[0] * d[0] + v[1] * d[2]) / l > 0.5) room.drop(e);
-      }
-      break;
-    case 'emp':
-      for (const e of [...room.ents]) {
-        if (['shield', 'turret', 'mine', 'bug', 'lock', 'drum'].includes(e.kind) && room.foreign(p, e) && Math.hypot(e.x - p.x, e.z - p.z) <= s.radius) room.drop(e, 1);
-      }
-      for (const [q] of room.foes(p)) {
-        if (Math.hypot(q.x - p.x, q.z - p.z) > s.radius) continue;
-        for (const id of ['cloak', 'adrenaline']) if (room.has(q, id, now)) room.endBuff(q, id);
-        q.ready = q.ready.map((t) => Math.max(t, now + s.dur * 1000));
-        room.send(q, { t: 'jam', cd: q.ready.map((t) => t - now), dur: s.dur * 1000 });
-      }
-      break;
-    case 'dark':
-      for (const [q] of room.foes(p)) room.afflict(q, 'dark', s.dur * 1000, now);
-      room.give(p, 'cloak', 3000, now);
-      break;
-    case 'cloud':
-      room.deploy(p, 'smoke', aimed(o, d, s.reach), s.dur, now);
-      break;
-    case 'fogline': case 'firewall': {
-      const [first, gap, n, kind] = s.id === 'fogline' ? [5.6, 4.4, 4, 'smoke'] : [2.6, 2.6, 5, 'fire'];
-      const free = rayWorld([p.x, p.y + 0.7, p.z], [ahead.x, 0, ahead.z], first + gap * n);
-      for (let i = 0; i < n; i++) {
-        const r = Math.min(first + gap * i, free - 0.4);
-        if (i && r < first + gap * (i - 1)) break;
-        const x = clampX(p.x + ahead.x * r), z = clampZ(p.z + ahead.z * r);
-        room.timers.push({ at: now + i * 110, run: (t) => room.deploy(p, kind, { x: r2(x), y: floorAt(x, p.y + 0.8, z), z: r2(z) }, s.dur, t) });
-      }
-      break;
-    }
-    case 'blizzard':
-      room.deploy(p, 'blizzard', aimed(o, d, s.reach), s.dur, now);
-      break;
-    case 'feather': {
-      const seen = room.foes(p).map(([q]) => q).filter((q) => {
-        const v = chest(q).map((c, i) => c - o[i]), l = Math.hypot(...v) || 1;
-        return l < FEATHER.reach && (v[0] * d[0] + v[1] * d[1] + v[2] * d[2]) / l > 0.62 && room.sees(o, chest(q));
-      }).sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z));
-      if (!seen.length) return false;
-      for (let i = 0; i < FEATHER.count; i++) {
-        const q = seen[i % seen.length], fly = Math.hypot(q.x - o[0], q.z - o[2]) / FEATHER.speed * 1000;
-        room.timers.push({ at: now + i * 130, run: () => room.cast({ t: 'feather', to: q.id, by: p.id, p: o.map(r2), dur: Math.round(fly) }) });
-        room.timers.push({ at: now + i * 130 + fly, run: (t) => { if (q.alive && lineOfSight(o, chest(q))) room.damage(q, p, FEATHER.dmg, 'feather', false, t); } });
-      }
-      break;
-    }
-    case 'strike': {
-      const c = aimed(o, d, STRIKE.reach);
-      room.cast({ t: 'strike', by: p.id, team: p.team, x: c.x, z: c.z, y: floorAt(c.x, 30, c.z), dur: STRIKE.delay + STRIKE.count * STRIKE.gap });
-      for (let i = 0; i < STRIKE.count; i++) {
-        const a = Math.random() * 7, k = i ? Math.sqrt(Math.random()) * STRIKE.spread : 0;
-        const x = clampX(c.x + Math.cos(a) * k), z = clampZ(c.z + Math.sin(a) * k);
-        room.timers.push({ at: now + STRIKE.delay + i * STRIKE.gap, run: (t) => {
-          // Shells come from above, so roofs protect whoever is inside.
-          const pos = [x, floorAt(x, 30, z) + 0.05, z];
-          room.cast({ t: 'boom', id: 0, kind: 'strike', p: pos.map(r2), r: STRIKE.radius });
-          room.blast(p, pos, STRIKE.radius, STRIKE.dmg, 'strike', t);
-        } });
-      }
-      break;
-    }
-  }
-  return true;
+export function startSkill(room, p, s, o, d, k, now) {
+  if (MOVES.includes(s.id) && room.under(p, 'snare', now)) return false;
+  return USE[s.id](room, p, { s, o, d, k, now, ahead: { x: -Math.sin(p.yaw), z: -Math.cos(p.yaw) } }) !== false;
 }
 
 /** A projectile reached its end at `at`. */
 export function landed(room, n, at, now) {
-  const p = n.owner, c = PROJ[n.kind], ground = () => ({ x: at[0], y: floorAt(at[0], at[1] + 0.1, at[2]), z: at[2] });
+  const p = n.owner, c = PROJ[n.kind], ground = { x: at[0], y: floorAt(at[0], at[1] + 0.1, at[2]), z: at[2] };
   switch (n.kind) {
-    case 'molotov': room.deploy(p, 'fire', ground(), 6, now); return;
-    case 'smoke': room.deploy(p, 'smoke', ground(), 10, now); return;
-    case 'mire': room.deploy(p, 'mire', ground(), 8, now); return;
+    case 'molotov': room.deploy(p, 'fire', ground, 6, now); return;
+    case 'thorns':
+      only(room, p, 'seed');
+      room.deploy(p, 'seed', ground, 60, now, { hp: SEED.hp });
+      return;
+    case 'disc': room.deploy(p, 'disc', { x: at[0], y: r2(at[1] - DISC.h / 2), z: at[2] }, DISC.wind / 1000, now, { hp: DISC.hp }); return;
+    case 'lance':
+      room.deploy(p, 'lance', ground, LANCE.hold / 1000, now);
+      for (const [q] of room.foes(p)) {
+        if (flat(q, ground) > c.radius || Math.abs(q.y - ground.y) > LANCE.tall || !lineOfSight([ground.x, ground.y + 0.8, ground.z], chest(q))) continue;
+        tie(room, q, ground, now);
+        if (room.under(q, 'cold', now)) room.afflict(q, 'snare', COMBO.freeze, now);
+        room.damage(q, p, LANCE.dmg, 'lance', false, now);
+      }
+      return;
+    case 'keg': only(room, p, 'keg', KEG.max - 1); room.deploy(p, 'keg', ground, KEG.dur, now, { hp: KEG.hp, yaw: r3(p.yaw) }); return;
+    case 'magnet': room.deploy(p, 'magnet', ground, MAGNET.delay, now, { radius: c.radius }); return;
     case 'flash':
       for (const q of room.players.values()) {
         if (!q.alive || (q !== p && !room.hostile(p, q))) continue;
-        const e = eyeOf(q), v = at.map((k, i) => k - e[i]), l = Math.hypot(...v) || 1;
-        if (l > c.radius || !room.sees(at, e)) continue;
-        const f = dir(q.yaw, q.pitch), dot = (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / l;
-        const dur = (dot > 0.4 ? 2400 : dot > -0.2 ? 1100 : 300) * (l < 16 ? 1 : 0.7) * (q === p ? 0.5 : 1);
-        room.afflict(q, 'blind', Math.round(dur), now);
+        const { l, dot } = toward(eyeOf(q), dir(q.yaw, q.pitch), at);
+        if (l > c.radius || !room.sees(at, eyeOf(q))) continue;
+        if (q !== p && dot > -0.2) struck(room, p, q, 'flash', now);
+        room.afflict(q, 'blind', Math.round((dot > 0.4 ? 2250 : dot > -0.2 ? 1100 : 300) * (l < 16 ? 1 : 0.7) * (q === p ? 0.5 : 1)), now);
       }
       return;
-    case 'daze':
-      for (const [q] of room.foes(p)) {
-        if (Math.hypot(q.x - at[0], q.y + 0.9 - at[1], q.z - at[2]) > c.radius || !lineOfSight([at[0], at[1] + 0.15, at[2]], chest(q))) continue;
-        room.afflict(q, 'daze', 3000, now);
-        room.damage(q, p, c.dmg, 'daze', false, now);
+    case 'rocket':
+      room.blast(p, n.p, c.radius, c.dmg, 'rocket', now);
+      for (let i = 0; i < BLAZE.patches; i++) {
+        const a = i * Math.PI * 2 / BLAZE.patches, x = clampX(at[0] + Math.cos(a) * BLAZE.out), z = clampZ(at[2] + Math.sin(a) * BLAZE.out);
+        if (!lineOfSight([at[0], at[1] + 0.4, at[2]], [x, at[1] + 0.4, z])) continue;
+        room.deploy(p, 'fire', { x: r2(x), y: floorAt(x, at[1] + 0.4, z), z: r2(z) }, 6, now);
       }
+      room.deploy(p, 'volcano', ground, VOLCANO.dur, now, { next: now + 400, n: 0 });
       return;
     default: room.blast(p, n.p, c.radius, c.dmg, n.kind, now);
   }
-}
-
-/** Ground areas: how far they reach, what they do each quarter second, and whether the owner is hurt too. */
-const ZONES = {
-  fire: { r: FIRE.radius, dps: FIRE.dps, name: 'molotov', self: true },
-  mire: { r: MIRE.radius, dps: MIRE.dps, slow: true },
-  blizzard: { r: BLIZZARD.radius, dps: BLIZZARD.dps, slow: true, tall: 6 },
-};
-
-export function stepEnt(room, e, now) {
-  const p = e.owner;
-  if (now >= e.until) {
-    room.drop(e, e.kind === 'lock' ? 2 : 0);
-    if (e.kind === 'lock') for (const [q] of room.foes(p)) if (Math.hypot(q.x - e.x, q.z - e.z) < LOCK.radius) room.afflict(q, 'lock', LOCK.dur * 1000, now);
-    return;
-  }
-  const zone = ZONES[e.kind];
-  if (zone && now >= (e.next ?? 0)) {
-    e.next = now + 250;
-    for (const q of [...room.players.values()]) {
-      if (!q.alive || (q === p ? !zone.self : !room.hostile(p, q)) || (e.kind === 'fire' && passive(q) === 'bandolier')) continue;
-      if (Math.hypot(q.x - e.x, q.z - e.z) > zone.r || q.y - e.y > (zone.tall ?? 1.3) || q.y - e.y < -1.3) continue;
-      if (zone.slow) room.afflict(q, 'slow', 600, now);
-      room.damage(q, p, zone.dps / 4, zone.name ?? e.kind, false, now);
-    }
-  }
-  if (e.kind === 'drum' && now >= e.next) {
-    e.next = now + 500;
-    for (const q of allies(room, p)) {
-      if (q.alive && q.hp < AGENTS[q.agent].hp && Math.hypot(q.x - e.x, q.y - e.y, q.z - e.z) < DRUM.radius) room.healUp(q, DRUM.rate / 2);
-    }
-  }
-  if (e.kind === 'mine' && now > e.at + MINE.arm) {
-    if (!room.foes(p).some(([q]) => Math.hypot(q.x - e.x, q.y - e.y, q.z - e.z) < MINE.trigger)) return;
-    burst(room, e, MINE.radius, MINE.dmg, now);
-  }
-  if (e.kind === 'turret' && now >= e.next) turret(room, e, now);
-  if (e.kind === 'bug') bug(room, e, now);
-}
-
-function burst(room, e, radius, dmg, now) {
-  const at = [e.x, e.y + 0.15, e.z];
-  room.drop(e);
-  room.cast({ t: 'boom', id: 0, kind: e.kind, p: at.map(r2), r: radius });
-  if (e.kind === 'bug') for (const [q] of room.foes(e.owner)) if (Math.hypot(q.x - e.x, q.z - e.z) < radius) room.afflict(q, 'slow', 2500, now);
-  room.blast(e.owner, at, radius, dmg, e.kind, now);
-}
-
-function turret(room, e, now) {
-  const p = e.owner, o = [e.x, e.y + 0.95, e.z];
-  let foe = null, fd = TURRET.range;
-  for (const [q] of room.foes(p)) {
-    const d = Math.hypot(q.x - e.x, q.z - e.z);
-    if (d < fd && !room.has(q, 'cloak', now) && room.sees(o, chest(q))) { foe = q; fd = d; }
-  }
-  e.next = now + (foe ? TURRET.every : 200);
-  if (!foe) return;
-  const j = () => (Math.random() - 0.5) * 0.05;
-  const yaw = Math.atan2(-(foe.x - e.x), -(foe.z - e.z)), pitch = Math.atan2(foe.y + 1.1 - o[1], fd);
-  const r = room.trace(p, o, dir(yaw + j(), pitch + j()), room.foes(p)), v = dir(yaw, pitch);
-  room.cast({ t: 'tshot', id: e.id, e: [...o.map((c, i) => r2(c + v[i] * r.dist)), r.kind] });
-  if (r.ent) room.hurtEnt(r.ent, TURRET.dmg, p);
-  if (r.hit) room.damage(r.hit, p, TURRET.dmg, 'turret', false, now);
-}
-
-/** The hunting robot: runs along the ground to the closest enemy it can reach. */
-function bug(room, e, now) {
-  const foes = room.foes(e.owner).map(([q]) => q).sort((a, b) => Math.hypot(a.x - e.x, a.z - e.z) - Math.hypot(b.x - e.x, b.z - e.z));
-  const q = foes[0];
-  if (!q) return;
-  if (Math.hypot(q.x - e.x, q.y - e.y, q.z - e.z) < BUG.trigger && now > e.at + 400) { burst(room, e, BUG.radius, BUG.dmg, now); return; }
-  if (now > e.think) {
-    e.think = now + 450;
-    e.path = findPath(e, q);
-    if (e.path.length > 1) e.path.shift();
-  }
-  while (e.path.length && Math.hypot(e.path[0][0] - e.x, e.path[0][1] - e.z) < 0.35) e.path.shift();
-  const to = e.path[0] ?? [q.x, q.z], dx = to[0] - e.x, dz = to[1] - e.z, l = Math.hypot(dx, dz);
-  if (l < 0.05) return;
-  const k = Math.min(1, (BUG.speed * TICK_MS / 1000) / l), x = e.x + dx * k, z = e.z + dz * k;
-  if (overlaps(x, e.y + 0.4, z, 0.3, 0.18)) { e.think = 0; return; }
-  e.x = x;
-  e.z = z;
-  e.y = floorAt(x, e.y + 0.45, z);
-  e.yaw = Math.atan2(-dx, -dz);
 }

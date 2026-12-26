@@ -15,6 +15,7 @@ import { LiveLink } from './net/live';
 import { Match, type Player, type RoomInfo } from './match/match';
 import { Net } from './net/net';
 import { Pipeline } from './render/pipeline';
+import { preload } from './render/preload';
 import { LEVELS, Quality } from './render/quality';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
 import { loadGuns } from './weapons/guns';
@@ -108,6 +109,8 @@ async function boot() {
       if (wanted === id) { wanted = ''; ui.failed(() => scenery(id)); }
     }
   }
+  /** Kept until the next time: the shaders of its outline go when the last soldier that uses them does. */
+  let model: Soldier | null = null;
   /** Draws one of everything once, so nothing has to be prepared in the middle of a fight. */
   function warm() {
     if (!world.id) return;
@@ -115,14 +118,19 @@ async function boot() {
     g.position.copy(at);
     s.root.position.copy(at);
     s.reveal(true);
-    g.traverse((o) => { o.frustumCulled = false; });
     world.scene.add(g, s.root);
+    // Everything counts as in view, or the parts of the map behind the camera would be loaded the first time somebody turns around.
+    const culled: THREE.Object3D[] = [];
+    world.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
     if (!cam.position.lengthSq()) stage.update(0.016);
     world.update(cam);
     match.vm.setAgent(ui.agent);
     view.draw(cam, true);
+    for (const o of culled) o.frustumCulled = true;
     g.removeFromParent();
-    s.dispose();
+    s.root.removeFromParent();
+    model?.dispose();
+    model = s;
     renderer.info.reset();
   }
 
@@ -207,7 +215,7 @@ async function boot() {
     players.clear();
     for (const p of m.players as Player[]) players.set(p.id, p);
     applyRoom(m.room);
-    for (const e of m.ents) match.things.add({ t: 'ea', e }, e.by !== me && (m.room.mode === 'ffa' || e.team !== players.get(me)!.team));
+    for (const e of m.ents) match.things.add({ t: 'ea', e }, e.by !== me && (m.room.mode === 'ffa' || e.team !== players.get(me)!.team), e.by === me);
     if (wantBots) {
       for (let i = 0; i < wantBots; i++) net.send({ t: 'bot', add: true });
       wantBots = 0;
@@ -225,7 +233,7 @@ async function boot() {
   net.on('pl', (m) => { players.delete(m.id); match.forget(m.id); refresh(); });
   net.on('board', (m) => {
     room.score = match.score = m.score;
-    for (const [id, k, d, a] of m.ps) { const p = players.get(id); if (p) Object.assign(p, { k, d, a }); }
+    for (const [id, k, d, a, u] of m.ps) { const p = players.get(id); if (p) Object.assign(p, { k, d, a, u }); }
   });
   net.on('end', (m) => {
     room = m.room;
@@ -286,7 +294,7 @@ async function boot() {
     if (!world.id) return;
     frames++;
     if (now - since > 500) { ui.fps(Math.round((frames * 1000) / (now - since)), `${LEVELS[quality.level].name.toLowerCase()} ${Math.round(quality.scale * 100)}%`); frames = 0; since = now; }
-    quality.frame(raw);
+    quality.frame(raw, !match.active || !match.alive);
     renderer.info.reset();
     if (match.active) {
       match.update(dt);
@@ -306,7 +314,10 @@ async function boot() {
   ready = true;
   net.connect();
   await scenery(ui.map);
-  for (const id of IDS) { await loadAgents([id]).catch((e) => console.warn(String(e))); await new Promise((f) => setTimeout(f, 60)); }
+  for (const id of IDS) {
+    await loadAgents([id]).then(() => { const s = new Soldier(id, FOE); preload(renderer, s.root); s.dispose(); }).catch((e) => console.warn(String(e)));
+    await new Promise((f) => setTimeout(f, 60));
+  }
 }
 
 boot().catch((e) => {

@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+/** How many waves can run over the map at once. */
+export const SWEEPS = 6;
+const slots = <T>(n: number, make: () => T) => Array.from({ length: n }, make);
 /** What every map material shares: one set of values, changed once per frame. */
 export const shared = {
   lightmap: { value: null as THREE.Texture | null },
@@ -22,6 +25,12 @@ export const shared = {
   fogSpan: { value: new THREE.Vector2(60, 300) },
   lampPos: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
   lampCol: { value: [0, 1, 2, 3].map(() => new THREE.Color()) },
+  /** Where a wave started and how far its front has got. */
+  sweepAt: { value: slots(SWEEPS, () => new THREE.Vector4()) },
+  /** Which way it runs (x, z), half its width (0: to all sides) and the length of its trail. */
+  sweepWay: { value: slots(SWEEPS, () => new THREE.Vector4()) },
+  /** Its colour and strength (0: no wave). */
+  sweepCol: { value: slots(SWEEPS, () => new THREE.Vector4()) },
 };
 
 const VERT = `
@@ -72,6 +81,7 @@ uniform sampler2DShadow moveMap; uniform float moveTexel; varying vec4 vMove;
 #endif
 uniform vec3 sunDir, sunCol, skyLow, skyMid, skyTop, fogColor; uniform vec2 fogSpan;
 uniform vec4 lampPos[4]; uniform vec3 lampCol[4];
+uniform vec4 sweepAt[SWEEPS], sweepWay[SWEEPS], sweepCol[SWEEPS];
 #ifdef MAPPED
 uniform sampler2D map;
 #endif
@@ -88,6 +98,25 @@ vec3 mirror(vec3 r, float rough){
   return mix(c, skyMid * .8, rough * .6);
 }
 float lum(vec3 c){ return dot(c, vec3(.2126, .7152, .0722)); }
+// The front of a wave is a line with the spikes of a waveform behind it, then rings that thin out.
+vec3 swept(vec3 c){
+  for (int i = 0; i < SWEEPS; i++) {
+    float power = sweepCol[i].a; if (power <= 0.) continue;
+    vec3 d = vP - sweepAt[i].xyz; vec4 way = sweepWay[i]; float s, x;
+    if (way.z > 0.) {
+      s = dot(d.xz, way.xy); x = dot(d.xz, vec2(-way.y, way.x)) * 1.6;
+      power *= smoothstep(way.z, way.z - .3, abs(x) / 1.6) * smoothstep(3.2, 1., abs(d.y));
+    } else { s = length(d); x = atan(d.z, d.x) * 9.; }
+    float b = sweepAt[i].w - s, q = b / way.w; if (b < 0. || q > 1.) continue;
+    float spike = .2 + 1.1 * abs(sin(x * 3.1) * .6 + sin(x * 7.3 + 1.) * .4) * min(1., s * .3), fade = (1. - q) * (1. - q);
+    // The tail only stains what it passes over; the lines themselves are light.
+    vec3 hue = sweepCol[i].rgb;
+    c = mix(c, (c * 1.6 + .05) * hue, fade * .75 * power);
+    c = mix(c, hue * .8, (smoothstep(spike, spike * .55, b) * .55 + smoothstep(.72, .97, sin(sqrt(q) * 26.)) * fade * .5) * power);
+    c = mix(c, hue + .55, smoothstep(.1, .05, b) * power);
+  }
+  return c;
+}
 void main(){
   vec4 a = vec4(vTint.rgb, 1.); float rough = vTint.a;
 #ifdef MAPPED
@@ -176,6 +205,7 @@ void main(){
   float al2 = .16 + .5 * pow(1. - abs(dot(normalize(vN), normalize(cameraPosition - vP))), 3.);
   a.a = al2;
 #endif
+  c = swept(c);
   float fd = length(cameraPosition - vP);
   c = mix(c, fogColor, clamp((fd - fogSpan.x) / (fogSpan.y - fogSpan.x), 0., 1.));
   gl_FragColor = vec4(c, a.a);
@@ -187,7 +217,7 @@ const METAL: Record<string, number> = { metal: 0.9, paint: 0.1 };
 export interface Look { baked?: boolean; map?: THREE.Texture | null; bumps?: THREE.Texture | null; moving: boolean; soft: boolean }
 
 export function mapMaterial(kind: string, o: Look) {
-  const defines: Record<string, string> = {};
+  const defines: Record<string, string> = { SWEEPS: String(SWEEPS) };
   if (o.baked) defines.BAKED = '';
   if (o.map) defines.MAPPED = '';
   if (o.bumps) defines.BUMPS = '';

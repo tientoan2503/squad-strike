@@ -8,12 +8,9 @@ export let HALF = MAP.half;
 /** @type {Box[]} */
 export let BOXES = MAP.boxes;
 export let SPAWNS = MAP.spawns;
-/** Walls raised during a match. They stop people and bullets like any other box. @type {Box[]} */
-export let SOLIDS = [];
 
-/** Selects the map and the raised walls that every function below works with. */
-export function useMap(id, solids = SOLIDS) {
-  SOLIDS = solids;
+/** Selects the map that every function below works with. */
+export function useMap(id) {
   if (MAP.id === id || !Object.hasOwn(MAPS, id)) return;
   MAP = MAPS[id];
   ({ half: HALF, boxes: BOXES, spawns: SPAWNS } = MAP);
@@ -41,7 +38,6 @@ export function rayWorld(o, d, maxDist = 300) {
   let best = maxDist;
   if (d[1] < -1e-9) best = Math.min(best, Math.max(0, -o[1] / d[1]));
   for (const b of BOXES) best = Math.min(best, rayBox(o, d, b.min, b.max));
-  for (const b of SOLIDS) best = Math.min(best, rayBox(o, d, b.min, b.max));
   return best;
 }
 
@@ -53,11 +49,9 @@ export function lineOfSight(a, b) {
 }
 
 export function overlaps(x, y, z, h, r = PLAYER.r) {
-  for (const list of [BOXES, SOLIDS]) {
-    for (const b of list) {
-      if (x + r > b.min[0] && x - r < b.max[0] && z + r > b.min[2] && z - r < b.max[2]
-        && y + h > b.min[1] && y < b.max[1]) return b;
-    }
+  for (const b of BOXES) {
+    if (x + r > b.min[0] && x - r < b.max[0] && z + r > b.min[2] && z - r < b.max[2]
+      && y + h > b.min[1] && y < b.max[1]) return b;
   }
   return null;
 }
@@ -113,7 +107,7 @@ function subMove(p, v, dt, h) {
 
 /** Advances a projectile {p:[3], v:[3]} by one fixed step and reports whether it touched anything. Same code on server and client, so both see the same bounce. */
 export const NADE_DT = 1 / 60;
-export function stepNade(n, grav = 18) {
+export function stepNade(n, grav = 18, lively = false) {
   const r = 0.08;
   let touched = false;
   n.v[1] -= grav * NADE_DT;
@@ -122,17 +116,17 @@ export function stepNade(n, grav = 18) {
     n.p[i] += n.v[i] * NADE_DT;
     const [x, y, z] = n.p;
     let hit = y - r < 0;
-    for (const list of [BOXES, SOLIDS]) {
-      for (const b of list) {
-        if (hit) break;
-        hit = x + r > b.min[0] && x - r < b.max[0] && y + r > b.min[1] && y - r < b.max[1] && z + r > b.min[2] && z - r < b.max[2];
-      }
+    for (const b of BOXES) {
+      if (hit) break;
+      hit = x + r > b.min[0] && x - r < b.max[0] && y + r > b.min[1] && y - r < b.max[1] && z + r > b.min[2] && z - r < b.max[2];
     }
     if (!hit) continue;
     touched = true;
     n.p[i] = old;
-    n.v[i] *= -0.4;
-    for (let j = 0; j < 3; j++) if (j !== i) n.v[j] *= 0.75;
+    // What comes down on the ground stays about there; off a wall it flies on.
+    const keep = lively ? 1 : i === 1 && n.v[1] < 0 ? 0.15 : 0.75;
+    n.v[i] *= lively ? -1 : -0.4;
+    for (let j = 0; j < 3; j++) if (j !== i) n.v[j] *= keep;
   }
   return touched;
 }
@@ -144,23 +138,4 @@ export function rayShield(o, d, s, size) {
   const lo = [rx * c + rz * n, o[1] - s.y, -rx * n + rz * c];
   const ld = [d[0] * c + d[2] * n, d[1], -d[0] * n + d[2] * c];
   return rayBox(lo, ld, [-size.w / 2, 0, -size.t / 2], [size.w / 2, size.h, size.t / 2]);
-}
-
-/** Where a raised wall stands: in front of the player, turned to the nearest of the two axes. */
-export function wallBox(x, y, z, yaw, size) {
-  const across = Math.abs(Math.sin(yaw)) > Math.abs(Math.cos(yaw)); // looking along x, so the wall runs along z
-  const w = (across ? size.t : size.w) / 2, d = (across ? size.w : size.t) / 2;
-  return { min: [x - w, y, z - d], max: [x + w, y + size.h, z + d], k: 'wall' };
-}
-/** End of a blink or the anchor of a grapple: as far along the view as there is room to stand. */
-export function landing(o, d, reach, feet) {
-  const far = Math.min(reach, rayWorld(o, d, reach) - 0.45);
-  for (let r = far; r > 1; r -= 0.35) {
-    const x = o[0] + d[0] * r, z = o[2] + d[2] * r, y0 = Math.max(0, o[1] + d[1] * r);
-    if (Math.abs(x) > HALF.x - PLAYER.r || Math.abs(z) > HALF.z - PLAYER.r) continue;
-    const y = Math.max(0, y0 + 0.1 - rayWorld([x, y0 + 0.1, z], [0, -1, 0], 30)) + EPS;
-    if (y > feet + 6 || overlaps(x, y, z, PLAYER.h)) continue;
-    return [x, y, z];
-  }
-  return null;
 }
