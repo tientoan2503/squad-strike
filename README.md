@@ -57,10 +57,15 @@ Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-art
 - `worker/index.js`: server khi chạy trên Cloudflare, bọc `Hub` trong một Durable Object.
 - `src/audio/`: âm thanh 3D. `engine.ts` lo hướng, khoảng cách, tường chặn và tiếng vang của từng bản đồ; `surface.ts` tìm mặt sàn dưới chân cho tiếng bước. Nghe thử ở `/dev/sound.html` khi chạy `npm run dev`.
 - `src/live.ts`: đường truyền qua artifact. `src/match.ts`: điều khiển và vòng lặp trận. `src/quality.ts`: các mức chất lượng.
-- `art/`: script Blender dựng hình. `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng, `sounds.sh` tải và cắt tiếng (cần ffmpeg có libopus). Kết quả nằm trong `public/`.
+- `art/`: script Blender dựng hình. `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng, `sounds.sh` tải và cắt tiếng (cần ffmpeg có libopus và bsdtar). Kết quả nằm trong `public/`.
 
 Sửa khối va chạm trong `shared/maps.js` thì phải chạy lại `art/maps.py` cho bản đồ đó, nếu không hình và va chạm sẽ lệch nhau.
 
 ## Nguồn
 
-Vật liệu: Poly Haven (CC0). Tiếng bước chân: Impact Sounds của Kenney (CC0). Cơ thể gốc: Human Base Meshes của Blender Studio (CC0). Font: Big Shoulders Display, Be Vietnam Pro (OFL).
+Vật liệu: Poly Haven (CC0). Cơ thể gốc: Human Base Meshes của Blender Studio (CC0). Font: Big Shoulders Display, Be Vietnam Pro (OFL).
+
+Âm thanh, tất cả là bản thu thật:
+
+- Tiếng súng: The Free Firearm Sound Library của Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney (CC0, opengameart.org).
+- Bước chân: giày boot thu trên từng loại nền, từ freesound.org, đều CC0. sturmankin: bê tông, gạch men, sàn gỗ, thảm. Nox_Sound: đá, sỏi, cỏ, kể cả tiếng nhảy và tiếp đất. BlondPanda: sàn thép rỗng của một thang máy cũ, dùng cho container và xe. SoftDistortionFX: lưới sắt. florianreichelt: gỗ rỗng, dùng cho thùng gỗ. NachtmahrTV: lội vũng nước.

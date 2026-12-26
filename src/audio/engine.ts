@@ -2,8 +2,8 @@ import { MAP, lineOfSight, rayWorld } from '../../shared/map.js';
 import { load, save } from '../store';
 
 export type V3 = { x: number; y: number; z: number };
-/** Where one sound plays: the node to feed and the moment it starts. */
-export interface Voice { to: AudioNode; t: number }
+/** Where one sound plays: the node to feed, the moment it starts, and how far away it is (0 for the player's own). */
+export interface Voice { to: AudioNode; t: number; d: number }
 /**
  * How a kind of sound carries: full loudness within ref metres, then falling as 1/distance, faded out by range.
  * late: it arrives at the speed of sound. wet: how much of it the room echoes. cap: a group and how many of it may play at once.
@@ -15,7 +15,7 @@ const SPEED_OF_SOUND = 343;
 const ROOMS: Record<string, [number, number, number]> = {
   depot: [1.4, 2600, 0.5], market: [1.1, 3400, 0.45], mill: [2.6, 2000, 0.85], citadel: [1.8, 2800, 0.55], lab: [1.3, 4000, 0.7],
 };
-const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+export const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
 export class Engine {
   ctx: AudioContext | null = null;
@@ -40,9 +40,16 @@ export class Engine {
     comp.threshold.value = -16;
     comp.knee.value = 6;
     comp.ratio.value = 5;
+    // The compressor reacts in milliseconds; this catches the first crack of a close rifle that would clip before it does.
+    const limit = c.createDynamicsCompressor();
+    limit.threshold.value = -2;
+    limit.knee.value = 0;
+    limit.ratio.value = 20;
+    limit.attack.value = 0.001;
+    limit.release.value = 0.1;
     this.out = c.createGain();
     this.out.gain.value = this.volume;
-    this.out.connect(comp).connect(c.destination);
+    this.out.connect(comp).connect(limit).connect(c.destination);
     this.room = c.createConvolver();
     this.echo = c.createGain();
     this.room.connect(this.echo).connect(this.out);
@@ -102,7 +109,7 @@ export class Engine {
     if (pan.positionX) { pan.positionX.value = p.x; pan.positionY.value = p.y; pan.positionZ.value = p.z; } else pan.setPosition(p.x, p.y, p.z);
     f.connect(dry).connect(pan).connect(this.out);
     f.connect(send).connect(this.room);
-    return { to: f, t: c.currentTime + (r.late ? d / SPEED_OF_SOUND : 0) };
+    return { to: f, t: c.currentTime + (r.late ? d / SPEED_OF_SOUND : 0), d };
   }
   /** A sound the player makes: in both ears, and echoed by the room like any other. */
   own(wet = 0.3): Voice | null {
@@ -112,10 +119,16 @@ export class Engine {
     send.gain.value = wet;
     g.connect(this.out);
     g.connect(send).connect(this.room);
-    return { to: g, t: c.currentTime };
+    return { to: g, t: c.currentTime, d: 0 };
   }
   /** Interface sounds: no place, no echo. */
-  flat(): Voice | null { return this.ctx && { to: this.out, t: this.ctx.currentTime }; }
+  flat(): Voice | null { return this.ctx && { to: this.out, t: this.ctx.currentTime, d: 0 }; }
+  /** A voice behind its own volume control, so a later sound can cut it short. */
+  sub(v: Voice) {
+    const g = this.ctx!.createGain();
+    g.connect(v.to);
+    return { ...v, to: g, gain: g.gain };
+  }
 
   play(v: Voice, buffer: AudioBuffer, gain: number, rate = 1) {
     const c = this.ctx!, s = c.createBufferSource(), g = c.createGain();
@@ -124,6 +137,7 @@ export class Engine {
     g.gain.value = gain;
     s.connect(g).connect(v.to);
     s.start(v.t);
+    return s;
   }
   hiss(v: Voice, o: { f: number; f2?: number; q?: number; type?: BiquadFilterType; g: number; d: number; a?: number; at?: number }) {
     const c = this.ctx!, t = v.t + (o.at ?? 0), s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();

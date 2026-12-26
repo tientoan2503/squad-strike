@@ -1,4 +1,4 @@
-import { Engine, type Reach, type V3, type Voice } from './engine';
+import { Engine, smooth, type Reach, type V3, type Voice } from './engine';
 import { Bank } from './samples';
 import { surfaceAt } from './surface';
 
@@ -6,7 +6,7 @@ type Pos = V3 | null;
 export type Gait = 'walk' | 'run' | 'jump' | 'land';
 
 const R = {
-  shot: { ref: 10, range: 180, late: true, wet: 0.8, cap: ['shot', 24] },
+  shot: { ref: 10, range: 180, late: true, wet: 0.8, cap: ['shot', 32] },
   boom: { ref: 14, range: 200, late: true, wet: 1, cap: ['boom', 8] },
   bang: { ref: 12, range: 120, late: true, wet: 0.8 },
   skill: { ref: 7, range: 70, wet: 0.6, cap: ['skill', 16] },
@@ -15,17 +15,32 @@ const R = {
   lock: { ref: 14, range: 90, wet: 0.5 },
   incoming: { ref: 20, range: 150, wet: 0.4 },
 } satisfies Record<string, Reach>;
-/** How far each kind of footstep carries (m), how loud it is, and the pitch range of its takes. */
-const GAITS: Record<Gait, { range: number; g: number; rate: [number, number] }> = {
-  walk: { range: 28, g: 0.55, rate: [0.9, 1] },
-  run: { range: 44, g: 1, rate: [0.98, 1.1] },
-  jump: { range: 22, g: 0.6, rate: [1, 1.1] },
-  land: { range: 38, g: 1, rate: [0.85, 0.95] },
+/** How far each kind of footstep carries (m), how loud it is, and how much its takes vary in pitch and loudness. */
+const GAITS: Record<Gait, { range: number; g: number; rate: [number, number]; vary: number }> = {
+  walk: { range: 28, g: 0.33, rate: [0.95, 1.03], vary: 0.2 },
+  run: { range: 44, g: 0.6, rate: [0.97, 1.05], vary: 0.2 },
+  jump: { range: 22, g: 0.36, rate: [1, 1.05], vary: 0.2 },
+  // A landing sounds the same every time on the same ground.
+  land: { range: 38, g: 0.75, rate: [1, 1], vary: 0 },
+};
+/**
+ * Each gun: loudness, playback speed of its recordings (below 1 is heavier), how much of the far recording rolls
+ * behind the player's own shot, and the synthesised stand-in (body pitch, crack brightness, tail length) for when
+ * the recordings have not loaded.
+ */
+const GUNS: Record<string, { g: number; rate: number; echo: number; synth: [number, number, number] }> = {
+  ar: { g: 1.2, rate: 1, echo: 0.2, synth: [150, 5200, 0.2] }, smg: { g: 1, rate: 1, echo: 0.2, synth: [190, 6000, 0.12] },
+  sniper: { g: 1.8, rate: 1, echo: 0.5, synth: [85, 4200, 0.75] }, lmg: { g: 1.35, rate: 0.92, echo: 0.2, synth: [125, 4300, 0.2] },
+  shotgun: { g: 1.7, rate: 1, echo: 0.3, synth: [95, 3300, 0.42] }, pdw: { g: 1, rate: 1.04, echo: 0.2, synth: [210, 7000, 0.13] },
+  br: { g: 1.5, rate: 1, echo: 0.3, synth: [112, 4400, 0.3] }, dmr: { g: 1.7, rate: 1, echo: 0.35, synth: [122, 5400, 0.42] },
+  pistol: { g: 0.95, rate: 1, echo: 0.2, synth: [205, 5600, 0.13] }, turret: { g: 0.6, rate: 1.25, echo: 0, synth: [260, 7600, 0.08] },
 };
 
 class Sound {
   private e = new Engine();
   private bank = new Bank();
+  /** The last shot of each shooter, so the next one can cut its tail. */
+  private lastShot = new Map<string | number, { gain: AudioParam; takes: AudioScheduledSourceNode[] }>();
   get volume() { return this.e.volume; }
   get heard() { return this.e.heard; }
 
@@ -37,17 +52,32 @@ class Sound {
   private hiss(v: Voice | null, o: Parameters<Engine['hiss']>[1]) { if (v) this.e.hiss(v, o); }
   private tone(v: Voice | null, o: Parameters<Engine['tone']>[1]) { if (v) this.e.tone(v, o); }
 
-  shot(w: string, at: Pos) {
-    // body pitch, crack brightness, tail length, loudness
-    const [f, hi, tail, g] = ({
-      ar: [150, 5200, 0.2, 0.8], smg: [190, 6000, 0.12, 0.6], sniper: [85, 4200, 0.75, 1.3], lmg: [125, 4300, 0.2, 0.85],
-      shotgun: [95, 3300, 0.42, 1.2], pdw: [210, 7000, 0.13, 0.62], br: [112, 4400, 0.3, 0.98], dmr: [122, 5400, 0.42, 1],
-      pistol: [205, 5600, 0.13, 0.68], turret: [260, 7600, 0.08, 0.35],
-    } as Record<string, number[]>)[w] ?? [150, 5000, 0.2, 0.7];
-    const d = at ? this.e.at(at, R.shot, tail + 0.1) : this.e.own(0.45), k = at ? 1 : 0.62, j = 0.94 + Math.random() * 0.12;
-    this.hiss(d, { f: hi * j, f2: 500, g: g * k, d: 0.06 });
-    this.hiss(d, { f: 1500 * j, f2: 120, g: g * k * 0.55, d: tail });
-    this.tone(d, { f: f * 2.3 * j, f2: f * 0.5, g: g * k * 0.95, d: 0.09 + tail * 0.12, type: 'triangle' });
+  /**
+   * A gunshot. Close by it is the sharp near recording; with distance it turns into the mid-distance one, with its
+   * echo off the surroundings. A shooter's next shot cuts the tail of the last, so automatic fire stays clear.
+   */
+  shot(w: string, at: Pos, shooter: string | number = 'me') {
+    // Counted as playing only until a next shot is likely to cut it, so bursts are not dropped.
+    const gun = GUNS[w] ?? GUNS.ar, v = at ? this.e.at(at, R.shot, 0.3) : this.e.own(0.45);
+    if (!v) return;
+    const s = this.e.sub(v), near = this.bank.pick(`gun-${w}-near`), far = this.bank.pick(`gun-${w}-far`), takes: AudioScheduledSourceNode[] = [];
+    const last = this.lastShot.get(shooter);
+    if (last) {
+      last.gain.setTargetAtTime(0, s.t, 0.03);
+      for (const t of last.takes) t.stop(s.t + 0.15);
+    }
+    this.lastShot.set(shooter, { gain: s.gain, takes });
+    if (near && far) {
+      const rate = gun.rate * (0.97 + Math.random() * 0.06);
+      const n = at ? 1 - smooth((v.d - 15) / 35) : 1, f = at ? smooth((v.d - 5) / 25) : gun.echo;
+      if (n > 0.01) takes.push(this.e.play(s, near.buffer, near.gain * gun.g * n, rate));
+      if (f > 0.01) takes.push(this.e.play(s, far.buffer, far.gain * gun.g * f, rate));
+      return;
+    }
+    const [f, hi, tail] = gun.synth, g = gun.g * (at ? 0.65 : 0.4), j = 0.94 + Math.random() * 0.12;
+    this.e.hiss(s, { f: hi * j, f2: 500, g, d: 0.06 });
+    this.e.hiss(s, { f: 1500 * j, f2: 120, g: g * 0.55, d: tail });
+    this.e.tone(s, { f: f * 2.3 * j, f2: f * 0.5, g: g * 0.95, d: 0.09 + tail * 0.12, type: 'triangle' });
   }
   boom(at: Pos, k = 1) {
     const d = this.where(at, R.boom, 1.2);
@@ -60,17 +90,11 @@ class Sound {
     const o = GAITS[gait];
     const v = own ? this.e.own(0.08) : this.e.at({ x: at.x, y: at.y + 0.3, z: at.z }, { ref: 3, range: o.range, wet: 0.5, cap: ['step', 12] }, 0.5);
     if (!v) return;
-    const g = o.g * (own ? 0.2 : 1), rate = () => o.rate[0] + Math.random() * (o.rate[1] - o.rate[0]);
-    const take = this.bank.pick(`step-${surfaceAt(at.x, at.y, at.z)}`);
-    if (take) this.e.play(v, take.buffer, take.gain * g * (0.85 + Math.random() * 0.3), rate());
+    const g = o.g * (own ? 0.2 : 1), on = surfaceAt(at.x, at.y, at.z);
+    const take = gait === 'land' ? this.bank.pick(`land-${on}`) : (gait === 'run' && this.bank.pick(`run-${on}`)) || this.bank.pick(`step-${on}`);
+    const rate = o.rate[0] + Math.random() * (o.rate[1] - o.rate[0]), loud = 1 - o.vary / 2 + Math.random() * o.vary;
+    if (take) this.e.play(v, take.buffer, take.gain * g * loud, rate);
     else this.e.hiss(v, { f: 700 + Math.random() * 350, f2: 160, g: 0.2 * g, d: 0.07, a: 0.004 });
-    const thud = gait === 'land' && this.bank.pick('land');
-    if (thud) this.e.play(v, thud.buffer, thud.gain * g, rate());
-  }
-  hit(head: boolean, kill: boolean) {
-    const v = this.e.flat();
-    this.tone(v, { f: head ? 1900 : 1150, f2: head ? 1500 : 850, g: 0.2, d: 0.05, type: 'square' });
-    if (kill) { this.tone(v, { f: 620, f2: 640, g: 0.3, d: 0.1, type: 'triangle', at: 0.05 }); this.tone(v, { f: 930, f2: 940, g: 0.3, d: 0.2, type: 'triangle', at: 0.12 }); }
   }
   hurt() { const v = this.e.flat(); this.hiss(v, { f: 900, f2: 200, g: 0.5, d: 0.12 }); this.tone(v, { f: 130, f2: 60, g: 0.5, d: 0.12 }); }
   click(at: Pos = null, f = 2200, delay = 0) { this.hiss(this.where(at, R.mech, delay + 0.1), { f, q: 5, type: 'bandpass', g: 0.5, d: 0.035, at: delay }); }

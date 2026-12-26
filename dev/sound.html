@@ -18,8 +18,9 @@
   <p>Kéo chuột trên bản đồ để di chuyển bạn (tam giác), lăn chuột hoặc A/D để quay. Shift + bấm để đặt tâm vòng đi của người kia.</p>
   <div class="row"><select id="map"></select></div>
   <div class="row" id="gaits"><button data-g="walk">Đi bộ</button><button data-g="run" class="on">Chạy</button><button data-g="stop">Đứng</button></div>
-  <label>Bán kính <input id="radius" type="range" min="3" max="45" value="12"><span id="rv">12 m</span></label>
-  <div class="row"><button data-s="ar">Bắn AR</button><button data-s="sniper">Bắn tỉa</button><button data-s="boom">Nổ</button><button data-s="land">Tiếp đất</button></div>
+  <label>Bán kính <input id="radius" type="range" min="3" max="100" value="12"><span id="rv">12 m</span></label>
+  <div class="row"><select id="gun"></select><button data-s="one">Bắn 1 phát</button><button data-s="burst">Xả loạt</button></div>
+  <div class="row"><button data-s="boom">Nổ</button><button data-s="land">Tiếp đất</button></div>
   <pre id="read"></pre>
 </div>
 <div id="start">Bấm để bật âm thanh</div>

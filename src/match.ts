@@ -287,14 +287,14 @@ export class Match {
       if (m.v >= 100 && this.charge < 100 && this.alive) { sound.full(); this.hud.note(`${this.agent.skills[3].name} đã sẵn sàng, bấm X`); }
       this.charge = m.v;
     });
-    on('hm', (m) => { this.hud.hit(!!m.head, !!m.kill, m.dmg, m.part); sound.hit(!!m.head, !!m.kill); });
+    on('hm', (m) => { this.hud.hit(!!m.head, !!m.kill, m.dmg, m.part); });
     on('shot', (m) => {
       const r = this.remotes.get(m.id);
       if (!r) return;
       r.s.fire();
       const from = r.s.muzzleWorld(V());
       this.fx.muzzle(from, m.w === 'shotgun' || m.w === 'sniper' ? 0.8 : 0.5);
-      sound.shot(m.w, from);
+      sound.shot(m.w, from, m.id);
       if (WEAPONS[m.w]?.bolt) sound.bolt(from, WEAPONS[m.w].bolt!);
       for (const e of m.e) this.impact(from, e, m.x ? 0x9f7bff : undefined);
       if (this.hostile(m.id) && AGENTS[r.s.agent].passive.id !== 'silent') this.pings.set(m.id, performance.now() + 1500);
@@ -303,7 +303,7 @@ export class Match {
       const from = this.things.aimTurret(m.id, m.e);
       if (!from) return;
       this.fx.muzzle(from, 0.35);
-      sound.shot('turret', from);
+      sound.shot('turret', from, `turret${m.id}`);
       this.impact(from, m.e);
     });
     on('rl', (m) => { const r = this.remotes.get(m.id); if (r) { r.s.startReload(m.d); sound.reload(r.s.root.position, m.d); } });
