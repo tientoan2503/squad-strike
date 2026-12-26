@@ -13,6 +13,14 @@ Game bắn súng 3D nhiều người chơi trên trình duyệt: 10 nhân vật 
 
 Terminal in ra địa chỉ LAN để mọi người mở bằng Chrome hoặc Edge. Đổi cổng: `PORT=9000 npm run play`.
 
+**Qua Internet (Cloudflare, miễn phí).** Trang game và server trận đấu cùng chạy trên Cloudflare Workers: file tĩnh lấy từ `dist/`, còn `worker/index.js` chạy `server/hub.js` trong một Durable Object. Cấu hình nằm ở `wrangler.jsonc`.
+
+    npx wrangler login    # lần đầu
+    npm run deploy        # build rồi tải lên, in ra địa chỉ https://squad-strike.<tên-tài-khoản>.workers.dev
+    npm run cf:dev        # chạy thử trên máy ở http://localhost:8787
+
+Gói miễn phí cho Durable Object 100.000 request mỗi ngày. Cứ 20 tin người chơi gửi lên tính là 1 request, nên đủ khoảng 2 giờ trận 10 người mỗi ngày, lâu hơn nếu có bot thay người. Hết quota thì phải đợi tới 7 giờ sáng (00:00 UTC). Tải trang không tính vào quota.
+
 ## Chế độ
 
 - **Đấu đội:** ai thích nhân vật nào thì chọn, đội hạ đủ 40 địch trước thì thắng.
@@ -45,7 +53,8 @@ Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-art
 
 - `shared/config.js`: chỉ số súng, nhân vật, kỹ năng, luật thắng. `shared/hit.js`: vùng trúng đạn trên người.
 - `shared/maps.js`: khối va chạm của 5 bản đồ. `shared/map.js`: va chạm và tia ngắm, dùng chung cho server và client.
-- `server/hub.js`: phòng và người chơi, dùng chung cho cả LAN lẫn artifact. `server/room.js`: luật trận. `server/skills.js`: kỹ năng. `server/bots.js`: bot.
+- `server/hub.js`: phòng và người chơi, dùng chung cho LAN, artifact và Cloudflare. `server/room.js`: luật trận. `server/skills.js`: kỹ năng. `server/bots.js`: bot.
+- `worker/index.js`: server khi chạy trên Cloudflare, bọc `Hub` trong một Durable Object.
 - `src/live.ts`: đường truyền qua artifact. `src/match.ts`: điều khiển và vòng lặp trận. `src/quality.ts`: các mức chất lượng.
 - `art/`: script Blender dựng hình. `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng. Kết quả nằm trong `public/`.
 
