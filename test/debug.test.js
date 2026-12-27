@@ -1,0 +1,64 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Hub } from '../server/hub.js';
+import * as debug from '../server/debug.js';
+import { AGENTS, WEAPONS } from '../shared/config.js';
+
+/** One person against three bots, on a fake clock. */
+function match(t, options) {
+  let now = 1e6;
+  t.mock.method(Date, 'now', () => now);
+  const hub = new Hub(options), c = hub.connect({ readyState: 1, send() {} });
+  c.receive({ t: 'join', name: 'A', agent: 'loi' });
+  for (let i = 0; i < 3; i++) c.receive({ t: 'bot', add: true });
+  c.receive({ t: 'start' });
+  const room = [...hub.rooms.values()][0], me = room.humans[0];
+  return { room, me, send: (m) => c.receive({ t: 'dbg', ...m }), now: () => now, run: (ms) => { for (const end = now + ms; now < end;) { now += 50; hub.tick(now); } } };
+}
+
+test('the normal server ignores test commands', (t) => {
+  const { room, me, send } = match(t);
+  send({ set: { god: true, freeze: true }, do: 'ult' });
+  assert.deepEqual([me.cheat, room.cheat, me.ult], [{}, {}, 0]);
+});
+
+test('god mode, endless ammo and skills', (t) => {
+  const { room, me, send, now, run } = match(t, { debug });
+  send({ set: { god: true, ammo: true, cd: true, freeze: true } });
+  me.protectUntil = 0;
+  room.damage(me, [...room.players.values()].find((p) => p.team !== me.team), 999, 'ar', false, now());
+  assert.equal(me.hp, AGENTS.loi.hp);
+  me.ammo = [0, 0]; me.nades = 0; me.ready = [1e9, 1e9, 1e9, 1e9];
+  run(50);
+  assert.deepEqual([me.ammo[0], me.ready, me.ult], [WEAPONS.ar.mag, [0, 0, 0, 0], 100]);
+  assert.ok(me.nades > 0);
+});
+
+test('frozen bots stand still, can be fetched, and an endless match goes on', (t) => {
+  const { room, me, send, run } = match(t, { debug });
+  send({ set: { freeze: true, endless: true } });
+  send({ do: 'front' });
+  const foes = [...room.players.values()].filter((p) => p.bot && p.team !== me.team), at = foes.map((b) => [b.x, b.z]);
+  for (const b of foes) assert.ok(Math.hypot(b.x - me.x, b.z - me.z) < 7.1);
+  run(3000);
+  assert.deepEqual(foes.map((b) => [b.x, b.z]), at);
+  room.endsAt = 0;
+  run(100);
+  assert.equal(room.phase, 'play');
+  send({ set: { endless: false } });
+  room.endsAt = 0;
+  run(100);
+  assert.equal(room.phase, 'end');
+});
+
+test('changing agent on the spot', (t) => {
+  const { me, send, run } = match(t, { debug }), at = [me.x, me.z];
+  send({ set: { cd: true } });
+  run(50);
+  send({ do: 'agent', agent: 'sen' });
+  assert.deepEqual([me.agent, me.x, me.z, me.hp], ['sen', ...at, AGENTS.sen.hp]);
+  run(50);
+  assert.deepEqual([me.ult, me.ultSent], [100, 100]);
+  send({ do: 'agent', agent: 'constructor' });
+  assert.equal(me.agent, 'sen');
+});

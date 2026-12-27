@@ -28,7 +28,8 @@ function serve(req, res) {
 }
 
 const ips = Object.values(os.networkInterfaces()).flat().filter((i) => i.family === 'IPv4' && !i.internal).map((i) => i.address);
-const hub = new Hub({ lan: ips.map((ip) => `http://${ip}:${PORT}`) });
+const debug = process.env.GAME_DEBUG === '1' ? await import('./debug.js') : null;
+const hub = new Hub({ lan: ips.map((ip) => `http://${ip}:${PORT}`), debug });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
 
 wss.on('connection', (ws) => {

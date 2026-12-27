@@ -37,11 +37,19 @@ Ctrl đi kèm W là lệnh đóng tab của trình duyệt. Chơi toàn màn hì
 
 ## Phát triển
 
-    npm run dev              # server ở 8080, giao diện ở 5173, tự cập nhật khi sửa mã
-    npm test                 # luật chơi, kỹ năng, sát thương theo bộ phận
+    npm run dev              # giao diện ở 5173, server riêng ở 8090 (đổi bằng GAME_PORT), tự cập nhật khi sửa mã
+    npm test                 # luật chơi, kỹ năng, sát thương theo bộ phận, lệnh debug
     npm run build:artifact   # tạo dist-artifact/: index.html cùng agents/, guns/, maps/, tex/
 
 Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-artifact/` và giữ nguyên đường dẫn.
+
+### Công cụ dev
+
+Chạy `npm run dev` rồi mở `http://localhost:5173/dev/` để xem nhân vật và chỉnh dáng, hoặc `http://localhost:5173/?try=loi` để vào phòng tập có bảng debug. Hướng dẫn đầy đủ: [dev/README.md](dev/README.md).
+
+Chỉ `npm run dev` có các công cụ này. Khi đang chạy dev, ai cùng mạng LAN mở trang cũng dùng được lệnh debug.
+
+### Mã nguồn
 
 - `shared/config.js`: chỉ số súng, nhân vật, kỹ năng, luật thắng. `shared/hit.js`: vùng trúng đạn trên người.
 - `shared/maps.js`: khối va chạm của 5 bản đồ. `shared/map.js`: va chạm và tia ngắm, dùng chung cho server và client.

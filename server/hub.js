@@ -4,7 +4,9 @@ import { MAPS, MAP_IDS } from '../shared/maps.js';
 
 /** Rooms and the people in them, independent of how messages travel. Runs in Node and in a browser tab. */
 export class Hub {
-  constructor({ lan = [], slack = 1 } = {}) {
+  /** debug: the module server/debug.js, on the dev server only. */
+  constructor({ lan = [], slack = 1, debug = null } = {}) {
+    this.debug = debug;
     this.rooms = new Map();
     this.lan = lan;
     this.slack = slack;
@@ -62,6 +64,7 @@ export class Hub {
         case 'lock': room.lock(me); break;
         case 'bot': if (room.host === me.id && room.phase !== 'pick') m.add ? room.addBot() : room.removeBot(); break;
         case 'start': if (room.host === me.id) room.start(); break;
+        case 'dbg': this.debug?.command(room, me, m, now); break;
       }
     };
     const close = () => {
@@ -75,7 +78,7 @@ export class Hub {
 
   tick(now) {
     for (const r of this.rooms.values()) {
-      try { r.tick(now); } catch (e) { console.error('Room', r.code, e); }
+      try { this.debug?.tend(r); r.tick(now); } catch (e) { console.error('Room', r.code, e); }
     }
   }
 }

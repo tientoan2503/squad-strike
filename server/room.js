@@ -35,6 +35,7 @@ export class Room {
     this.score = { red: 0, blue: 0 };
     this.endsAt = 0;
     this.host = 0;
+    this.cheat = {}; // set by server/debug.js only: freeze (bots stand still), endless (the match does not end)
   }
 
   get humans() { return [...this.players.values()].filter((p) => !p.bot); }
@@ -83,6 +84,7 @@ export class Room {
       ready: [0, 0, 0, 0], buffs: {}, fx: {}, armor: 0, armorUntil: 0, ult: 0, ultSent: 0, freeUntil: 0, freeCap: 12,
       kills: 0, deaths: 0, assists: 0, streak: 0, multi: 0, lastKill: 0,
       hurtBy: new Map(), hist: [], brain: bot ? newBrain() : null,
+      cheat: {}, // set by server/debug.js only: god, ammo, cd
     };
     this.players.set(p.id, p);
     if (!bot && !this.players.has(this.host)) this.host = p.id;
@@ -448,7 +450,7 @@ export class Room {
   }
 
   damage(q, by, dmg, wid, head, now, part) {
-    if (!q.alive || this.phase !== 'play' || dmg <= 0) return;
+    if (!q.alive || this.phase !== 'play' || dmg <= 0 || q.cheat.god) return;
     if (now < q.protectUntil && by !== q) { this.send(by, { t: 'hm', id: q.id, dmg: 0 }); return; }
     if (now > q.armorUntil) q.armor = 0;
     const soaked = Math.min(q.armor, dmg);
@@ -627,7 +629,7 @@ export class Room {
   sees(a, b) { return lineOfSight(a, b) && !this.inSmoke(a, b); }
 
   finish(now) {
-    if (this.phase !== 'play') return;
+    if (this.phase !== 'play' || this.cheat.endless) return;
     this.phase = 'end';
     this.endsAt = now + END_MS;
     this.clear();
@@ -650,10 +652,14 @@ export class Room {
       this.pushState();
     }
     if (this.phase !== 'play') return;
-    if (now >= this.endsAt) { this.finish(now); return; }
+    if (now >= this.endsAt) {
+      if (!this.cheat.endless) { this.finish(now); return; }
+      this.endsAt = now + MATCH_MS;
+      this.pushState();
+    }
     for (const p of [...this.players.values()]) {
       if (!p.alive) { if (now >= p.respawnAt) this.spawn(p, now); continue; }
-      if (p.brain) { this.settleReload(p, now); thinkBot(this, p, now); }
+      if (p.brain) { this.settleReload(p, now); if (!this.cheat.freeze) thinkBot(this, p, now); }
       this.regen(p, now);
       this.charge(p, ULT.second * TICK_MS / 1000);
     }
