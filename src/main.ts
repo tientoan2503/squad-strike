@@ -338,7 +338,11 @@ async function boot() {
     if (room.phase === 'pick') ui.draftCount((match.endsAt - net.now()) / 1000);
     draw(stage.camera, false);
   });
-  if (import.meta.env.DEV) Object.assign(window, { ss: { match, net, stage, world, players, quality, room: () => room, renderer, MAPS } });
+  if (import.meta.env.DEV) {
+    const ss = { match, net, stage, world, players, quality, room: () => room, me: () => me, renderer, MAPS };
+    Object.assign(window, { ss });
+    (await import('../dev/debug')).attach(ss);
+  }
 
   /* ---------- First load: one map and one agent, the rest while the menu is open ---------- */
   await loadAgents([ui.agent], () => {}).catch(() => {});

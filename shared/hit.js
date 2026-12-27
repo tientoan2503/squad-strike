@@ -2,8 +2,21 @@
 import { F, PLAYER } from './config.js';
 import { rayBox } from './map.js';
 
-/** Heights of hip, waist and shoulders above the feet, standing and crouched. */
-const UP = { hip: 0.82, waist: 1.08, top: 1.44 }, LOW = { hip: 0.4, waist: 0.62, top: 0.96 };
+/** The solid parts of a body, from hip, waist and shoulder height above the feet. x is the player's right, -z where they look. */
+const shape = (eye, hip, waist, top) => ({
+  head: { at: [0, eye, 0], r: PLAYER.headR },
+  boxes: [
+    ['chest', [-0.22, waist, -0.19], [0.22, top, 0.19]],
+    ['belly', [-0.21, hip, -0.18], [0.21, waist, 0.18]],
+    ['leg', [-0.22, 0, -0.24], [0.22, hip, 0.24]],
+  ],
+  arms: [
+    ['arm', [-0.36, waist - 0.1, -0.42], [-0.22, top, 0.14]],
+    ['arm', [0.22, waist - 0.1, -0.42], [0.36, top, 0.14]],
+  ],
+});
+/** Standing and crouched. Also drawn by the dev tools. */
+export const BODY = { up: shape(PLAYER.eye, 0.82, 1.08, 1.44), low: shape(PLAYER.eyeCrouch, 0.4, 0.62, 0.96) };
 
 /**
  * s: {x, y, z, yaw, f}. Returns {dist, part} or null.
@@ -14,14 +27,12 @@ export function rayPlayer(o, d, s) {
   // Far from the line of fire, which is almost always.
   const px = dx + d[0] * along, pz = dz + d[2] * along;
   if (along < -1 || px * px + pz * pz > 4) return null;
-  const c = Math.cos(-(s.yaw ?? 0)), n = Math.sin(-(s.yaw ?? 0)), low = s.f & (F.CROUCH | F.SLIDE), h = low ? LOW : UP;
+  const c = Math.cos(-(s.yaw ?? 0)), n = Math.sin(-(s.yaw ?? 0)), b = s.f & (F.CROUCH | F.SLIDE) ? BODY.low : BODY.up;
   const O = [dx * c + dz * n, dy, -dx * n + dz * c], D = [d[0] * c + d[2] * n, d[1], -d[0] * n + d[2] * c];
-  let dist = raySphere(O, D, [0, low ? PLAYER.eyeCrouch : PLAYER.eye, 0], PLAYER.headR), part = 'head';
-  const box = (name, min, max) => { const t = rayBox(O, D, min, max); if (t < dist) { dist = t; part = name; } };
-  box('chest', [-0.22, h.waist, -0.19], [0.22, h.top, 0.19]);
-  box('belly', [-0.21, h.hip, -0.18], [0.21, h.waist, 0.18]);
-  box('leg', [-0.22, 0, -0.24], [0.22, h.hip, 0.24]);
-  if (dist === Infinity) for (const x of [-1, 1]) box('arm', x < 0 ? [-0.36, h.waist - 0.1, -0.42] : [0.22, h.waist - 0.1, -0.42], x < 0 ? [-0.22, h.top, 0.14] : [0.36, h.top, 0.14]);
+  let dist = raySphere(O, D, b.head.at, b.head.r), part = 'head';
+  const box = ([name, min, max]) => { const t = rayBox(O, D, min, max); if (t < dist) { dist = t; part = name; } };
+  b.boxes.forEach(box);
+  if (dist === Infinity) b.arms.forEach(box);
   return dist === Infinity ? null : { dist, part };
 }
 

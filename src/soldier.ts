@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { AGENTS, F } from './defs';
 import { Light, Mood, Rig, basis, bodyMaterial, kitOf, outlineMaterial, own, relight, skin, whenKit, type Kit, type Probe } from './agentmesh';
 import { buildGun, type Gun } from './guns';
+/** One full set of numbers per stance and per movement, in metres and radians. `all` is for everyone; `own` holds the sets some agents do their own way. Tuned with the sliders on /dev/. */
+import POSES from './pose.json';
 
 export { loadAgents } from './agentmesh';
 export type { Probe } from './agentmesh';
@@ -58,6 +60,16 @@ export function holdArm(rig: Rig, i: number, shoulder: THREE.Vector3, grip: THRE
   rig.limb('fore' + i, el, wrist, front);
 }
 
+/** Numbers for the legs. They also follow a fall, which bends the knees. */
+const LEGS = ['feet', 'stagger', 'dip', 'hipBack'];
+export type Stances = typeof POSES.all;
+const PARTS = Object.keys(POSES.all.idle) as (keyof Stances['idle'])[];
+/** Numbers of the steps, which only movements have. They multiply the built-in stride. */
+const STEPS = ['stride', 'lift', 'bob', 'sway'] as const;
+/** Someone aiming in the air or in a slide holds these the way they do when standing. */
+const AIMED = PARTS.filter((n) => /^(gun|elbow|head)/.test(n));
+const OWN: Record<string, Partial<Stances> | undefined> = POSES.own;
+
 export interface Pose { vx: number; vz: number; pitch: number; flags: number }
 
 export class Soldier {
@@ -78,6 +90,9 @@ export class Soldier {
   relaxed = 0;
   private phase = Math.random() * 6;
   private c = { crouch: 0, ads: 0, sprint: 0, air: 0, slide: 0, speed: 0, dx: 0, dz: 1, chill: 0, rim: 0 };
+  /** The stance right now: a blend of the sets in POSES. */
+  private stance = { ...POSES.all.idle };
+  private step = { stride: 1, lift: 1, bob: 1, sway: 1 };
   private kick = 0;
   private reload = { t: 0, d: 0 };
   private dead = -1;
@@ -248,11 +263,22 @@ export class Soldier {
     const j = rig.joints, b = rig.bone;
     const moving = Math.min(1, c.speed / 2.5), breathe = Math.sin(this.time * 1.7) * 0.004;
     const deadK = this.dead >= 0 ? Math.min(1, this.dead) : 0;
-    const crouch = Math.max(c.crouch, c.slide * 1.25, deadK * 0.5);
-    const drop = -0.015 - crouch * 0.37 - c.air * 0.02 + breathe - 0.02 * moving + Math.abs(Math.sin(this.phase)) * 0.035 * moving;
-    const hipZ = -0.05 * crouch - c.slide * 0.1;
-    const lean = 0.05 + c.crouch * 0.24 + c.sprint * 0.26 - c.slide * 0.55 + c.dz * moving * 0.05;
-    const twist = -0.5 * (1 - c.sprint * 0.6) * (1 - this.relaxed * 0.6), sway = Math.sin(this.phase) * 0.06 * moving;
+    const crouch = Math.max(c.crouch, deadK * 0.5);
+    const st = this.stance, step = this.step, sprint = c.sprint * (1 - c.ads), mix = (a: number, b: number, k: number) => a + (b - a) * k;
+    const { rest, idle, ads, crouch: squat, crouchAds, run, back, side, sprint: dash, aimWalk, sneak, sneakAds, air, slide } = { ...POSES.all, ...OWN[this.agent] };
+    // Turning from forwards to backwards passes through sideways.
+    const fore = Math.max(0, c.dz) ** 2, aft = Math.max(0, -c.dz) ** 2, walk = (n: keyof typeof run) => run[n] * fore + back[n] * aft + side[n] * (1 - fore - aft);
+    for (const n of PARTS) {
+      const up = mix(mix(mix(idle[n], walk(n), moving), mix(ads[n], aimWalk[n], moving), c.ads), dash[n], sprint);
+      const down = mix(mix(squat[n], sneak[n], moving), mix(crouchAds[n], sneakAds[n], moving), c.ads);
+      const ground = mix(mix(up, down, LEGS.includes(n) ? crouch : c.crouch), rest[n], this.relaxed), aimed = AIMED.includes(n) ? c.ads : 0;
+      st[n] = mix(mix(ground, mix(air[n], ads[n], aimed), c.air), mix(slide[n], ads[n], aimed), c.slide);
+    }
+    for (const n of STEPS) step[n] = mix(mix(mix(mix(walk(n), aimWalk[n], c.ads), dash[n], sprint), mix(sneak[n], sneakAds[n], c.ads), c.crouch), 1, Math.max(c.air, c.slide));
+    const drop = -st.dip + breathe - 0.02 * moving + Math.abs(Math.sin(this.phase)) * 0.035 * step.bob * moving;
+    const hipZ = -st.hipBack;
+    const lean = st.lean + c.dz * moving * 0.05;
+    const twist = -st.twist, sway = Math.sin(this.phase) * 0.06 * step.sway * moving;
 
     const { hips, torso, head } = b;
     hips.position.set(0, j.waist[1] + drop, hipZ);
@@ -262,23 +288,27 @@ export class Soldier {
     torso.updateMatrix();
     const onTorso = (p: readonly number[], out: THREE.Vector3) => out.set(p[0] - j.waist[0], p[1] - j.waist[1], p[2] - j.waist[2]).applyMatrix4(torso.matrix);
     onTorso(j.neck, head.position);
-    head.rotation.set(-s.pitch * 0.85 + c.ads * 0.05, -this.relaxed * 0.12, -c.ads * 0.12, 'YXZ');
+    // The body faces +z, so its right is -x.
+    head.position.x -= st.headSide;
+    head.position.y -= st.headDrop;
+    head.position.z += st.headOut;
+    head.rotation.set(-s.pitch * 0.85 + st.headNod, -st.headTurn, st.headTilt, 'YXZ');
     this.head.set(0, 0.13, 0.02).applyQuaternion(head.quaternion).add(head.position);
 
     /* Gun: held in a frame at shoulder height that follows the aim, not the torso twist. */
     const mid = T1.set(0, (j.shoulder[0][1] + j.shoulder[1][1]) / 2 - j.waist[1], 0).applyMatrix4(torso.matrix);
-    const g = this.gun.group, pistol = this.weapon === 'pistol', low = Math.max(c.sprint * (1 - c.ads), this.relaxed), r = this.reload;
+    const g = this.gun.group, pistol = this.weapon === 'pistol', low = Math.max(sprint, this.relaxed), r = this.reload;
     if (r.d) { r.t += dt; if (r.t >= r.d) r.d = 0; }
     const rk = r.d ? Math.sin(Math.min(1, r.t / r.d) * Math.PI) : 0;
     const off = T2.set(
-      -0.1 + c.ads * 0.045 + low * 0.03 + (pistol ? 0.05 : 0),
-      -0.115 + c.ads * 0.075 - low * 0.12 - rk * 0.03,
-      (pistol ? 0.40 : 0.24) + c.ads * 0.03 - this.kick * 0.045 - low * 0.02,
+      -st.gunSide + (pistol ? 0.05 : 0),
+      -st.gunDrop - rk * 0.03,
+      st.gunOut + (pistol ? 0.16 : 0) - this.kick * 0.045,
     );
-    const aim = -s.pitch * (1 - low * 0.7) + low * 0.55 - this.kick * 0.05 + deadK * 0.9 + rk * -0.25;
+    const aim = -s.pitch * (1 - low * 0.7) + st.gunPitch - this.kick * 0.05 + deadK * 0.9 + rk * -0.25;
     off.applyAxisAngle(AX.set(1, 0, 0), aim);
     g.position.copy(mid).add(off);
-    g.rotation.set(-aim, Math.PI + low * 0.75, rk * 0.5 + low * 0.25, 'YXZ');
+    g.rotation.set(-aim, Math.PI + st.gunTurn, rk * 0.5 + st.gunRoll, 'YXZ');
     g.updateMatrix();
     const home = magHome(this.weapon), out = r.d ? Math.max(0, Math.sin((r.t / r.d) * Math.PI * 1.25)) : 0;
     this.gun.mag.position.set(home.x, home.y - out * 0.16, home.z);
@@ -290,24 +320,24 @@ export class Soldier {
         grip.copy(this.gun.gripL);
         if (out > 0) grip.lerp(T3.set(home.x, home.y - 0.04 - out * 0.16, home.z), Math.min(1, out * 2));
       }
-      holdArm(rig, i, onTorso(j.shoulder[i], T1), grip, g.matrix, T3.set(side * (i ? 0.55 : 0.95), -1, -0.25).normalize(), gripOf(i, out > 0 ? '' : this.weapon));
+      holdArm(rig, i, onTorso(j.shoulder[i], T1), grip, g.matrix, T3.set(side * (i ? st.elbowLeft : st.elbowRight), -1, -0.25).normalize(), gripOf(i, out > 0 ? '' : this.weapon));
     }
 
     /* Legs */
-    const stride = Math.min(0.42, 0.1 + c.speed * 0.062) * moving, lift = Math.min(0.2, 0.06 + c.speed * 0.022) * moving, sole = j.ankle[0][1];
+    const stride = Math.min(0.42, 0.1 + c.speed * 0.062) * step.stride * moving, lift = Math.min(0.2, 0.06 + c.speed * 0.022) * step.lift * moving, sole = j.ankle[0][1];
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, ph = this.phase + (i ? Math.PI : 0);
       const hip = T1.set(j.hip[i][0] - j.waist[0], j.hip[i][1] - j.waist[1], j.hip[i][2] - j.waist[2]).applyQuaternion(hips.quaternion).add(hips.position);
-      const swing = Math.cos(ph) * stride, up = Math.max(0, -Math.sin(ph)) * lift, stance = side * 0.1 * (1 - moving) + crouch * side * 0.15;
-      const foot = T2.set(side * (0.125 + crouch * 0.05) + c.dx * swing, sole + up, stance + c.dz * swing - 0.02);
-      foot.lerp(T3.set(side * 0.13, hips.position.y - 0.74 + side * 0.08, side * 0.14 - 0.08), c.air * 0.8);
-      foot.lerp(T3.set(side * 0.13, 0.12, i ? 0.72 : 0.3), c.slide);
+      const swing = Math.cos(ph) * stride, up = Math.max(0, -Math.sin(ph)) * lift, stance = side * st.stagger;
+      const foot = T2.set(side * st.feet + c.dx * swing, sole + up, stance + c.dz * swing - 0.02);
+      foot.lerp(T3.set(side * air.feet, hips.position.y - 0.74 + air.footUp + side * air.split, side * air.stagger + air.footOut), c.air * 0.8);
+      foot.lerp(T3.set(side * slide.feet, slide.footUp + side * slide.split, side * slide.stagger + slide.footOut), c.slide);
       const knee = bend(hip, foot, rig.len.thigh, rig.len.shin, T3.set(side * 0.22, 0, 1), T4), front = T3.set(side * 0.2, 0.15, 1);
       rig.limb('thigh' + i, hip, knee, front);
       rig.limb('shin' + i, knee, foot, front);
       const ft = b['foot' + i];
       ft.position.copy(foot);
-      ft.rotation.set(up * 2.2 + c.air * 0.5 - c.slide * 0.7, side * 0.16 + (i ? 0.05 : -0.15), 0);
+      ft.rotation.set(up * 2.2 + c.air * air.toe + c.slide * slide.toe, side * 0.16 + (i ? 0.05 : -0.15), 0);
     }
     rig.settle();
 
