@@ -5,25 +5,33 @@ import first from './pose-first.json';
 
 type Stance = keyof Stances;
 /** Movements have a few numbers more than stances: how they step, or where the feet go off the ground. */
-type Part = keyof Stances['idle'] | keyof Stances['run'] | keyof Stances['air'];
+type Part = keyof Stances['idle'] | keyof Stances['run'] | keyof Stances['air'] | keyof Stances['fpIdle'] | keyof Stances['fpQ'] | keyof Stances['restBack'];
 type Numbers = Record<Part, number>;
 /** all: for everyone. own: the stances an agent does its own way, which win over `all`. */
 interface Poses { all: Record<Stance, Numbers>; own: Record<string, Partial<Record<Stance, Numbers>>> }
 const live = data as unknown as Poses, origin = first as unknown as Poses['all'];
 const GROUPS: [string, [Part, string, number, number][]][] = [
   ['Chân', [['feet', 'Dang rộng', 0.03, 0.4], ['stagger', 'Chân trước, chân sau', -0.3, 0.5], ['dip', 'Hạ thấp người, gập gối', -0.02, 0.65], ['hipBack', 'Đẩy hông ra sau', -0.15, 0.35]]],
-  ['Bước chân', [['stride', 'Sải chân dài', 0, 2], ['lift', 'Nhấc chân cao', 0, 3], ['bob', 'Người nhún lên xuống', 0, 4], ['sway', 'Lắc hông', 0, 4]]],
+  ['Bước chân', [['stride', 'Sải chân dài', 0, 2], ['lift', 'Nhấc chân cao', 0, 3], ['bob', 'Người nhún lên xuống', 0, 4], ['sway', 'Lắc hông', 0, 4], ['turn', 'Xoay hông theo hướng đi', 0, 1.5]]],
   ['Bàn chân', [['footOut', 'Đưa ra trước', -0.5, 0.9], ['footUp', 'Nhấc lên', -0.15, 0.5], ['split', 'Chân trái cao hơn', -0.3, 0.3], ['toe', 'Chúc mũi chân xuống', -1.3, 1.3]]],
   ['Thân', [['lean', 'Ngả trước', -0.4, 1], ['twist', 'Xoay vai', -0.6, 1.3]]],
   ['Súng', [['gunSide', 'Sang phải', -0.15, 0.3], ['gunDrop', 'Hạ xuống', -0.1, 0.4], ['gunOut', 'Đẩy ra trước', 0.05, 0.5], ['gunPitch', 'Chúc nòng xuống', -0.4, 1.3], ['gunTurn', 'Quay nòng sang trái', -0.5, 1.5], ['gunRoll', 'Lật nghiêng súng', -0.8, 0.8]]],
-  ['Tay', [['elbowRight', 'Khuỷu phải xoè ra', -1.5, 3], ['elbowLeft', 'Khuỷu trái xoè ra', -1.5, 3]]],
+  ['Khuỷu tay', [['elbowRight', 'Khuỷu phải xoè ra', -1.5, 3], ['elbowLeft', 'Khuỷu trái xoè ra', -1.5, 3]]],
   ['Đầu', [['headTilt', 'Nghiêng sang phải', -0.6, 0.6], ['headNod', 'Cúi xuống', -0.5, 0.7], ['headTurn', 'Quay mặt sang phải', -0.7, 0.7], ['headSide', 'Đưa sang phải', -0.08, 0.08], ['headDrop', 'Rụt cổ', -0.03, 0.06], ['headOut', 'Vươn ra trước', -0.05, 0.08]]],
+  ['Chỗ để súng', [['holdSide', 'Sang phải', -0.4, 0.6], ['holdUp', 'Nâng lên', -0.7, 0.4], ['holdOut', 'Ra trước', -0.5, 0.6], ['holdPitch', 'Dựng nòng ← → chúc nòng', -3, 3], ['holdTilt', 'Nghiêng cả súng', -1.6, 1.6], ['holdRoll', 'Xoay quanh nòng', -3, 3]]],
+  ['Tay phải', [['rightSide', 'Ra ngoài', -0.4, 0.5], ['rightUp', 'Nâng lên', -0.6, 0.4], ['rightOut', 'Ra trước', -0.4, 0.5], ['rightPitch', 'Hất bàn tay lên', -1.5, 3], ['rightTurn', 'Xoay cổ tay', -3, 3], ['rightRoll', 'Xoè ra ngoài', -1.5, 1.5]]],
+  ['Tay trái', [['leftSide', 'Ra ngoài', -0.4, 0.5], ['leftUp', 'Nâng lên', -0.6, 0.4], ['leftOut', 'Ra trước', -0.4, 0.5], ['leftPitch', 'Hất bàn tay lên', -1.5, 3], ['leftTurn', 'Xoay cổ tay', -3, 3], ['leftRoll', 'Xoè ra ngoài', -1.5, 1.5]]],
+  ['Vị trí súng', [['viewSide', 'Sang phải', -0.1, 0.4], ['viewDrop', 'Hạ xuống', -0.2, 0.6], ['viewOut', 'Đẩy ra xa', 0.1, 0.8], ['viewPitch', 'Dựng nòng ← → chúc nòng', -1.55, 0.9], ['viewTurn', 'Quay nòng sang trái', -0.8, 1.2], ['viewRoll', 'Nghiêng sang trái', -1, 1], ['viewBob', 'Nhún khi đi', 0, 4]]],
+  ['Cánh tay', [['viewElbowRight', 'Khuỷu phải xoè ra', -1, 3], ['viewElbowLeft', 'Khuỷu trái xoè ra', -1, 3], ['viewShoulder', 'Vai hạ thấp', 0.1, 0.7]]],
+  ['Tay tung', [['castSide', 'Sang phải', -0.5, 0.4], ['castUp', 'Đưa lên cao', -0.4, 0.3], ['castOut', 'Vươn ra xa', 0.2, 0.9], ['castReach', 'Rời khỏi súng', 0, 1], ['castTime', 'Thời gian cả động tác, giây', 0.15, 1.5]]],
+  ['Bàn tay', [['castPitch', 'Ngửa bàn tay lên', -1.5, 1.5], ['castTurn', 'Quay sang trái', -1.5, 1.5], ['castRoll', 'Lật nghiêng', -1.5, 1.5], ['castElbow', 'Khuỷu xoè ra', -1, 3]]],
+  ['Súng khi tung', [['castGunDrop', 'Hạ xuống', -0.2, 0.5], ['castGunPitch', 'Dựng nòng ← → chúc nòng', -1.55, 0.9], ['castGunTurn', 'Quay nòng sang trái', -1.2, 1.2], ['castGunRoll', 'Nghiêng sang trái', -1.2, 1.2]]],
 ];
 
-/** agents, names: what to call the agents and stances. Returns the function that points the sliders at an agent and a stance. */
-export function tuner(agents: Record<string, string>, names: Record<Stance, string>) {
+/** agents: their names. all: every stance and movement. title: what one of them is called for an agent. Returns the function that points the sliders at an agent and a stance. */
+export function tuner(agents: Record<string, string>, all: Stance[], title: (s: Stance, a: string) => string) {
   const $ = (id: string) => document.getElementById(id)!, btn = (id: string) => $(id) as HTMLButtonElement;
-  const all = Object.keys(names) as Stance[], partsOf = (s: Stance) => Object.keys(live.all[s]) as Part[], shown: (() => void)[] = [];
+  const partsOf = (s: Stance) => Object.keys(live.all[s]) as Part[], shown: (() => void)[] = [];
   let saved = structuredClone(live), who = Object.keys(agents)[0], at: Stance = 'idle';
 
   const of = (p: Poses, a = who, s = at): Numbers => p.own[a]?.[s] ?? p.all[s];
@@ -51,11 +59,11 @@ export function tuner(agents: Record<string, string>, names: Record<Stance, stri
   function refresh(text?: string) {
     keep();
     for (const f of shown) f();
-    const open = all.filter((s) => changed(s)), own = !!saved.own[who]?.[at], name = agents[who], stance = names[at];
-    for (const s of all) document.querySelector(`#stances [data-id=${s}], #moves [data-id=${s}]`)!.textContent = names[s] + (open.includes(s) ? ' •' : '');
+    const open = all.filter((s) => changed(s)), own = !!saved.own[who]?.[at], name = agents[who], stance = title(at, who);
+    for (const s of all) document.querySelector<HTMLElement>(`#pick [data-id=${s}]`)!.textContent = title(s, who) + (open.includes(s) ? ' •' : '');
     for (const a in agents) $('agents').querySelector(`[data-id=${a}]`)!.textContent = agents[a] + (all.some((s) => changed(s, a)) ? ' •' : '');
-    $('what').textContent = `Chỉnh ${stance}`;
-    $('whose').textContent = `${name} đang dùng số ${own ? 'riêng' : 'chung'} cho ${stance}.`;
+    $('what').textContent = `${name}: ${stance}`;
+    $('whose').textContent = own ? 'Đang dùng số riêng' : 'Đang dùng số chung';
     btn('mine').disabled = !open.length;
     btn('mine').textContent = `Chỉ ${name}`;
     btn('everyone').disabled = !open.length && !own;
@@ -63,15 +71,24 @@ export function tuner(agents: Record<string, string>, names: Record<Stance, stri
     btn('undo').disabled = !changed();
     btn('undo').textContent = `Bỏ mọi thay đổi của ${stance}`;
     btn('first').textContent = `Đưa cả ${stance} về số gốc`;
-    $('saved').textContent = text ?? (open.length ? `${name} chưa lưu: ${open.map((s) => names[s]).join(', ')}.` : '');
+    $('saved').textContent = text ?? (open.length ? `${name} chưa lưu: ${open.map((s) => title(s, who)).join(', ')}.` : '');
   }
 
+  /* One part of the body at a time. The chosen one stays when moving on to another stance that has it. */
+  let part = '';
+  const has = (rows: (typeof GROUPS)[number][1]) => rows.some(([k]) => k in live.all[at]);
+  shown.push(() => { if (!GROUPS.some(([n, rows]) => n === part && has(rows))) part = GROUPS.find(([, rows]) => has(rows))![0]; });
   for (const [name, rows] of GROUPS) {
-    const box = document.createElement('details'), head = document.createElement('summary');
-    head.textContent = name;
-    box.open = name === 'Chân';
-    box.append(head);
-    shown.push(() => { box.hidden = !rows.some(([k]) => k in live.all[at]); });
+    const box = document.createElement('div'), tab = document.createElement('button');
+    tab.setAttribute('role', 'tab');
+    tab.onclick = () => { part = name; refresh(); };
+    $('tabs').append(tab);
+    shown.push(() => {
+      tab.hidden = !has(rows);
+      box.hidden = part !== name;
+      tab.setAttribute('aria-selected', String(part === name));
+      tab.textContent = name + (rows.some(([k]) => of(live)[k] !== of(saved)[k]) ? ' •' : '');
+    });
     for (const [key, label, min, max] of rows) {
       const row = document.createElement('div'), title = document.createElement('span'), reset = document.createElement('button'), out = document.createElement('output'), i = document.createElement('input');
       row.className = 'tune';
@@ -97,13 +114,10 @@ export function tuner(agents: Record<string, string>, names: Record<Stance, stri
     }
     $('tune').append(box);
   }
-  const copy = document.createElement('select'), line = document.createElement('p');
-  copy.setAttribute('aria-label', 'Chép số từ chỗ khác');
+  const copy = $('copy') as HTMLSelectElement;
   copy.onchange = () => { const [a, s] = copy.value.split(' '); if (a) change(fitting(of(live, a, s as Stance))); refresh(); copy.value = ''; };
-  line.append(copy);
-  $('tune').append(line);
 
-  const sure = (what: string) => !changed() || confirm(`${what}? Số chưa lưu của ${agents[who]} ở ${names[at]} sẽ mất.`);
+  const sure = (what: string) => !changed() || confirm(`${what}? Số chưa lưu của ${agents[who]} ở ${title(at, who)} sẽ mất.`);
   btn('undo').onclick = () => { if (sure('Bỏ mọi thay đổi')) { change(of(saved)); refresh(); } };
   btn('first').onclick = () => { if (sure('Đưa tất cả về số gốc')) { change(origin[at]); refresh(); } };
 
@@ -132,7 +146,7 @@ export function tuner(agents: Record<string, string>, names: Record<Stance, stri
     store(next, done, `Đã lưu số chung.${others.length ? ` ${others.join(', ')} vẫn dùng số riêng.` : ''} Tải lại trang game để thấy.`);
   };
   btn('common').onclick = () => {
-    if (!confirm(`Bỏ số riêng của ${agents[who]} ở ${names[at]} và dùng số chung?`)) return;
+    if (!confirm(`Bỏ số riêng của ${agents[who]} ở ${title(at, who)} và dùng số chung?`)) return;
     const next = structuredClone(saved);
     delete next.own[who]?.[at];
     store(next, [at], `${agents[who]} đã dùng lại số chung.`);
@@ -141,8 +155,8 @@ export function tuner(agents: Record<string, string>, names: Record<Stance, stri
   return (a: string, s: Stance) => {
     [who, at] = [a, s];
     copy.replaceChildren(new Option('Chép số từ chỗ khác…', ''),
-      ...all.filter((o) => o !== s).map((o) => new Option(names[o], `${a} ${o}`)),
-      ...Object.keys(agents).filter((o) => o !== a && live.own[o]?.[s]).map((o) => new Option(`${names[s]} của ${agents[o]}`, `${o} ${s}`)));
+      ...all.filter((o) => o !== s && partsOf(o).some((k) => k in live.all[s])).map((o) => new Option(title(o, a), `${a} ${o}`)),
+      ...Object.keys(agents).filter((o) => o !== a && live.own[o]?.[s]).map((o) => new Option(`${title(s, o)} của ${agents[o]}`, `${o} ${s}`)));
     refresh();
   };
 }

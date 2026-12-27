@@ -3,9 +3,11 @@
 process.env.PORT = process.env.GAME_PORT ??= '8090';
 process.env.GAME_DEBUG = '1';
 const { createServer } = await import('vite');
-const { savePose } = await import('./savepose.mjs');
+const { savePose } = await import('./savepose.mjs'), { saveSkin } = await import('./saveskin.mjs'), { saveStand } = await import('./savestand.mjs');
 await import('../server/index.js');
-const vite = await createServer({ plugins: [{ name: 'save-pose', configureServer(s) { s.middlewares.use('/dev/save-pose', savePose); } }] });
+// A tick under the stances changes stands.json; reloading every open page for each one would get in the way. The game sees it at its next reload.
+const quiet = ({ file }) => (file.endsWith('/src/stands.json') ? [] : undefined);
+const vite = await createServer({ plugins: [{ name: 'dev-files', handleHotUpdate: quiet, configureServer(s) { s.middlewares.use('/dev/save-pose', savePose); s.middlewares.use('/dev/save-skin', saveSkin); s.middlewares.use('/dev/save-stand', saveStand); } }] });
 await vite.listen();
 const at = vite.resolvedUrls.local[0];
 console.log(`\n  Game:          ${at}\n  Công cụ dev:   ${at}dev/\n`);

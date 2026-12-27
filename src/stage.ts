@@ -1,15 +1,24 @@
 import * as THREE from 'three';
-import { Soldier, type Probe } from './soldier';
+import { RESTS, Soldier, stands, type Probe, type Rest } from './soldier';
+import STANDS from './stands.json';
 import type { World } from './world';
 
 export interface Actor { key: string; agent: string; tint: number; label: string }
 
 const UP = new THREE.Vector3(0, 1, 0), GREY = new THREE.Color();
 
+/** The ways an agent stands: those ticked for it on /dev/, or all of them; '' is the gun held low. A short gun cannot be leaned on. */
+function waysOf(s: Soldier): (Rest | '')[] {
+  const fits = (['', ...Object.keys(RESTS)] as (Rest | '')[]).filter((r) => r !== 'restGround' || stands(s.weapon));
+  const ticked = (STANDS as Record<string, string[] | undefined>)[s.agent], own = ticked && fits.filter((r) => ticked.includes(r || 'rest'));
+  return own?.length ? own : fits;
+}
+const any = <T>(l: T[]) => l[Math.floor(Math.random() * l.length)];
+
 /** The line-up on the map's stage: one agent in the menu, the whole room in the lobby, the podium at the end. */
 export class Stage {
   camera = new THREE.PerspectiveCamera(38, 1, 0.1, 900);
-  private cast = new Map<string, { s: Soldier; a: Actor; x: number; z: number }>();
+  private cast = new Map<string, { s: Soldier; a: Actor; x: number; z: number; next: number }>();
   private spin = 0;
   private spinTo = 0;
   private look = new THREE.Vector3(0, 1.32, 0);
@@ -36,8 +45,10 @@ export class Stage {
       let c = this.cast.get(a.key);
       if (c && c.a.agent !== a.agent) { c.s.dispose(); c = undefined; }
       if (!c) {
-        c = { s: new Soldier(a.agent, a.tint), a, x: 0, z: 0 };
+        c = { s: new Soldier(a.agent, a.tint), a, x: 0, z: 0, next: this.t + 5 + Math.random() * 6 };
         c.s.relaxed = 1;
+        const ways = waysOf(c.s);
+        if (!ways.includes('')) c.s.settle(any(ways));
         this.world.scene.add(c.s.root);
         this.cast.set(a.key, c);
       }
@@ -62,6 +73,7 @@ export class Stage {
     this.yaw = yaw;
     this.spin += (this.spinTo - this.spin) * (1 - Math.exp(-10 * dt));
     for (const c of this.cast.values()) {
+      if (this.t > c.next) { c.s.rest = any(waysOf(c.s).filter((r) => r !== c.s.rest)) ?? c.s.rest; c.next = this.t + 8 + Math.random() * 7; }
       const p = c.s.root.position.set(c.x, 0, c.z).applyAxisAngle(UP, yaw).add(s);
       c.s.root.rotation.y = yaw + Math.PI + (this.solo ? -0.3 + this.spin : -c.x * 0.05);
       this.world.probe(p.x, p.y + 1, p.z, this.light);

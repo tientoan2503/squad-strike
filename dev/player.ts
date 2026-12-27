@@ -1,0 +1,78 @@
+// Plays, pauses and winds the motions on /dev/. Every motion is a function of `at`, so any moment of it can be shown and stays put while sliders move.
+import { AGENTS, WEAPONS } from '../src/defs';
+import { posesOf, type Pose, type Soldier } from '../src/soldier';
+import type { Cast, ViewModel, ViewState } from '../src/viewmodel';
+
+/** loop: the stance or movement itself. The others run once on top of it. */
+export type Clip = 'loop' | 'fire' | 'reload' | 'throw' | 'die';
+interface Timer { t: number; d: number }
+/** The clocks inside a soldier and inside the first-person gun. */
+interface Body { phase: number; time: number; kick: number; reload: Timer; dead: number }
+interface Hands { bob: number; kick: number; kickR: number; r: Timer; b: Timer; flT: number; fl: { visible: boolean }; flash: { intensity: number } }
+
+const TURN = Math.PI * 2, BOLT = 1.05, BREATH = 1.7;
+
+export class Player {
+  clip: Clip = 'loop';
+  /** How much of the clip has passed, 0..1. */
+  at = 0;
+  running = true;
+  cast: Cast = 'fpQ';
+  constructor(private eyes: ViewModel) {}
+
+  start(clip: Clip, at = 0, running = true) { [this.clip, this.at, this.running] = [clip, at, running]; }
+
+  /** Length of the clip in seconds. A movement lasts two steps, standing still one breath. */
+  length(agent: string, gun: string, speed: number, view?: ViewState) {
+    if (this.clip === 'fire') return gun === 'sniper' ? BOLT + 0.1 : 0.5;
+    if (this.clip === 'reload') return WEAPONS[gun].reload;
+    if (this.clip === 'throw') return posesOf(agent)[this.cast].castTime;
+    if (this.clip === 'die') return 0.6;
+    return TURN / (view ? view.speed * 1.55 || BREATH : speed > 0.2 ? 2.6 + speed * 1.75 : BREATH);
+  }
+
+  /** Moves on by dt seconds. Returns true when a clip that does not loop has just ended. */
+  step(dt: number, length: number, repeat: boolean) {
+    if (!this.running) return false;
+    this.at += dt / length;
+    if (this.at < 1) return false;
+    if (this.clip === 'loop' || repeat) { this.at %= 1; return false; }
+    this.at = 1;
+    return true;
+  }
+
+  /** Sets every clock and updates the figure. They take dt off again themselves, so it is put on here first. */
+  body(s: Soldier, dt: number, length: number, p: Pose) {
+    const c = s as unknown as Body, t = this.at * length, speed = Math.hypot(p.vx, p.vz);
+    if (this.clip === 'loop') {
+      if (speed > 0.2) c.phase = this.at * TURN - dt * (2.6 + speed * 1.75);
+      else c.time = (this.at * TURN) / BREATH - dt;
+    }
+    c.kick = this.clip === 'fire' ? Math.max(0, 1 - t * 9) + dt * 9 : 0;
+    c.reload = this.clip === 'reload' && this.at < 1 ? { t: t - dt, d: length } : { t: 0, d: 0 };
+    if (this.clip === 'die') { if (c.dead < 0) s.die(); c.dead = Math.max(0, (t - dt) * 2.1); } else if (c.dead >= 0) s.revive();
+    s.update(dt, p);
+  }
+  hands(dt: number, length: number, gun: string, s: ViewState) {
+    const { eyes } = this, h = eyes as unknown as Hands, t = this.at * length, shot = this.clip === 'fire';
+    if (this.clip === 'loop') h.bob = this.at * TURN - dt * s.speed * 1.55;
+    h.kick = shot ? (0.55 + WEAPONS[gun].up * 14) * Math.exp(-13 * (t - dt)) : 0;
+    h.kickR = 0.6;
+    h.r = this.clip === 'reload' && this.at < 1 ? { t: t - dt, d: length } : { t: 0, d: 0 };
+    h.b = shot && gun === 'sniper' && t < BOLT ? { t: t - dt, d: BOLT } : { t: 0, d: 0 };
+    h.fl.visible = shot && t < 0.04;
+    h.flT = 0.04 - t + dt;
+    h.flash.intensity = shot ? 1.2 * Math.exp(-30 * (t - dt)) : 0;
+    eyes.cast = this.cast;
+    eyes.act = this.clip === 'throw' ? 1 - this.at + dt / length : 0;
+    eyes.update(dt, s);
+  }
+
+  /** Lets blends between stances run out at once, for when time stands still. */
+  settle(s: Soldier | null, length: number, gun: string, p: Pose, view?: ViewState) {
+    for (let i = 0; i < 60; i++) {
+      if (s) this.body(s, 1 / 30, length, p);
+      if (view) this.hands(1 / 30, length, gun, view);
+    }
+  }
+}

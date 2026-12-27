@@ -9,7 +9,7 @@ import type { Blip, Hud, Tag } from './hud';
 import type { Msg, Net } from './net';
 import { Soldier } from './soldier';
 import { Things } from './things';
-import { ViewModel } from './viewmodel';
+import { CASTS, ViewModel } from './viewmodel';
 import { newProbe, type World } from './world';
 
 export interface Player { id: number; name: string; agent: string; next: string; team: string; bot: boolean; alive: boolean; locked: boolean; k: number; d: number; a: number }
@@ -221,7 +221,7 @@ export class Match {
     this.nades--;
     this.sync(true);
     this.net.send({ t: 'nade', o: brief(arr(this.eyePos())), d: brief(arr(this.forward())) });
-    this.vm.gesture();
+    this.vm.gesture('fpG');
     sound.click(null, 900);
   }
   private trySlide() {
@@ -243,7 +243,7 @@ export class Match {
     this.rang[i] = false;
     this.sync(true);
     this.net.send({ t: 'skill', i, o: brief(arr(eye)), d: brief(arr(dir)) });
-    this.vm.gesture();
+    this.vm.gesture(CASTS[i]);
     // Movement skills run at once; waiting for the server would feel sluggish.
     if (s.id === 'dash') {
       const d = this.wish();

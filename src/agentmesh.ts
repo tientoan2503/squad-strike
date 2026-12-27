@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { file, picture } from './files';
+/** Skins made on /dev/skins.html: `use` names the one an agent wears, `list` has them all. */
+import SKINS from './skins.json';
 
 /** Diffuse light arriving at one spot: linear and already divided by pi, so a white surface facing up shows exactly `up`. sun: 0..1. */
 export interface Probe { up: THREE.Color; side: THREE.Color; down: THREE.Color; sun: number }
@@ -131,9 +133,12 @@ async function texture(path: string, space: string) {
   return t;
 }
 
+/** The picture with an agent's colours: its own, or the one of a skin. */
+export const colorsOf = (id: string, skin = (SKINS.use as Record<string, string | undefined>)[id] ?? '') => (skin ? `agents/skins/${id}-${skin}.webp` : `agents/${id}_c.webp`);
+
 async function load(id: string): Promise<Kit> {
   const base = `agents/${id}`;
-  const [buf, color, detail] = await Promise.all([unpack(`${base}.json`), texture(`${base}_c.webp`, THREE.SRGBColorSpace), texture(`${base}_n.webp`, THREE.NoColorSpace)]);
+  const [buf, color, detail] = await Promise.all([unpack(`${base}.json`), texture(colorsOf(id), THREE.SRGBColorSpace), texture(`${base}_n.webp`, THREE.NoColorSpace)]);
   const size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))) as Head;
   const near = geometry(buf, 4 + size, head, head.near);
   return { id, bones: head.bones, joints: head.joints, near, far: geometry(buf, 4 + size, head, head.far), arms: armsOf(near, head.bones), color, detail };
@@ -290,6 +295,19 @@ export class Rig {
     const o = this.bone[n];
     basis(T.subVectors(b, a), front, o.quaternion);
     o.position.copy(a);
+  }
+  /** Spreads the turn of hand `i` along the arm the way a real one does, a part each for the shoulder, elbow and wrist, so that no joint is wrung. */
+  share(i: number) {
+    const o = this.bone['fore' + i], r = this.rest['fore' + i], h = this.rest['hand' + i];
+    const rel = Q1.copy(o.quaternion).multiply(r.back).invert().multiply(Q2.copy(this.bone['hand' + i].quaternion).multiply(h.back));
+    // At rest the forearm lies along its own local +y.
+    Y.set(0, 1, 0).applyQuaternion(Q2.copy(r.back).invert());
+    let t = 2 * Math.atan2(rel.x * Y.x + rel.y * Y.y + rel.z * Y.z, rel.w);
+    // Hands turn palm up much further than palm down. Counting from there keeps the arm from flipping over near half a turn.
+    const mid = i ? -Math.PI / 2 : Math.PI / 2;
+    t -= 2 * Math.PI * Math.round((t - mid) / (2 * Math.PI));
+    o.quaternion.multiply(Q2.setFromAxisAngle(Y.set(0, 1, 0), t * 0.6));
+    this.bone['upper' + i].quaternion.multiply(Q2.setFromAxisAngle(Y, t * 0.2));
   }
   /** Places the helper bones in the middle of every bend. Call after moving the others. */
   settle(only?: RegExp) {
