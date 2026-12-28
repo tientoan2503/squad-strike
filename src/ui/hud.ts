@@ -22,6 +22,8 @@ export class Hud {
   private cross = el('div', { class: 'cross' }, ...Array.from({ length: 4 }, () => el('i')));
   private mark = el('div', { class: 'mark' });
   private pops = el('div', { class: 'pops' });
+  /** Marks where a wall close by stops the shot, seen from over the shoulder. */
+  private stop = el('div', { class: 'blocked', hidden: true });
   private jam = el('div', { class: 'jammed', hidden: true }, icon('lockdown'));
   private banner = el('div', { class: 'banner', role: 'status' });
   private toast = el('div', { class: 'toast', role: 'status' });
@@ -56,7 +58,7 @@ export class Hud {
     this.root.style.setProperty('--foe', css(FOE));
     this.lens.append(el('p', {}, el('em', {}, skillName('owl')), this.power, this.bolt, el('span', {}, 'WASD, Space, Shift: bay · ', cap('skill3', 'b'), ': quay về')));
     this.root.append(
-      this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
+      this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.stop, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
       el('div', { class: 'score' }, this.left, this.clock, this.right),
       this.feed, this.call, this.banner, this.toast, this.aim, this.soak,
       el('div', { class: 'vitals' }, el('div', { class: 'num' }, this.hp, this.hpMax, this.ar), el('div', { class: 'bar' }, this.hpBar, this.arBar)),
@@ -123,6 +125,10 @@ export class Hud {
   crosshair(visible: boolean, on: '' | 'foe' | 'own', locked: boolean) {
     this.put('cross', `cross ${on}${visible && !locked ? '' : ' off'}`, (v) => { this.cross.className = v; });
     this.put(this.jam, String(!locked), (v) => { this.jam.hidden = v === 'true'; });
+  }
+  blocked(at: { x: number; y: number } | null) {
+    this.stop.hidden = !at;
+    if (at) this.stop.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`;
   }
   /** part: where the bullet landed, for shots that hit a body. */
   hit(head: boolean, kill: boolean, dmg: number, part = '') {

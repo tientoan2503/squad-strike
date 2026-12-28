@@ -89,6 +89,7 @@
 .pops .head { color: #ffc23c; font-size: 36px; }
 .pops .leg, .pops .arm { color: #c3ced2; font-size: 23px; }
 @keyframes pop { 60% { opacity: 1; } to { opacity: 0; translate: 0 -46px; } }
+.blocked { position: absolute; left: calc(50% - 7px); top: calc(50% - 7px); width: 14px; height: 14px; filter: drop-shadow(0 0 1px #0a1014); background: linear-gradient(45deg, transparent 43%, var(--foe) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--foe) 43% 57%, transparent 57%); }
 .jammed { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: var(--foe); }
 .jammed .icon { width: 44px; height: 44px; filter: drop-shadow(0 0 3px #0a1014); }
 .veil { position: absolute; inset: 0; }

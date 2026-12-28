@@ -321,7 +321,7 @@ export function fallPose(rig: Rig, kit: Kit, body: THREE.Object3D, gun: THREE.Ob
   body.position.copy(place).applyQuaternion(HALF_TURN);
 
   /* The gun: thrown clear, turning over, and flat on its side in the end. Still in the body's old frame here. */
-  const size = gun.scale.x, middle = box.getCenter(V()).multiplyScalar(size), g = (plan.gun ??= { p: middle.clone().applyQuaternion(gun.quaternion).add(gun.position), q: gun.quaternion.clone() });
+  const size = gun.scale.y, middle = box.getCenter(V()).multiply(gun.scale), g = (plan.gun ??= { p: middle.clone().applyQuaternion(gun.quaternion).add(gun.position), q: gun.quaternion.clone() });
   const s = Math.max(0, real - SLIP), rise = 1.1 + plan.rise, thin = ((box.max.x - box.min.x) / 2) * size, high0 = g.p.y + plan.drop - thin, down = (rise + Math.sqrt(rise * rise + 2 * GRAVITY * Math.max(0, high0))) / GRAVITY, air = Math.min(s, down);
   const slid = air + (1 - Math.exp(-7 * (s - air))) * 0.09, q = s / down, fly = V().copy(dir).multiplyScalar(0.7).addScaledVector(heading(over, hand, Math.PI / 2, A), -1.15);
   // It keeps the speed it was carried at, and skids less than a body does.
