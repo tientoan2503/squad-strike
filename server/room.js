@@ -466,7 +466,7 @@ export class Room {
     for (const [q, e] of sum) {
       const leaps = conducts(this, p, q, now);
       if (beam) struck(this, p, q, 'storm', now);
-      this.damage(q, p, Math.round(e.dmg), wid, e.part === 'head', now);
+      this.damage(q, p, Math.round(e.dmg), wid, e.part === 'head', now, e.part);
       if (passive(p) === 'mark') this.reveal(p, [q.id], 2500, now);
       if (leaps) arc(this, p, q, e.dmg, now);
     }
@@ -482,9 +482,10 @@ export class Room {
     for (const q of this.players.values()) if (q === p || !this.hostile(p, q)) this.send(q, { t: 'mark', ids, dur });
   }
 
-  damage(q, by, dmg, wid, head, now) {
+  /** part: where a bullet landed; blasts and skills have none. */
+  damage(q, by, dmg, wid, head, now, part) {
     if (!q.alive || this.phase !== 'play' || dmg <= 0 || q.cheat.god || this.has(q, 'phase', now)) return;
-    if (now < q.protectUntil && by !== q) return;
+    if (now < q.protectUntil && by !== q) { this.send(by, { t: 'hm', dmg: 0 }); return; }
     if (by !== q) {
       const covered = this.allies(q).some((m) => m !== q && this.has(m, 'bulwark', now) && Math.hypot(m.x - q.x, m.z - q.z) < COVER.radius);
       const k = (this.under(q, 'frail', now) ? FRAIL : 1) * (covered ? COVER.k : 1) * exposed(this, by, q, wid, now);
@@ -502,7 +503,10 @@ export class Room {
     }
     if (q.hp <= 0) risen(this, q, now);
     const dead = q.hp <= 0;
-    if (by !== q) q.hurtBy.set(by.id, now);
+    if (by !== q) {
+      q.hurtBy.set(by.id, now);
+      this.send(by, { t: 'hm', dmg, head, kill: dead, ...(part && { part }) });
+    }
     this.send(q, { t: 'hp', hp: Math.ceil(q.hp), ar: Math.ceil(q.armor), x: r2(by.x), z: r2(by.z), dmg });
     if (dead) this.kill(q, by, wid, head, now);
   }
@@ -652,6 +656,8 @@ export class Room {
   hurtEnt(e, dmg, by, now) {
     if (!('hp' in e) || !this.ents.includes(e)) return;
     e.hp -= dmg;
+    // A decoy has to answer like a player would.
+    this.send(by, { t: 'hm', dmg: Math.round(dmg), kill: e.hp <= 0, ...(e.kind === 'decoy' && { part: 'chest' }) });
     if (e.hp <= 0) broken(this, e, by, now);
   }
 

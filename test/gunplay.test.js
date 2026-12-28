@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { AGENTS, WEAPONS } from '../shared/config.js';
 import { recoilOf, spreadOf } from '../src/weapons/gunplay.ts';
 
-const still = { speed: 0, crouched: false, air: false, scoped: 0, burst: 0 };
+const still = { speed: 0, crouched: false, air: false, aimed: 0, burst: 0 };
 const guns = [...new Set(Object.values(AGENTS).flatMap((a) => a.weapons))].map((id) => [id, WEAPONS[id]]);
 
 test('standing still the first shot goes to the crosshair, moving and jumping scatter it, crouching steadies it', () => {
@@ -16,12 +16,15 @@ test('standing still the first shot goes to the crosshair, moving and jumping sc
   }
 });
 
-test('crouching takes away part of the recoil, and only the two scoped rifles can be aimed through', () => {
+test('crouching takes away part of the recoil, and every gun can be aimed', () => {
   for (const [id, w] of guns) {
-    const sum = (low) => { let up = 0, side = 0; for (let n = 0; n < Math.min(20, w.mag); n++) { const r = recoilOf(w, n, low, 1, () => 0.8); up += r.up; side += Math.abs(r.side); } return [up, side]; };
+    const sum = (low, aimed = 0) => { let up = 0, side = 0; for (let n = 0; n < Math.min(20, w.mag); n++) { const r = recoilOf(w, n, low, aimed, 1, () => 0.8); up += r.up; side += Math.abs(r.side); } return [up, side]; };
     const [up, side] = sum(false), [u, s] = sum(true);
     assert.ok(u < up * 0.65 && s < side * 0.5, id);
+    // Over a plain sight a gun shoots closer together and kicks less; a scope is there to see far.
+    assert.ok(!w.scope !== !w.sight, `${id}: a sight or a scope`);
+    if (w.sight) assert.ok(sum(false, 1)[0] < up && [{}, { burst: 20 }, { speed: 1 }].every((s) => spreadOf(w, { ...still, ...s, aimed: 1 }) < spreadOf(w, { ...still, ...s })), `${id}: aimed`);
   }
   assert.deepEqual(guns.filter(([, w]) => w.scope).map(([id]) => id).sort(), ['dmr', 'sniper']);
-  assert.ok(spreadOf(WEAPONS.sniper, { ...still, scoped: 1 }) < 0.001 && spreadOf(WEAPONS.sniper, still) > 0.05);
+  assert.ok(spreadOf(WEAPONS.sniper, { ...still, aimed: 1 }) < 0.001 && spreadOf(WEAPONS.sniper, still) > 0.05);
 });

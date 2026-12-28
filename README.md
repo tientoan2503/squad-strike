@@ -40,7 +40,7 @@ Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc)
 | W A S D, chuột | Di chuyển, ngắm |
 | Shift, Space | Chạy nhanh, nhảy |
 | Ctrl hoặc Z | Ngồi, bấm lúc đang chạy nhanh thì trượt |
-| Chuột trái, chuột phải | Bắn; bấm một lần để mở ống ngắm, bấm lần nữa để đóng (chỉ súng của Strix và Falcon có) |
+| Chuột trái, chuột phải | Bắn; giữ để ngắm, thả ra để thôi. Súng nào cũng ngắm được, riêng súng chính của Strix và Falcon có ống ngắm phóng to |
 | R, 1, 2, con lăn | Nạp đạn, đổi súng |
 | C, Q, E | Ba kỹ năng, E là kỹ năng đặc trưng |
 | X | Chiêu cuối, khi thanh nạp đầy |
@@ -51,7 +51,7 @@ Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc)
 
 Trong phòng, game chặn các phím tắt của trình duyệt như Ctrl + R (tải lại), Ctrl + S. Riêng Ctrl + W (đóng tab), Ctrl + T, Ctrl + N thì trình duyệt chỉ nhường khi chơi toàn màn hình trên Chrome hoặc Edge: tick **Tự vào toàn màn hình khi chơi** ở màn hình tạm dừng, hoặc dùng Z để ngồi.
 
-Bắn theo tâm ngắm giữa màn hình: đứng yên thì viên đầu đi đúng tâm, di chuyển hoặc nhảy thì đạn tản rộng, ngồi thì súng ít giật và chụm hơn. Game không cho biết máu của địch hay báo đã bắn trúng. Khi bị hạ, camera theo một đồng đội còn sống, chuột trái để đổi người. Kiểu, màu và cỡ của tâm chọn trong menu tạm dừng (`src/ui/crosshair.ts`). Số liệu từng súng ở `shared/config.js`, công thức ở `src/weapons/gunplay.ts`.
+Bắn theo tâm ngắm giữa màn hình: đứng yên thì viên đầu đi đúng tâm, di chuyển hoặc nhảy thì đạn tản rộng, ngồi hoặc ngắm thì súng ít giật và chụm hơn. Bắn trúng thì hiện dấu X và số sát thương (vàng là trúng đầu, đỏ là hạ gục), nhưng game không cho biết địch còn bao nhiêu máu. Khi bị hạ, camera theo một đồng đội còn sống, chuột trái để đổi người. Số liệu từng súng ở `shared/config.js`, công thức ở `src/weapons/gunplay.ts`.
 
 ## Phát triển
 

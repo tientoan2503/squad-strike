@@ -161,17 +161,6 @@ tr.me td { background: rgba(240, 180, 41, 0.2); font-weight: 700; }
 .field .modes { grid-column: 2 / 4; }
 .menu output { text-align: right; font-variant-numeric: tabular-nums; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.sights { display: grid; gap: 7px; }
-.sights header { display: flex; justify-content: space-between; align-items: center; }
-.sights [role='radiogroup'] { display: flex; gap: 6px; }
-.sights button { cursor: pointer; pointer-events: auto; }
-.sights .shape button { position: relative; flex: 1; height: 40px; background: #74777a; border-radius: 2px; }
-.sights .shape button[aria-checked='true'], .sights .colour button[aria-checked='true'] { outline: 2px solid var(--yellow); outline-offset: 1px; }
-.sights .line { display: flex; justify-content: space-between; align-items: center; }
-.sights .colour button { width: 26px; height: 26px; padding: 0; background: none; }
-.sights .colour i { display: block; height: 100%; border-radius: 2px; }
-.sights .size button { padding: 5px 11px; background: none; color: var(--dim); font-size: 14px; }
-.sights .size button[aria-checked='true'] { background: var(--paint); color: var(--ink); }
 .controls { display: grid; gap: 10px; align-content: start; }
 .controls header { display: flex; justify-content: space-between; align-items: baseline; }
 .controls header button { background: none; color: var(--dim); font-size: 13px; text-decoration: underline; cursor: pointer; pointer-events: auto; }

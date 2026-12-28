@@ -682,7 +682,7 @@ test('Each part of the body takes its own damage', (t) => {
   assert.equal(at(1.25, 0.29), Math.round(w.dmg * PARTS.arm), 'arm');
   assert.equal(at(1.25, 0.6), 0, 'past the body');
 });
-test('health is told to team mates only', (t) => {
+test('a shooter hears what they hit, and health is told to team mates only', (t) => {
   const g = duel(t, 'loi', 'ung', 10), mate = g.room.addBot('sen');
   Object.assign(mate, { team: g.p.team, alive: true, brain: null, hp: 100, x: g.p.x, z: g.p.z + 3 });
   g.run(200);
@@ -690,8 +690,10 @@ test('health is told to team mates only', (t) => {
   g.run(100);
   const row = (id) => g.got('snap', 'a').at(-1).ps.find((r) => r[0] === id);
   assert.ok(row(mate.id)[8] >= 100 && row(g.q.id).length === 8 && g.q.hp < full(g.q));
-  g.room.damage(g.q, g.p, 999, 'ar', false, g.now());
-  assert.ok(!('hp' in g.got('kill', 'b').at(-1)) && !g.got('hm', 'a').length);
+  const [hit] = g.got('hm', 'a');
+  assert.ok(hit.dmg === full(g.q) - g.q.hp && hit.part && !hit.kill && !('hp' in hit));
+  g.room.damage(g.q, g.p, 999, 'ar', true, g.now(), 'head');
+  assert.ok(g.got('hm', 'a').at(-1).kill && g.got('hm', 'a').at(-1).head && !g.got('hm', 'b').length && !('hp' in g.got('kill', 'b').at(-1)));
 });
 test('every agent\'s explosion leaves its own mark on whoever survives it', (t) => {
   const hit = (agent, foe, gap, act) => { const g = duel(t, agent, foe, gap); act(g); assert.ok(g.q.alive && g.q.hp < full(g.q), `${agent} hits`); return g; };

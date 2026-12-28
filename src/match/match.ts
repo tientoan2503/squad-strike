@@ -77,8 +77,8 @@ export class Match {
   private keys = new Set<Action>();
   private fireHeld = false;
   private firePressed = false;
-  /** One press of the right button opens the scope, the next one closes it. */
-  private scopeOpen = false;
+  /** The sight or the scope stays at the eye for as long as the right button is down. */
+  private aimHeld = false;
 
   private p = V(); private v = V();
   private yaw = 0; private pitch = 0;
@@ -99,8 +99,6 @@ export class Match {
   private nextShot = 0; private firedAt = 0;
   /** When the trigger was last pulled without a shot leaving the gun yet. */
   private pulledAt = 0;
-  /** How wide the crosshair stands open, in pixels. */
-  private gap = 0;
   private readyAt = [0, 0, 0, 0]; private asked = [0, 0, 0, 0]; private rang = [true, true, true, true];
   private charge = 0;
   private buffs = new Map<string, number>();
@@ -181,7 +179,7 @@ export class Match {
     this.fx.clear();
     this.hud.show(false);
     this.keys.clear();
-    this.fireHeld = this.scopeOpen = false;
+    this.fireHeld = this.aimHeld = false;
     this.pull = null;
     if (this.world.info) this.weather(null);
   }
@@ -200,17 +198,18 @@ export class Match {
       if (a && !e.repeat) this.act(a);
     });
     addEventListener('keyup', (e) => this.rest(actionOf(e.code)));
-    addEventListener('blur', () => { this.keys.clear(); this.fireHeld = false; this.letGo(); });
+    addEventListener('blur', () => { this.keys.clear(); this.fireHeld = this.aimHeld = false; this.letGo(); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.paused) return;
       if (e.button !== 0 && e.button !== 2) { const a = actionOf(`Mouse${e.button}`); e.preventDefault(); if (a) this.act(a); return; }
       if (this.held) { if (e.button === 0) this.wield(); else if (this.readying) this.letGo(); return; }
       if (!this.alive) { if (e.button === 0) this.watchNext(); return; }
       if (e.button === 0) { this.fireHeld = true; this.firePressed = true; }
-      if (e.button === 2) { this.scopeOpen = !this.scopeOpen; this.throwAll(); }
+      if (e.button === 2) { this.aimHeld = true; this.throwAll(); }
     });
     addEventListener('mouseup', (e) => {
       if (e.button === 0) { this.fireHeld = false; if (this.held?.since) this.release(); }
+      if (e.button === 2) this.aimHeld = false;
       // The side buttons would leave the page.
       if (this.active && e.button > 2) e.preventDefault();
       this.rest(actionOf(`Mouse${e.button}`));
@@ -241,7 +240,6 @@ export class Match {
     if (a === 'primary') this.switchTo(0);
     if (a === 'sidearm') this.switchTo(1);
     if (a === 'crouch') this.trySlide();
-    if (a === 'sprint') this.scopeOpen = false;
   }
   /** A key comes up again. */
   private rest(a: Action | undefined) {
@@ -463,6 +461,7 @@ export class Match {
       if (m.v >= ULT.full && this.charge < ULT.full && this.alive) { sound.full(); this.hud.note(`${this.agent.skills[3].name} đã sẵn sàng, bấm ${label('ult')}`); }
       this.charge = m.v;
     });
+    on('hm', (m) => this.hud.hit(!!m.head, !!m.kill, m.dmg, m.part));
     on('shot', (m) => {
       const r = this.remotes.get(m.id);
       if (!r) return;
@@ -689,7 +688,7 @@ export class Match {
   private spawnSelf(m: Msg) {
     this.p.set(m.x, m.y, m.z);
     this.v.set(0, 0, 0);
-    Object.assign(this, { yaw: m.yaw, pitch: 0, hp: m.hp, armor: 0, seq: m.seq, alive: true, scopeOpen: false, slot: 0, loaded: 0, reloadAt: 0, boltAt: 0, burst: 0, ads: 0, eye: PLAYER.eye, slideT: 0, dashT: 0, wing: 0, soaring: false, crouched: false, pull: null });
+    Object.assign(this, { yaw: m.yaw, pitch: 0, hp: m.hp, armor: 0, seq: m.seq, alive: true, slot: 0, loaded: 0, reloadAt: 0, boltAt: 0, burst: 0, ads: 0, eye: PLAYER.eye, slideT: 0, dashT: 0, wing: 0, soaring: false, crouched: false, pull: null });
     this.rec = { x: 0, y: 0 };
     this.recTo = { x: 0, y: 0 };
     const now = this.net.now();
@@ -731,7 +730,7 @@ export class Match {
     if (w === 'beam') this.things.beam(by, hands, p); else if (w === 'blade') this.things.blade(arr(from), p); else this.fx.tracer(from, p, color);
     if (e[3] === 0) this.fx.impact(p, from);
     else if (e[3] === 2) { this.fx.strike(p, 0x90d8ff, 6); this.things.shieldHit(); }
-    else if (e[3] === 3) this.fx.strike(p, 0x9fd8ff, 7);
+    else if (e[3] === 1 || e[3] === 3) this.fx.strike(p, e[3] === 3 ? 0x9fd8ff : 0xffb070, 7);
   }
 
   /* ---------- Per frame ---------- */
@@ -783,16 +782,16 @@ export class Match {
     if (wantCrouch) this.crouched = true;
     else if (this.crouched && !overlaps(this.p.x, this.p.y + 0.01, this.p.z, PLAYER.h)) this.crouched = false;
 
-    if (!WEAPONS[this.wid].scope || this.busy || reloading || this.dashT > 0 || this.pull) this.scopeOpen = false;
-    // Working the bolt takes the sight off the eye only until the next round is in.
-    const aiming = this.scopeOpen && t >= this.boltAt && this.vm.ready;
-    this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-11 * dt));
+    const gun = WEAPONS[this.wid];
+    // Reloading, working the bolt or changing guns takes the sight off the eye only until that is done.
+    const aiming = this.aimHeld && !!(gun.scope || gun.sight) && !this.busy && !reloading && t >= this.boltAt && this.vm.ready && this.dashT <= 0 && !this.pull;
+    this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-(gun.scope ? 11 : 16) * dt));
     const sprinting = keys.has('sprint') && forward && moving && !slowed && !aiming && !this.crouched && !this.fireHeld && !reloading;
     this.sprint += ((sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-12 * dt));
 
     if (this.pull) this.reel(dt);
     else if (this.dashT <= 0) {
-      const top = this.agent.speed * this.boost('speed') * (held ? 0 : slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.scoped) * this.ads) * (keys.has('back') && !forward ? 0.85 : 1);
+      const top = this.agent.speed * this.boost('speed') * (held ? 0 : slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.aimed) * this.ads) * (keys.has('back') && !forward ? 0.85 : 1);
       if (this.slideT > 0) {
         const s = Math.hypot(this.v.x, this.v.z) || 1, to = MOVE.slide * (0.45 + 0.55 * (this.slideT / MOVE.slideTime)) * this.boost('slide');
         this.v.x *= to / s;
@@ -870,7 +869,7 @@ export class Match {
   private spread() {
     const air = !this.ground, sure = air && this.agent.passive.id === 'steady';
     return spreadOf(WEAPONS[this.wid], {
-      speed: sure ? 0 : Math.hypot(this.v.x, this.v.z) / this.agent.speed, crouched: this.crouched && !air, air: air && !sure, scoped: this.ads, burst: this.burst, dazed: this.ill('daze'),
+      speed: sure ? 0 : Math.hypot(this.v.x, this.v.z) / this.agent.speed, crouched: this.crouched && !air, air: air && !sure, aimed: this.ads, burst: this.burst, dazed: this.ill('daze'),
     });
   }
 
@@ -878,7 +877,7 @@ export class Match {
   private kick() {
     const n = this.burst++, calm = this.has('bulwark') ? 0.5 : 1;
     if (n < 1) this.sway = Math.random() < 0.5 ? 1 : -1;
-    const { up, side } = recoilOf(WEAPONS[this.wid], n, this.crouched && this.ground, this.sway);
+    const { up, side } = recoilOf(WEAPONS[this.wid], n, this.crouched && this.ground, this.ads, this.sway);
     this.recTo.y += up * calm;
     this.recTo.x += side * calm;
   }
@@ -1075,8 +1074,8 @@ export class Match {
       const bob = this.ground ? Math.min(1, Math.hypot(this.v.x, this.v.z) / 6) * (1 - this.ads) : 0, dizzy = this.ill('daze') ? Math.min(1, (this.ills.get('daze')!.until - now) / 800) : 0;
       cam.position.set(this.p.x, this.p.y + this.eye - this.stepLag + Math.sin(this.walked * 3.3) * 0.012 * bob, this.p.z);
       cam.rotation.set(this.aimPitch + Math.sin(this.time * 5.1) * 0.03 * dizzy, this.aimYaw + Math.sin(this.time * 3.7) * 0.045 * dizzy, (this.slideT > 0 ? 0.05 : 0) + Math.sin(this.time * 2.9) * 0.09 * dizzy, 'YXZ');
-      const a = scoped ? 1 : this.ads * 0.35, quick = this.boost('speed') > 1;
-      fov = FOV + ((w.scope?.fov ?? FOV) - FOV) * a + this.sprint * 5 + (this.dashT > 0 || this.pull ? 14 : 0) + (quick ? 5 : 0) + dizzy * 8;
+      const a = scoped ? 1 : this.ads * (w.sight ? 1 : 0.35), quick = this.boost('speed') > 1;
+      fov = FOV + ((w.scope?.fov ?? w.sight ?? FOV) - FOV) * a + this.sprint * 5 + (this.dashT > 0 || this.pull ? 14 : 0) + (quick ? 5 : 0) + dizzy * 8;
       this.vm.visible = !scoped && !this.drone;
       this.vm.cloak(this.has('phase'));
       this.vm.count(this.loaded);
@@ -1198,7 +1197,6 @@ export class Match {
     else { const own = this.self.team as 'red' | 'blue'; hud.score(this.score[own], this.score[own === 'red' ? 'blue' : 'red'], this.endsAt - now); }
     if (!this.alive) hud.watching(this.who(this.watched)?.name ?? '', this.mates().length > 1);
     if (!this.alive) hud.respawnIn((this.respawnAt - t) / 1000);
-    const px = (Math.tan(this.spread()) * innerHeight) / (2 * Math.tan((this.camera.fov * Math.PI) / 360));
 
     /* Name tags: friends always, enemies while they are being aimed at. */
     const tags: Tag[] = [], cam = this.camera, eye = arr(cam.position), fwd = cam.getWorldDirection(V());
@@ -1218,9 +1216,8 @@ export class Match {
     }
     hud.labels(this.alive ? tags : []);
     if (this.drone) hud.flight(Math.max(0, this.drone.until - now) / 1000, this.drone.dart);
-    this.gap += (px - this.gap) * (1 - Math.exp(-22 * dt));
-    // A rifle that has to be worked by hand is aimed through its scope alone.
-    hud.crosshair(this.drone ? 0 : this.gap, this.alive && this.ads < 0.6 && !(WEAPONS[this.wid].bolt && !this.drone), on, locked);
+    // Aiming, the gun's own sight shows the way. A rifle that has to be worked by hand has nothing else.
+    hud.crosshair(this.alive && this.ads < 0.6 && !(WEAPONS[this.wid].bolt && !this.drone), on, locked);
 
     /* Radar */
     const blips: Blip[] = [];

@@ -3,7 +3,7 @@ import * as C from '../../shared/config.js';
 
 export interface Weapon {
   name: string; kind: string; dmg: number; head: number; rpm: number; mag: number; reload: number; auto: boolean;
-  pellets: number; spread: number; bloom: number; run: number; up: number; side: number; climb: number; range: number; scope?: { fov: number; spread: number }; bolt?: number; sidearm?: boolean; quiet?: boolean;
+  pellets: number; spread: number; bloom: number; run: number; up: number; side: number; climb: number; range: number; scope?: { fov: number; spread: number }; sight?: number; bolt?: number; sidearm?: boolean; quiet?: boolean;
 }
 export interface Skill { id: string; name: string; desc: string; cd: number; dur: number; ult?: boolean; aim?: boolean; radius?: number; speed?: number; reach?: number; again?: string; charges?: number; shots?: number; hold?: number }
 export interface Agent {

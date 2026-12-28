@@ -2,7 +2,6 @@ import { AGENTS, FOE, OWN, ROLES, ULT, WEAPONS, skillName } from '../core/defs';
 import { SKILLS, label } from '../core/keys';
 import { cap } from './controls';
 import { css, el } from '../core/dom';
-import { crosshair } from './crosshair';
 import { icon } from './icons';
 import { MapView } from './minimap';
 
@@ -11,6 +10,7 @@ export const causeName = (w: string) => WEAPONS[w]?.name ?? (w === 'nade' ? 'L�
 const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Tối mắt', lock: 'Súng bị khoá', burn: 'Đang cháy', snare: 'Bị giữ chân', bound: 'Bị trói', frail: 'Dễ tổn thương', reel: 'Chao đảo', charged: 'Nhiễm điện', cold: 'Nhiễm lạnh' };
 
 export interface Who { id: number; name: string; agent: string; team: string }
+const PART: Record<string, string> = { head: 'đầu', chest: 'ngực', belly: 'bụng', arm: 'tay', leg: 'chân' };
 export interface Tag { x: number; y: number; text: string; foe: boolean; hp: number | null; dim: boolean }
 
 export class Hud {
@@ -19,7 +19,9 @@ export class Hud {
   private ammo = el('b'); private mag = el('span'); private gun = el('p'); private nades = el('p', { class: 'nades' });
   private left = el('b'); private right = el('b'); private clock = el('span');
   private feed = el('ul', { class: 'feed' });
-  private cross = crosshair();
+  private cross = el('div', { class: 'cross' }, ...Array.from({ length: 4 }, () => el('i')));
+  private mark = el('div', { class: 'mark' });
+  private pops = el('div', { class: 'pops' });
   private jam = el('div', { class: 'jammed', hidden: true }, icon('lockdown'));
   private banner = el('div', { class: 'banner', role: 'status' });
   private toast = el('div', { class: 'toast', role: 'status' });
@@ -41,7 +43,9 @@ export class Hud {
   private tags = el('div', { class: 'tags' });
   private tagPool: { box: HTMLElement; name: HTMLElement; bar: HTMLElement }[] = [];
   private board = el('div', { class: 'board', hidden: true });
-  private bannerT = 0; private toastT = 0; private callT = 0; private hurtK = 0;
+  /** Hits that landed together, whose numbers stand above each other. */
+  private volley = { at: 0, n: 0 };
+  private bannerT = 0; private toastT = 0; private callT = 0; private markT = 0; private hurtK = 0;
   private seen = new Map<unknown, string>();
   /** Whether a player is to be shot at, from this player's side. */
   foe: (id: number) => boolean = () => false;
@@ -52,7 +56,7 @@ export class Hud {
     this.root.style.setProperty('--foe', css(FOE));
     this.lens.append(el('p', {}, el('em', {}, skillName('owl')), this.power, this.bolt, el('span', {}, 'WASD, Space, Shift: bay · ', cap('skill3', 'b'), ': quay về')));
     this.root.append(
-      this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.jam, this.map.radar, this.map.place,
+      this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
       el('div', { class: 'score' }, this.left, this.clock, this.right),
       this.feed, this.call, this.banner, this.toast, this.aim, this.soak,
       el('div', { class: 'vitals' }, el('div', { class: 'num' }, this.hp, this.hpMax, this.ar), el('div', { class: 'bar' }, this.hpBar, this.arBar)),
@@ -116,11 +120,23 @@ export class Hud {
     const t = Math.max(0, Math.ceil(ms / 1000));
     this.text(this.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
   }
-  /** gap: how far from the middle a shot may land, in pixels. The inner lines stand still, the outer ones show it. */
-  crosshair(gap: number, visible: boolean, on: '' | 'foe' | 'own', locked: boolean) {
-    this.put(this.cross, `${gap.toFixed(0)}px`, (v) => { this.cross.style.setProperty('--g', v); });
-    this.put('cross', `cross ${on}${gap > 9 ? ' wide' : ''}${visible && !locked ? '' : ' off'}`, (v) => { this.cross.className = v; });
+  crosshair(visible: boolean, on: '' | 'foe' | 'own', locked: boolean) {
+    this.put('cross', `cross ${on}${visible && !locked ? '' : ' off'}`, (v) => { this.cross.className = v; });
     this.put(this.jam, String(!locked), (v) => { this.jam.hidden = v === 'true'; });
+  }
+  /** part: where the bullet landed, for shots that hit a body. */
+  hit(head: boolean, kill: boolean, dmg: number, part = '') {
+    const blocked = dmg === 0;
+    if (dmg > 0) {
+      const t = performance.now();
+      this.volley = { at: t, n: t - this.volley.at < 60 ? this.volley.n + 1 : 0 };
+      const n = el('span', { class: part, style: `--x:${(Math.random() * 26 + 22).toFixed(0)}px; --y:${-30 - 26 * this.volley.n}px` }, String(dmg), part && el('i', {}, PART[part]));
+      this.pops.append(n);
+      if (this.pops.children.length > 6) this.pops.firstChild!.remove();
+      setTimeout(() => n.remove(), 750);
+    }
+    this.mark.className = `mark on${head ? ' head' : ''}${kill ? ' kill' : ''}${blocked ? ' blocked' : ''}`;
+    this.markT = kill ? 0.35 : 0.14;
   }
   scoped(on: boolean) { this.put(this.scope, String(!on), (v) => { this.scope.hidden = v === 'true'; }); }
   /** Looking through the owl's eyes instead of one's own. */
@@ -222,6 +238,7 @@ export class Hud {
     if ((this.bannerT -= dt) <= 0) this.banner.classList.remove('on');
     if ((this.toastT -= dt) <= 0) this.toast.classList.remove('on');
     if ((this.callT -= dt) <= 0) this.call.classList.remove('on');
+    if ((this.markT -= dt) <= 0 && this.mark.className !== 'mark') this.mark.className = 'mark';
     this.hurtK = Math.max(0, this.hurtK - dt * 1.4);
     this.put(this.hurt, this.hurtK.toFixed(2), (v) => { this.hurt.style.opacity = v; });
   }

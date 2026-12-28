@@ -7,7 +7,7 @@ export const cap = (a: Action, tag: 'kbd' | 'b' = 'kbd') => el(tag, { 'data-key'
 const refresh = () => document.querySelectorAll<HTMLElement>('[data-key]').forEach((n) => { n.textContent = label(n.dataset.key as Action); });
 
 const FIXED: [string, string][] = [
-  ['Chuột trái', 'Bắn, dùng thứ đang cầm'], ['Chuột phải', 'Ống ngắm, cất thứ đang cầm'], ['Phím kỹ năng', 'Cầm ra, bấm lại để cất'], ['Cuộn chuột', 'Đổi súng'],
+  ['Chuột trái', 'Bắn, dùng thứ đang cầm'], ['Chuột phải', 'Giữ để ngắm; cất thứ đang cầm'], ['Phím kỹ năng', 'Cầm ra, bấm lại để cất'], ['Cuộn chuột', 'Đổi súng'],
 ];
 const ASK = 'Bấm vào một phím để đổi. Dùng được cả nút bên của chuột.';
 

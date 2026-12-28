@@ -19,27 +19,27 @@ export const REGEN = { delay: 5000, rate: 18, fastDelay: 2500, fastRate: 36 };
 /**
  * dmg: per pellet. head: headshot multiplier. range: metres before falloff starts.
  * spread: half-angle (radians) of the cone a first shot lands in when standing still. bloom: how much a long burst adds, run: how much running adds.
- * scope: only these guns have something to look through: its field of view (degrees) and the spread with it.
+ * scope: a glass that fills the screen: its field of view (degrees) and the spread with it. sight: every other gun is aimed over its own sight, which only narrows the view to this many degrees; what that does to a shot is in src/weapons/gunplay.ts.
  * up / side: how far one shot throws the view (radians); climb: shots until the gun stops rising and starts to wander.
  * sidearm: held in both hands in front of the body. quiet: silenced, with a soft report and almost no flash.
  * bolt: milliseconds spent working the bolt after a shot, during which the sight comes off the eye.
  */
 export const WEAPONS = {
-  ar: { name: 'KR-7 Diều Hâu', kind: 'Súng trường', dmg: 25, head: 1.7, rpm: 665, mag: 30, reload: 2.0, auto: true, pellets: 1, spread: 0.0042, bloom: 0.015, run: 0.055, up: 0.0155, side: 0.007, climb: 8, range: 55 },
-  smg: { name: 'V9 Ong Vàng', kind: 'Tiểu liên', dmg: 20, head: 1.5, rpm: 870, mag: 34, reload: 1.7, auto: true, pellets: 1, spread: 0.007, bloom: 0.017, run: 0.03, up: 0.0098, side: 0.0075, climb: 9, range: 28 },
+  ar: { name: 'KR-7 Diều Hâu', kind: 'Súng trường', dmg: 25, head: 1.7, rpm: 665, mag: 30, reload: 2.0, auto: true, pellets: 1, spread: 0.0042, bloom: 0.015, run: 0.055, up: 0.0155, side: 0.007, climb: 8, range: 55, sight: 48 },
+  smg: { name: 'V9 Ong Vàng', kind: 'Tiểu liên', dmg: 20, head: 1.5, rpm: 870, mag: 34, reload: 1.7, auto: true, pellets: 1, spread: 0.007, bloom: 0.017, run: 0.03, up: 0.0098, side: 0.0075, climb: 9, range: 28, sight: 55 },
   sniper: { name: 'LX-50 Trường Tiễn', kind: 'Bắn tỉa lên đạn tay', dmg: 155, head: 2, rpm: 44, mag: 5, reload: 3.0, auto: false, pellets: 1, spread: 0.075, bloom: 0, run: 0.05, up: 0.075, side: 0.012, climb: 9, range: 220, scope: { fov: 16, spread: 0.0003 }, bolt: 1050 },
-  lmg: { name: 'M90 Búa Tạ', kind: 'Súng máy', dmg: 23, head: 1.4, rpm: 690, mag: 90, reload: 4.0, auto: true, pellets: 1, spread: 0.011, bloom: 0.012, run: 0.06, up: 0.0125, side: 0.0085, climb: 12, range: 50 },
-  shotgun: { name: 'Q12 Phá Cửa', kind: 'Súng hoa cải', dmg: 18, head: 1.3, rpm: 78, mag: 7, reload: 2.4, auto: false, pellets: 9, spread: 0.045, bloom: 0, run: 0.014, up: 0.07, side: 0.014, climb: 9, range: 11 },
-  pdw: { name: 'TZ-4 Mạch Vòng', kind: 'Súng tự vệ', dmg: 22, head: 1.5, rpm: 700, mag: 36, reload: 2.0, auto: true, pellets: 1, spread: 0.006, bloom: 0.016, run: 0.038, up: 0.0118, side: 0.006, climb: 9, range: 36 },
-  br: { name: 'G58 Nanh Hổ', kind: 'Súng trường nặng', dmg: 37, head: 1.7, rpm: 390, mag: 20, reload: 2.3, auto: true, pellets: 1, spread: 0.0035, bloom: 0.02, run: 0.065, up: 0.026, side: 0.011, climb: 6, range: 60 },
+  lmg: { name: 'M90 Búa Tạ', kind: 'Súng máy', dmg: 23, head: 1.4, rpm: 690, mag: 90, reload: 4.0, auto: true, pellets: 1, spread: 0.011, bloom: 0.012, run: 0.06, up: 0.0125, side: 0.0085, climb: 12, range: 50, sight: 55 },
+  shotgun: { name: 'Q12 Phá Cửa', kind: 'Súng hoa cải', dmg: 18, head: 1.3, rpm: 78, mag: 7, reload: 2.4, auto: false, pellets: 9, spread: 0.045, bloom: 0, run: 0.014, up: 0.07, side: 0.014, climb: 9, range: 11, sight: 60 },
+  pdw: { name: 'TZ-4 Mạch Vòng', kind: 'Súng tự vệ', dmg: 22, head: 1.5, rpm: 700, mag: 36, reload: 2.0, auto: true, pellets: 1, spread: 0.006, bloom: 0.016, run: 0.038, up: 0.0118, side: 0.006, climb: 9, range: 36, sight: 52 },
+  br: { name: 'G58 Nanh Hổ', kind: 'Súng trường nặng', dmg: 37, head: 1.7, rpm: 390, mag: 20, reload: 2.3, auto: true, pellets: 1, spread: 0.0035, bloom: 0.02, run: 0.065, up: 0.026, side: 0.011, climb: 6, range: 60, sight: 45 },
   dmr: { name: 'S21 Mắt Ưng', kind: 'Súng trường thiện xạ', dmg: 56, head: 2.0, rpm: 190, mag: 12, reload: 2.1, auto: false, pellets: 1, spread: 0.012, bloom: 0.012, run: 0.055, up: 0.034, side: 0.009, climb: 6, range: 110, scope: { fov: 28, spread: 0.0012 } },
-  carbine: { name: 'C3 Sương Giá', kind: 'Súng trường giảm thanh', dmg: 23, head: 1.7, rpm: 750, mag: 30, reload: 2.1, auto: true, pellets: 1, spread: 0.0038, bloom: 0.014, run: 0.05, up: 0.0128, side: 0.0055, climb: 9, range: 42, quiet: true },
-  drumgun: { name: 'D8 Trống Đồng', kind: 'Tiểu liên băng trống', dmg: 26, head: 1.4, rpm: 600, mag: 50, reload: 2.8, auto: true, pellets: 1, spread: 0.008, bloom: 0.014, run: 0.034, up: 0.0135, side: 0.0065, climb: 10, range: 30 },
-  pistol: { name: 'P45 Dự Phòng', kind: 'Súng lục', dmg: 30, head: 1.9, rpm: 360, mag: 12, reload: 1.3, auto: false, pellets: 1, spread: 0.005, bloom: 0.016, run: 0.022, up: 0.021, side: 0.007, climb: 6, range: 25, sidearm: true },
-  revolver: { name: 'R6 Sấm Rền', kind: 'Súng lục ổ quay', dmg: 55, head: 2, rpm: 150, mag: 6, reload: 2.2, auto: false, pellets: 1, spread: 0.0045, bloom: 0.022, run: 0.045, up: 0.05, side: 0.01, climb: 6, range: 40, sidearm: true },
+  carbine: { name: 'C3 Sương Giá', kind: 'Súng trường giảm thanh', dmg: 23, head: 1.7, rpm: 750, mag: 30, reload: 2.1, auto: true, pellets: 1, spread: 0.0038, bloom: 0.014, run: 0.05, up: 0.0128, side: 0.0055, climb: 9, range: 42, sight: 50, quiet: true },
+  drumgun: { name: 'D8 Trống Đồng', kind: 'Tiểu liên băng trống', dmg: 26, head: 1.4, rpm: 600, mag: 50, reload: 2.8, auto: true, pellets: 1, spread: 0.008, bloom: 0.014, run: 0.034, up: 0.0135, side: 0.0065, climb: 10, range: 30, sight: 55 },
+  pistol: { name: 'P45 Dự Phòng', kind: 'Súng lục', dmg: 30, head: 1.9, rpm: 360, mag: 12, reload: 1.3, auto: false, pellets: 1, spread: 0.005, bloom: 0.016, run: 0.022, up: 0.021, side: 0.007, climb: 6, range: 25, sight: 58, sidearm: true },
+  revolver: { name: 'R6 Sấm Rền', kind: 'Súng lục ổ quay', dmg: 55, head: 2, rpm: 150, mag: 6, reload: 2.2, auto: false, pellets: 1, spread: 0.0045, bloom: 0.022, run: 0.045, up: 0.05, side: 0.01, climb: 6, range: 40, sight: 52, sidearm: true },
   beam: { name: 'Lôi quang', kind: 'Luồng sét', dmg: 17, head: 1.5, rpm: 900, mag: 1, reload: 0, auto: true, pellets: 1, spread: 0, bloom: 0, run: 0, up: 0.0012, side: 0.002, climb: 9, range: 45 },
   blade: { name: 'Phi đao', kind: 'Lưỡi dao', dmg: 75, head: 2, rpm: 170, mag: 5, reload: 0, auto: false, pellets: 1, spread: 0.002, bloom: 0, run: 0, up: 0.004, side: 0.002, climb: 9, range: 60, sidearm: true, quiet: true },
-  mpistol: { name: 'A9 Liên Thanh', kind: 'Súng lục liên thanh', dmg: 17, head: 1.5, rpm: 900, mag: 20, reload: 1.7, auto: true, pellets: 1, spread: 0.011, bloom: 0.018, run: 0.026, up: 0.013, side: 0.0095, climb: 8, range: 15, sidearm: true },
+  mpistol: { name: 'A9 Liên Thanh', kind: 'Súng lục liên thanh', dmg: 17, head: 1.5, rpm: 900, mag: 20, reload: 1.7, auto: true, pellets: 1, spread: 0.011, bloom: 0.018, run: 0.026, up: 0.013, side: 0.0095, climb: 8, range: 15, sight: 60, sidearm: true },
 };
 
 /**
@@ -243,61 +243,61 @@ export const AGENTS = {
   loi: {
     name: 'Volt', role: 'assault', line: 'Xông lên trước, tính sau. Hạ được ai là hồi sức luôn từ người đó.',
     combo: { name: 'Sét đánh ngang tai', steps: ['flash', 'bolt', 'adrenaline'], desc: 'Bắn kẻ đang nhiễm điện thì sét lan sang người bên cạnh. Hạ được họ thì có lại Siêu dẫn ngay để lao tới người tiếp theo.' }, hard: 1,
-    hp: 150, speed: 5.4, weapons: ['ar', 'pistol'], color: 0xe0702c, skills: kit('flash', 'bolt', 'adrenaline', 'storm'),
+    hp: 150, speed: 4.9, weapons: ['ar', 'pistol'], color: 0xe0702c, skills: kit('flash', 'bolt', 'adrenaline', 'storm'),
     passive: { id: 'rush', name: 'Hấp điện', desc: 'Hồi 50 máu mỗi khi hạ địch.' },
   },
   bong: {
     name: 'Shade', role: 'assault', line: 'Không tiếng bước chân, không tín hiệu radar, không báo trước.',
     combo: { name: 'Hư hư thực thực', steps: ['gloom', 'decoy', 'decoy', 'dash'], desc: 'Dùng Thế thân lần nữa để đổi chỗ với nó. Hạ kẻ đang tối mắt thì có lại Ám bộ ngay.' }, hard: 3,
-    hp: 165, speed: 5.9, weapons: ['shotgun', 'pistol'], color: 0x8a5bd6, skills: kit('decoy', 'gloom', 'dash', 'phase'),
+    hp: 165, speed: 5.3, weapons: ['shotgun', 'pistol'], color: 0x8a5bd6, skills: kit('decoy', 'gloom', 'dash', 'phase'),
     passive: { id: 'silent', name: 'Vô thanh', desc: 'Không phát tiếng bước chân, không hiện trên radar khi bắn.' },
   },
   cuvo: {
     name: 'Strix', role: 'scout', line: 'Một viên là đủ. Viên thứ hai chỉ để chắc ăn.',
     combo: { name: 'Săn đêm', steps: ['wire', 'owl', 'grapple'], desc: 'Địa võng giữ lưng, Dạ điểu đánh dấu phía trước. Hạ kẻ bị lộ hay bị giữ chân thì có lại Phi trảo để đổi chỗ nấp.' }, hard: 3,
-    hp: 135, speed: 5.2, weapons: ['sniper', 'revolver'], color: 0x5f9a5e, skills: kit('wire', 'grapple', 'owl', 'pierce'),
+    hp: 135, speed: 4.7, weapons: ['sniper', 'revolver'], color: 0x5f9a5e, skills: kit('wire', 'grapple', 'owl', 'pierce'),
     passive: { id: 'mark', name: 'Dấu máu', desc: 'Địch trúng đạn bị lộ vị trí cho cả đội 2,5 giây.' },
   },
   ung: {
     name: 'Falcon', role: 'scout', line: 'Đánh từ trên cao, và luôn mang theo cả bầu trời.',
     combo: { name: 'Bá chủ bầu trời', steps: ['hawk', 'strike', 'jet'], desc: 'Thần ưng tìm ra ai, Ưng kích đuổi theo người đó. Bắn kẻ bị hất tung đau hơn 25%, hạ địch lúc đang bay thì có lại Tung cánh.' }, hard: 2,
-    hp: 145, speed: 5.4, weapons: ['dmr', 'revolver'], color: 0x3a80d0, skills: kit('strike', 'jet', 'hawk', 'feather'),
+    hp: 145, speed: 4.9, weapons: ['dmr', 'revolver'], color: 0x3a80d0, skills: kit('strike', 'jet', 'hawk', 'feather'),
     passive: { id: 'steady', name: 'Cưỡi gió', desc: 'Bắn chính xác trên không, giữ Space để lượn xuống.' },
   },
   voithep: {
     name: 'Mammoth', role: 'guard', line: 'Nặng gần hai tạ tính cả giáp. Chỗ anh ta đứng là chiến tuyến.',
     combo: { name: 'Gọng kìm', steps: ['shield', 'magnet', 'slam'], desc: 'Trường thành đỡ càng nhiều đạn, Lở núi hồi càng nhanh. Trúng kẻ vừa bị hút thì gấp đôi sát thương và làm choáng.' }, hard: 1,
-    hp: 175, speed: 4.7, weapons: ['lmg', 'mpistol'], color: 0xb08a4a, skills: kit('shield', 'magnet', 'slam', 'bulwark'),
+    hp: 175, speed: 4.2, weapons: ['lmg', 'mpistol'], color: 0xb08a4a, skills: kit('shield', 'magnet', 'slam', 'bulwark'),
     passive: { id: 'plate', name: 'Da voi', desc: 'Giảm 40% sát thương từ mọi vụ nổ.' },
   },
   role: {
     name: 'Relay', role: 'guard', line: 'Thứ gì có mạch điện thì hoặc nghe lời ông, hoặc tắt ngúm.',
     combo: { name: 'Khoá mục tiêu', steps: ['disc', 'bug', 'turret'], desc: 'Ngắt mạch trúng địch thì có lại Bọ truy sát ngay. Kẻ dính bọ bị Vệ binh nhắm trước, từ xa hơn và bắn nhanh gấp đôi.' }, hard: 2,
-    hp: 155, speed: 5.1, weapons: ['pdw', 'mpistol'], color: 0xe5b022, skills: kit('disc', 'bug', 'turret', 'lockdown'),
+    hp: 155, speed: 4.6, weapons: ['pdw', 'mpistol'], color: 0xe5b022, skills: kit('disc', 'bug', 'turret', 'lockdown'),
     passive: { id: 'quick', name: 'Tay thợ già', desc: 'Nạp đạn nhanh hơn 30%.' },
   },
   hoaho: {
     name: 'Blaze', role: 'control', line: 'Cửa khoá thì phá. Tường dày thì phá. Hỏi nhiều cũng phá.',
     combo: { name: 'Phản ứng dây chuyền', steps: ['keg', 'drill', 'molotov'], desc: 'Rồng lửa, lửa dưới đất và kẻ đang cháy đều kích nổ Hoả dược. Đứng trong lửa của mình thì được hồi máu.' }, hard: 2,
-    hp: 150, speed: 4.95, weapons: ['br', 'pistol'], color: 0xcf3f28, skills: kit('keg', 'molotov', 'drill', 'rocket'),
+    hp: 150, speed: 4.5, weapons: ['br', 'pistol'], color: 0xcf3f28, skills: kit('keg', 'molotov', 'drill', 'rocket'),
     passive: { id: 'bandolier', name: 'Chơi với lửa', desc: 'Mang 2 lựu đạn và miễn nhiễm với lửa.' },
   },
   suong: {
     name: 'Mist', role: 'control', line: 'Cô không giấu mình trong sương. Sương đi theo cô.',
     combo: { name: 'Lạnh thấu xương', steps: ['cloud', 'lance', 'drift'], desc: 'Đứng trong sương sẽ bị lạnh và chậm. Xiềng băng trói kẻ đang lạnh thì đóng băng họ luôn. Hoá sương được cả vào bão tuyết.' }, hard: 2,
-    hp: 150, speed: 5.3, weapons: ['carbine', 'pistol'], color: 0x79c4e6, skills: kit('drift', 'lance', 'cloud', 'blizzard'),
+    hp: 150, speed: 4.8, weapons: ['carbine', 'pistol'], color: 0x79c4e6, skills: kit('drift', 'lance', 'cloud', 'blizzard'),
     passive: { id: 'cold', name: 'Máu lạnh', desc: 'Không bao giờ bị làm chậm.' },
   },
   sen: {
     name: 'Lotus', role: 'support', line: 'Kéo cả đội dậy giữa làn đạn, rồi bắn trả gấp đôi.',
     combo: { name: 'Vòng sinh tử', steps: ['thorns', 'heal', 'ward'], desc: 'Gai đâm địch càng nhiều, Nhựa sống hồi càng nhanh. Người được Luân hồi đứng dậy cùng Sen hộ mệnh.' }, hard: 1,
-    hp: 150, speed: 5.5, weapons: ['smg', 'pistol'], color: 0x2fb3a4, skills: kit('ward', 'thorns', 'heal', 'revive'),
+    hp: 150, speed: 5, weapons: ['smg', 'pistol'], color: 0x2fb3a4, skills: kit('ward', 'thorns', 'heal', 'revive'),
     passive: { id: 'regen', name: 'Bén rễ', desc: 'Tự hồi máu sớm và nhanh gấp đôi.' },
   },
   cong: {
     name: 'Tempo', role: 'support', line: 'Tiếng đầu gọi quân, tiếng thứ hai tiễn khách.',
     combo: { name: 'Ba hồi trống', steps: ['drum', 'echo', 'quake'], desc: 'Hồi âm tìm ra địch, Chấn hồn làm họ choáng, cả đội xông vào. Đứng cạnh trống thì Chấn hồn rộng hơn hẳn.' }, hard: 1,
-    hp: 165, speed: 5.1, weapons: ['drumgun', 'pistol'], color: 0xd6588a, skills: kit('drum', 'quake', 'echo', 'warcry'),
+    hp: 165, speed: 4.6, weapons: ['drumgun', 'pistol'], color: 0xd6588a, skills: kit('drum', 'quake', 'echo', 'warcry'),
     passive: { id: 'beat', name: 'Dồn nhịp', desc: 'Mỗi lần bạn hạ địch, cả đội được thêm 5% chiêu cuối.' },
   },
 };
@@ -307,7 +307,7 @@ export const nadeCount = (agent) => (AGENTS[agent].passive.id === 'bandolier' ? 
 // Bit flags carried in each player snapshot. CLOAK and everything from SLOW on are set by the server.
 export const F = { MOVING: 1, CROUCH: 2, ADS: 4, CLOAK: 8, AIR: 16, SPRINT: 32, SLIDE: 64, SLOW: 128, BLIND: 256, POWER: 512, ARMOR: 1024, BURN: 2048, FRAIL: 4096, WARD: 8192, CHARGED: 16384, COLD: 32768, REEL: 65536, CONJURED: 131072, BOUND: 262144, AWAY: 524288 };
 
-export const MOVE = { sprint: 1.38, crouch: 0.5, scoped: 0.6, slide: 9.2, slideTime: 0.65, jump: 7, grav: 20, slow: 0.5, glide: 2.4 };
+export const MOVE = { sprint: 1.38, crouch: 0.5, aimed: 0.6, slide: 9.2, slideTime: 0.65, jump: 7, grav: 20, slow: 0.5, glide: 2.4 };
 
 /** Damage multiplier by distance: full inside `range`, down to 50% at twice the range. */
 export function falloff(w, dist) {

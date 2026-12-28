@@ -5,7 +5,6 @@ import { cap, controls } from './controls';
 import { demo } from './demo';
 import { css, el } from '../core/dom';
 import { url } from '../core/files';
-import { crosshairPicker } from './crosshair';
 import { icon, level } from './icons';
 import type { Player, RoomInfo } from '../match/match';
 import { LEVELS, type Level } from '../render/quality';
@@ -104,7 +103,7 @@ export class Ui {
       el('h2', {}, a.name),
       el('div', { class: 'tiles' }, ...tiles), detail,
       el('div', { class: 'meters' },
-        meter('Máu', a.hp / 195, String(a.hp)), meter('Tốc độ', (a.speed - 4) / 1.9, `${a.speed.toLocaleString('vi')} m/s`),
+        meter('Máu', a.hp / 195, String(a.hp)), meter('Tốc độ', (a.speed - 3.6) / 1.7, `${a.speed.toLocaleString('vi')} m/s`),
         meter('Hoả lực', Math.sqrt(dps / 270), `${dps}/giây`), meter('Tầm bắn', Math.sqrt(w.range / 220), `${w.range} m`)),
       el('p', { class: 'gun' }, el('b', {}, w.name), el('span', {}, `${w.kind}, ${w.mag} viên`)));
   }
@@ -314,7 +313,6 @@ export class Ui {
           slider('Độ nhạy chuột', 0.2, 3, this.act.getSens(), (v) => this.act.sens(v), (v) => v.toFixed(2)),
           slider('Âm lượng', 0, 1, sound.volume, (v) => sound.setVolume(v), (v) => `${Math.round(v * 100)}%`),
           el('div', { class: 'field' }, el('span', {}, 'Hình ảnh'), looks),
-          crosshairPicker(),
           el('label', { class: 'check' }, fps, 'Hiện số khung hình mỗi giây'),
           el('label', { class: 'check' }, wide, 'Tự vào toàn màn hình khi chơi, để Ctrl + W không đóng tab'),
           el('div', { class: 'pair' }, this.btn('Toàn màn hình', () => this.act.full()), this.btn(ends ? 'Rời và kết thúc trận của mọi người' : 'Rời trận', () => this.act.leave()))),
