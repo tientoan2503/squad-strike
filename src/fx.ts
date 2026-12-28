@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOXES, SOLIDS } from '../shared/map.js';
+import { BOXES, SOLIDS, topAt } from '../shared/map.js';
 import { flash, puffs, softDot } from './textures';
 
 const MAX = 2600;
@@ -11,6 +11,11 @@ interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: n
 /** Direction a surface faces at a point on the map. */
 export function normalAt(p: V3): THREE.Vector3 {
   if (p[1] < 0.03) return new THREE.Vector3(0, 1, 0);
+  for (const b of BOXES) {
+    if (!b.ramp || p[0] < b.min[0] || p[0] > b.max[0] || p[2] < b.min[2] || p[2] > b.max[2] || Math.abs(p[1] - topAt(b, p[0], p[2])) > 0.05) continue;
+    const i = b.ramp[0] === 'x' ? 0 : 2;
+    return new THREE.Vector3(0, b.max[i] - b.min[i], 0).setComponent(i, b.ramp[1] - b.ramp[2]).normalize();
+  }
   for (const list of [SOLIDS, BOXES]) for (const b of list) for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
     const face = s < 0 ? b.min[i] : b.max[i];
     if (Math.abs(p[i] - face) > 0.03) continue;

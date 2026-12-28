@@ -2,7 +2,10 @@
 import { PLAYER } from './config.js';
 import { MAPS, MAP_IDS } from './maps.js';
 
-/** @typedef {{min:number[], max:number[], k:string}} Box */
+/**
+ * ramp: ['x' | 'z', height at the low end of that axis, height at the high end]. The top of such a box is a slope.
+ * @typedef {{min:number[], max:number[], k:string, ramp?:[string, number, number]}} Box
+ */
 export let MAP = MAPS[MAP_IDS[0]];
 export let HALF = MAP.half;
 /** @type {Box[]} */
@@ -36,11 +39,35 @@ export function rayBox(o, d, min, max) {
   return t0;
 }
 
+/** Height of a slope at a point. */
+function slopeAt({ min, max, ramp: [axis, lo, hi] }, at) {
+  const i = axis === 'x' ? 0 : 2;
+  return lo + (hi - lo) * Math.min(1, Math.max(0, (at - min[i]) / (max[i] - min[i])));
+}
+/** Top of a box under someone r wide. On a slope their uphill edge counts, so they glide on and off it without a jolt. */
+export function topAt(b, x, z, r = 0) {
+  if (!b.ramp) return b.max[1];
+  return slopeAt(b, (b.ramp[0] === 'x' ? x : z) + (b.ramp[2] > b.ramp[1] ? r : -r));
+}
+
+/** Like rayBox, for any box of the map. */
+export function raySolid(o, d, b) {
+  if (!b.ramp) return rayBox(o, d, b.min, b.max);
+  // The part of the box below the slope: one more plane to clip against.
+  const [axis, lo, hi] = b.ramp, i = axis === 'x' ? 0 : 2, k = (hi - lo) / (b.max[i] - b.min[i]);
+  const above = o[1] - (lo + k * (o[i] - b.min[i])), rise = d[1] - k * d[i], t = rayBox(o, d, b.min, b.max);
+  if (t === Infinity) return t;
+  if (above + rise * t <= 0) return t;
+  if (rise > -1e-9) return Infinity;
+  const s = -above / rise, p = [0, 1, 2].map((j) => o[j] + d[j] * s);
+  return p.every((v, j) => v >= b.min[j] - 1e-6 && v <= b.max[j] + 1e-6) ? s : Infinity;
+}
+
 /** Nearest world hit along a normalised ray, including the ground plane. */
 export function rayWorld(o, d, maxDist = 300) {
   let best = maxDist;
   if (d[1] < -1e-9) best = Math.min(best, Math.max(0, -o[1] / d[1]));
-  for (const b of BOXES) best = Math.min(best, rayBox(o, d, b.min, b.max));
+  for (const b of BOXES) best = Math.min(best, raySolid(o, d, b));
   for (const b of SOLIDS) best = Math.min(best, rayBox(o, d, b.min, b.max));
   return best;
 }
@@ -56,7 +83,7 @@ export function overlaps(x, y, z, h, r = PLAYER.r) {
   for (const list of [BOXES, SOLIDS]) {
     for (const b of list) {
       if (x + r > b.min[0] && x - r < b.max[0] && z + r > b.min[2] && z - r < b.max[2]
-        && y + h > b.min[1] && y < b.max[1]) return b;
+        && y + h > b.min[1] && y < b.max[1] && (!b.ramp || y < topAt(b, x, z, r))) return b;
     }
   }
   return null;
@@ -64,6 +91,14 @@ export function overlaps(x, y, z, h, r = PLAYER.r) {
 
 const STEP = 0.45;
 const EPS = 1e-4;
+
+/** The slope someone stands on, if any. */
+function slopeUnder(p, r) {
+  for (const b of BOXES) {
+    if (b.ramp && p.x + r > b.min[0] && p.x - r < b.max[0] && p.z + r > b.min[2] && p.z - r < b.max[2] && Math.abs(p.y - topAt(b, p.x, p.z, r)) < 0.01) return b;
+  }
+  return null;
+}
 
 /**
  * Moves a player box through the world and resolves collisions axis by axis.
@@ -79,15 +114,15 @@ export function moveBody(p, v, dt, h) {
 }
 
 function subMove(p, v, dt, h) {
-  const r = PLAYER.r;
+  const r = PLAYER.r, slope = v.y <= 0.01 ? slopeUnder(p, r) : null;
   for (const [axis, i] of [['x', 0], ['z', 2]]) {
     if (!v[axis]) continue;
     const old = p[axis];
     p[axis] += v[axis] * dt;
     const hit = overlaps(p.x, p.y, p.z, h);
     if (!hit) continue;
-    const top = hit.max[1];
-    if (v.y <= 0.01 && top - p.y <= STEP && !overlaps(p.x, top + EPS, p.z, h)) {
+    const top = topAt(hit, p.x, p.z, r);
+    if ((v.y <= 0.01 || hit.ramp) && top - p.y <= STEP && !overlaps(p.x, top + EPS, p.z, h)) {
       p.y = top + EPS;
       continue;
     }
@@ -100,11 +135,16 @@ function subMove(p, v, dt, h) {
   // The jump jet can clear the outer wall, so the yard also has an invisible boundary.
   p.x = Math.max(r - HALF.x, Math.min(HALF.x - r, p.x));
   p.z = Math.max(r - HALF.z, Math.min(HALF.z - r, p.z));
+  // Walking down a slope follows it instead of falling after it.
+  if (slope) {
+    const top = topAt(slope, p.x, p.z, r) + EPS;
+    if (p.y > top && !overlaps(p.x, top, p.z, h)) p.y = top;
+  }
   p.y += v.y * dt;
   let grounded = false;
   const hit = overlaps(p.x, p.y, p.z, h);
   if (hit) {
-    if (v.y <= 0) { p.y = hit.max[1] + EPS; grounded = true; } else { p.y = hit.min[1] - h - EPS; }
+    if (v.y <= 0 || hit.ramp) { p.y = topAt(hit, p.x, p.z, r) + EPS; grounded = true; } else { p.y = hit.min[1] - h - EPS; }
     v.y = 0;
   }
   if (p.y <= 0) { p.y = 0; if (v.y <= 0) { v.y = 0; grounded = true; } }
@@ -125,7 +165,7 @@ export function stepNade(n, grav = 18) {
     for (const list of [BOXES, SOLIDS]) {
       for (const b of list) {
         if (hit) break;
-        hit = x + r > b.min[0] && x - r < b.max[0] && y + r > b.min[1] && y - r < b.max[1] && z + r > b.min[2] && z - r < b.max[2];
+        hit = x + r > b.min[0] && x - r < b.max[0] && y + r > b.min[1] && y - r < topAt(b, x, z) && z + r > b.min[2] && z - r < b.max[2];
       }
     }
     if (!hit) continue;

@@ -3,16 +3,18 @@
   node art/dump.mjs <work>
   Blender -b --factory-startup -P art/maps.py -- <work> <map id> [quick] [nobake] [save]
 """
-import base64, gzip, json, math, os, subprocess, sys, time
+import base64, gzip, json, math, os, sys, time
 import bpy
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 from kit import Kit, at, REP, rgb
-from models import BOX, DECOR
+from registry import BOX, DECOR
 PI = math.pi
 args = sys.argv[sys.argv.index('--') + 1:]; WORK, ID, FLAGS = args[0], args[1], args[2:]
 ROOT = os.path.dirname(HERE); OUT = ROOT + '/public/maps'; os.makedirs(OUT, exist_ok=True)
-M = json.load(open(f'{WORK}/{ID}.json')); L = M['light']; HX, HZ = M['half']['x'], M['half']['z']
+M = json.load(open(f'{WORK}/{ID}.json', encoding='utf-8')); L = M['light']; BLOCKS = M.get('blocks'); HX, HZ = M['half']['x'], M['half']['z']
+if BLOCKS: import blocks
+else: import cover, landmarks, town
 T0 = time.time(); say = lambda *a: print(f'[{ID} {time.time() - T0:5.1f}s]', *a, flush=True)
 QUICK = 'quick' in FLAGS; SIZE = 1024 if QUICK else 2048; RANGE = 6.0; GAMMA = 2.2
 
@@ -21,32 +23,31 @@ k = Kit(); stats = {}
 def count(): return sum(len(p[0]) for ps in k.parts.values() for p in ps)
 def track(name, fn):
     n = count(); fn(); stats[name] = stats.get(name, 0) + count() - n
-SKIP = {'stripe', 'sign'}
-k.flat((-HX - 1, 0, HZ + 1), (2 * HX + 2, 0, 0), (0, 0, -2 * HZ - 2), M['ground'], 0xffffff, 1.15)
+k.flat((-HX - 1, -.02, HZ + 1), (2 * HX + 2, 0, 0), (0, 0, -2 * HZ - 2), M['ground'], 0xffffff, .1)
 far = 260
 for x0, z0, w, d in ((-far, -far, 2 * far, far - HZ - 1), (-far, HZ + 1, 2 * far, far - HZ - 1), (-far, -HZ - 1, far - HX - 1, 2 * HZ + 2), (HX + 1, -HZ - 1, far - HX - 1, 2 * HZ + 2)):
-    k.flat((x0, -.02, z0 + d), (w, 0, 0), (0, 0, -d), M['outside'], 0xffffff, .03)
+    k.flat((x0, -.04, z0 + d), (w, 0, 0), (0, 0, -d), M['outside'], 0xffffff, .03)
 for i, b in enumerate(M['boxes']):
     if not b['k']: continue
     k.rng = np.random.default_rng(i * 7 + 3); (x0, y0, z0), (x1, y1, z1) = b['min'], b['max']; o = dict(b, y=y0); fn = BOX[b['k']]
-    ry = (PI if b.get('turn') else 0) + (PI if b.get('face') else 0)
-    with at(k, (x0 + x1) / 2, y0, (z0 + z1) / 2, ry=ry): track(b['k'], lambda: fn(k, x1 - x0, y1 - y0, z1 - z0, o))
+    with at(k, (x0 + x1) / 2, y0, (z0 + z1) / 2): track(b['k'], lambda: fn(k, x1 - x0, y1 - y0, z1 - z0, o))
 for i, d in enumerate(M['decor']):
-    k.rng = np.random.default_rng(i * 13 + 5); k.ground = d['k'] in ('paint', 'puddle', 'manhole')
+    k.rng = np.random.default_rng(i * 13 + 5)
     with at(k, *d['p'], ry=d['ry']): track('.' + d['k'], lambda: DECOR[d['k']](k, d))
-    k.ground = False; k.far = False
+    k.far = False
 say('vertices', count(), 'flats', len(k.flats), sorted(stats.items(), key=lambda q: -q[1])[:16])
 
 # Drop rectangles completely buried in boxes.
-OPAQUE = [b for b in M['boxes'] if b['k'] not in ('', 'glass', 'skylight', 'rail', 'balustrade', 'stall', 'bikes', 'table', 'desk', 'bed', 'rack', 'shelf', 'post', 'pillar', 'column', 'baskets', 'urn', 'rock', 'stele', 'roller', 'watertank', 'console', 'tank', 'catwalk', 'silo', 'furnace', 'reactor', 'coil', 'spool', 'altar', 'pond', 'planter', 'stair', 'stairtop')]
+OPAQUE = [b for b in M['boxes'] if b['k'] in ('block', 'ground', 'lowwall', 'crate', 'crates', 'tarp', 'door')]
 BMIN = np.array([b['min'] for b in OPAQUE]); BMAX = np.array([b['max'] for b in OPAQUE])
 def buried(P, eps=.004, chunk=200000):
     """Which points lie inside a solid box."""
     lo, hi = P.min(0), P.max(0); sel = ((BMIN < hi) & (BMAX > lo)).all(1); r = np.zeros(len(P), bool)
     for a, b in zip(BMIN[sel], BMAX[sel]): r |= ((P > a + eps) & (P < b - eps)).all(1)
     return r
-FL = []
+FL, STUCK = [], [f for f in k.flats if f['on'] is not None]
 for f in k.flats:
+    if f['on'] is not None: continue
     f['n'] = np.cross(f['u'], f['v']); area = np.linalg.norm(f['n']); f['n'] /= area; f['lu'], f['lv'] = np.linalg.norm(f['u']), np.linalg.norm(f['v'])
     a, b = np.meshgrid(np.linspace(.02, .98, 9), np.linspace(.02, .98, 9)); P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .02
     if not buried(P).all(): FL.append(f)
@@ -86,29 +87,17 @@ class Bag:
 FLAT, PART = {}, {}
 QUAD = np.array([[0, 1, 2], [0, 2, 3]])
 for i, f in enumerate(FL):
-    P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(f['n'], (4, 1)), planar(P, f['n'], f['mat']), np.tile([*f['c'], .6], (4, 1)), luv(f, i, P), QUAD)
-GROUND = 0
-def under(x, z, y):
-    best = GROUND
-    if y > .1:
-        for i, f in enumerate(FL):
-            if f['n'][1] > .9 and abs(f['o'][1] - y) < .02:
-                q = np.array([x, y, z]) - f['o']; a, b = q @ f['u'] / f['lu'] ** 2, q @ f['v'] / f['lv'] ** 2
-                if 0 <= a <= 1 and 0 <= b <= 1: best = i
-    return best
-NAME = dict(tilefloor='tfloor'); LAID = []
-for fl in M['floors']:
-    m = NAME.get(fl['k'], fl['k']); y = fl.get('y', 0); g = under(fl['x'], fl['z'], y); x, z, w, d = fl['x'], fl['z'], fl['w'], fl['d']; c = rgb(fl.get('c', 0x8b8f92 if fl.get('dark') else 0xffffff)); Y = y + .008 * (1 + sum(abs(x - q[0]) < (w + q[2]) / 2 and abs(z - q[1]) < (d + q[3]) / 2 and abs(y - q[4]) < .1 for q in LAID)); LAID.append((x, z, w, d, y))
-    if fl.get('ragged'):
-        n = 40; rng = np.random.default_rng(int(abs(x * 31 + z * 17)) + 1); t = np.arange(n) / n * 2 * PI; r = 1 + .1 * np.sin(t * 3 + rng.random() * 6) + .07 * np.sin(t * 7 + rng.random() * 6) + rng.normal(0, .035, n)
-        sq = lambda q: np.sign(q) * np.abs(q) ** .55; P = np.stack([np.clip(x + sq(np.cos(-t)) * w / 2 * r, -HX, HX), np.full(n, Y), np.clip(z + sq(np.sin(-t)) * d / 2 * r, -HZ, HZ)], 1); P = np.concatenate([P, [[x, Y, z]]]); F = np.array([[i, (i + 1) % n, n] for i in range(n)])
-    else: P = np.array([[x - w / 2, Y, z + d / 2], [x + w / 2, Y, z + d / 2], [x + w / 2, Y, z - d / 2], [x - w / 2, Y, z - d / 2]]); F = QUAD
-    FLAT.setdefault(m, Bag()).put(P, np.tile([0, 1, 0], (len(P), 1)), planar(P, np.array([0, 1, 0]), m), np.tile([*c, .6], (len(P), 1)), luv(FL[g], g, P), F)
+    P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(f['n'], (4, 1)), planar(P, f['n'], f['mat']) if f['uv'] is None else np.array(f['uv'], float), np.tile([*f['c'], .6], (4, 1)), luv(f, i, P), QUAD)
+HOST = {id(f): i for i, f in enumerate(FL)}
+for f in STUCK:  # pictures on a wall share its light
+    i = HOST.get(id(f['on']))
+    if i is None: continue
+    g = FL[i]; P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); Q = g['o'] + sum(np.clip((P - g['o']) @ g[a] / g[l] ** 2, 0, 1)[:, None] * g[a] for a, l in (('u', 'lu'), ('v', 'lv')))
+    FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(g['n'], (4, 1)), planar(P, g['n'], f['mat']) if f['uv'] is None else np.array(f['uv'], float), np.tile([*f['c'], .6], (4, 1)), luv(g, i, Q), QUAD)
 FAR = {}
-for (mat, ground), ps in k.parts.items():
+for mat, ps in k.parts.items():
     for W, n, uv, C, F in ps:
         if np.abs(W).max() > 126: FAR.setdefault(mat, Bag()).put(W, n, uv, C, np.zeros((len(W), 3)), F)
-        elif ground: FLAT.setdefault(mat, Bag()).put(W, n, uv, C, luv(FL[GROUND], GROUND, W), F)
         else: PART.setdefault(mat, Bag()).put(W, n, uv, C, np.zeros((len(W), 3)), F)
 FLAT = {m: b.done() for m, b in FLAT.items()}; PART = {m: b.done() for m, b in PART.items()}; FAR = {m: b.done() for m, b in FAR.items()}
 say('triangles', sum(len(q[5]) for q in FLAT.values()) + sum(len(q[5]) for q in PART.values()))
@@ -116,9 +105,8 @@ say('triangles', sum(len(q[5]) for q in FLAT.values()) + sum(len(q[5]) for q in 
 # ---------- Blender scene ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; cy = sc.cycles
-pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.get_devices()
-for d in pr.devices: d.use = d.type == 'METAL'
-cy.device = 'GPU'; cy.max_bounces = 6; cy.diffuse_bounces = 5; cy.transparent_max_bounces = 12; cy.sample_clamp_indirect = 4; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = False
+from atlas import gpu, save
+gpu(cy); cy.max_bounces = 6; cy.diffuse_bounces = 5; cy.transparent_max_bounces = 12; cy.sample_clamp_indirect = 4; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = False
 B = lambda P: np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1)
 lin = lambda c: np.asarray(c, float) ** GAMMA
 MEAN = {}
@@ -145,10 +133,6 @@ flats = mesh('flats', np.concatenate(P), np.concatenate(F), np.concatenate(C), S
 for m, q in [*PART.items(), *FAR.items()]:
     if m == 'glass': continue
     mesh('part_' + m, q[0], q[5], np.full((len(q[0]), 3), .6) if m == 'glow' else albedo(m, q[3]), LEAF if m == 'leaf' else SOLID)
-for m, q in FLAT.items():  # floor covers colour the bounce light
-    if m in REP and any(NAME.get(fl['k'], fl['k']) == m for fl in M['floors']):
-        s = np.isin(np.arange(len(q[0])), np.unique(q[5][((q[0][q[5]][:, :, 1] % .28 > .007) & (q[0][q[5]][:, :, 1] % .28 < .05) & (np.ptp(q[0][q[5]][:, :, 1], axis=1) < 1e-6)[:, None]).all(1)]))
-        if s.any(): idx = np.cumsum(s) - 1; ff = q[5][s[q[5]].all(1)]; mesh('floor_' + m, q[0][s] - [0, .005, 0], idx[ff], albedo(m, q[3][s]), SOLID).visible_shadow = False
 
 # Sky: the same colours as the game's sky shader.
 sky = L['sky']; W_, H_ = 256, 128; v, u = np.meshgrid((np.arange(H_) + .5) / H_, (np.arange(W_) + .5) / W_, indexing='ij'); el = (v - .5) * PI; az = (u - .5) * 2 * PI
@@ -208,13 +192,11 @@ for i, f in enumerate(FL):
     P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .03; ok = ~buried(P).reshape(h, w); T = blur(fill(T, ok), .8)
     FINAL[y - PAD:y + h + PAD, x - PAD:x + w + PAD] = np.pad(T, ((PAD, PAD), (PAD, PAD), (0, 0)), 'edge')
 enc = lambda A: np.round(np.clip(A / RANGE, 0, 1) ** (1 / GAMMA) * 255).astype(np.uint8)
-def webp(A, path, q):
-    ppm = path + '.ppm'; open(ppm, 'wb').write(b'P6\n%d %d\n255\n' % (A.shape[1], A.shape[0]) + A[::-1].tobytes()); subprocess.run(['/opt/homebrew/bin/cwebp', '-quiet', *(['-near_lossless', '40', '-m', '6'] if q == 'exact' else ['-q', str(q), '-m', '6', '-sharp_yuv']), ppm, '-o', path], check=True); os.remove(ppm)
-webp(enc(FINAL), f'{OUT}/{ID}_light.webp', 'exact' if ID == 'lab' else 88); say('lightmap', os.path.getsize(f'{OUT}/{ID}_light.webp') // 1024, 'KB, mean', FINAL[FINAL > 0].mean().round(3))
+save(f'{OUT}/{ID}_light.webp', enc(FINAL) / 255, 88); say('lightmap', os.path.getsize(f'{OUT}/{ID}_light.webp') // 1024, 'KB, mean', FINAL[FINAL > 0].mean().round(3))
 
 def quads(P, N):
     """One tiny square per point, each on its own pixel."""
-    n = len(P); w = 512; h = -(-n // w); r = .0008; a = np.where(np.abs(N[:, 1:2]) < .9, [[0, 1, 0]], [[1, 0, 0]]); X = np.cross(a, N); X /= np.linalg.norm(X, axis=1, keepdims=True); Y = np.cross(N, X)
+    n = len(P); w = 512; h = -(-n // w); r = .0008; a = np.where(np.abs(N[:, 1:2]) < .9, [[0, 1, 0]], [[1, 0, 0]]); X = np.cross(a, N); X /= np.maximum(np.linalg.norm(X, axis=1, keepdims=True), 1e-9); Y = np.cross(N, X)
     V = np.stack([P - X * r - Y * r, P + X * r - Y * r, P + X * r + Y * r, P - X * r + Y * r], 1).reshape(-1, 3); px = np.stack([np.arange(n) % w, np.arange(n) // w], 1); U = np.stack([px + [0, 0], px + [1, 0], px + [1, 1], px + [0, 1]], 1).reshape(-1, 2) / [w, h]
     ob = mesh('quads', V, np.arange(4 * n).reshape(-1, 4), np.full((4 * n, 3), .8), SOLID, U); ob.visible_diffuse = ob.visible_shadow = ob.visible_camera = ob.visible_glossy = ob.visible_transmission = False
     A = bake(ob, w, h, 96 if QUICK else 512).reshape(-1, 3)[:n]; bpy.data.objects.remove(ob); return A
@@ -253,6 +235,6 @@ for m, q in PART.items(): write(m, q, False)
 for m, q in FAR.items(): write(m, q, False, 64)
 probe = enc(PB); blob.extend(probe.tobytes())
 head = dict(id=ID, v=1, range=RANGE, gamma=GAMMA, size=len(blob), groups=groups, signs=k.signs, probe=dict(x=len(gx), z=len(gz), y=LV, step=2, x0=float(gx[0]), z0=float(gz[0])))
-z = base64.b64encode(gzip.compress(bytes(blob), 9)).decode(); open(f'{OUT}/{ID}.json', 'w').write('[\n' + json.dumps(head, ensure_ascii=False, separators=(',', ':')) + ',\n"' + z + '"\n]\n')
+z = base64.b64encode(gzip.compress(bytes(blob), 9)).decode(); open(f'{OUT}/{ID}.json', 'w', encoding='utf-8', newline='\n').write('[\n' + json.dumps(head, ensure_ascii=False, separators=(',', ':')) + ',\n"' + z + '"\n]\n')
 say('done', sum(g['v'] for g in groups), 'vertices', sum(g['i'] for g in groups) // 3, 'triangles', os.path.getsize(f'{OUT}/{ID}.json') // 1024, 'KB')
 if 'save' in FLAGS: bpy.ops.wm.save_as_mainfile(filepath=f'{WORK}/{ID}.blend')

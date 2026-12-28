@@ -9,7 +9,7 @@ import { cloister } from './maps/cloister.js';
 import { dunes } from './maps/dunes.js';
 import { lagoon } from './maps/lagoon.js';
 import { medina } from './maps/medina.js';
-import { toscana } from './maps/toscana.js';
+import { toscana, toscanaBlocks } from './maps/toscana.js';
 
-export const MAPS = Object.fromEntries([dunes(), toscana(), medina(), lagoon(), cloister()].map((m) => [m.id, m]));
+export const MAPS = Object.fromEntries([dunes(), toscana(), toscanaBlocks(), medina(), lagoon(), cloister()].map((m) => [m.id, m]));
 export const MAP_IDS = Object.keys(MAPS);

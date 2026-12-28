@@ -68,7 +68,7 @@ const COVER = [
 
 const CYPRESS = [[27, 33, 8.5], [31, 5, 8], [49, 26, 7.5], [84, 27, 9], [75, 33, 8], [86, 8, 8.5], [28, 56, 9], [43, 57, 8], [62, 59, 8], [85, 58, 8.5], [68, 90, 8.5], [33, 86, 9], [100.5, 26, 8.5], [101, 60, 8], [2.5, 30, 9], [2, 61, 8.5], [92, 79, 9], [50, 88, 8]].map(([x, z, h]) => ['cypress', x, z, h]);
 
-export const toscana = () => town({
+const PLAN = {
   id: 'toscana', name: 'Toscana', desc: 'Làng đồi nước Ý quanh sân đài phun nước. Quảng trường nhà thờ (A) ở trên cao, xưởng rượu (B) ở dưới thấp; giữ sân giữa là tới được cả hai.', size: 'Vừa',
   origin: [53, 46], half: { x: 54, z: 46 }, looks: LOOKS, wall: 8.4, tops: [0, 1.2, 0.5, 2, 0.8], tints: [0xffe2b0, 0xffd0a8, 0xfff0d8, 0xf6c488, 0xf8dcc0], gables: [ROOF, 0xbc6442, 0xd6845c],
   areas: AREAS, cover: COVER,
@@ -93,4 +93,18 @@ export const toscana = () => town({
   },
   shot: { from: [11, 7.4, 6.5], to: [-2, 2.2, -8], fov: 66 },
   stage: { at: [8.5, TOWN, 3.5], yaw: NORTH },
+};
+
+export const toscana = () => town(PLAN);
+
+/**
+ * The same village built from plain blocks: windows, doors, stones and steps are pictures on flat walls (art/blocks.py).
+ * Stairs are smooth slopes. Plants, pots, flags and other ornaments are left out; what gave cover there is a crate or a block.
+ */
+const SOLID = { pots: 'crate', planter: 'lowwall' };
+export const toscanaBlocks = () => town({
+  ...PLAN, id: 'toscana_blocks', name: 'Toscana khối', desc: 'Bản thử: cùng mặt bằng với Toscana nhưng dựng bằng khối phẳng, chi tiết in trong ảnh, cầu thang là dốc.',
+  blocks: true, slopes: true, greens: [], strings: [],
+  cover: COVER.map(([k, ...o]) => [SOLID[k] ?? k, ...o]),
+  landmarks: PLAN.landmarks.filter(([k]) => k !== 'flagpole'),
 });

@@ -10,6 +10,8 @@ export interface MapData { head: Head; parts: { g: Group; geo: THREE.BufferGeome
 export async function loadMapData(id: string): Promise<MapData> {
   const [[head, b], light] = await Promise.all([packed<Head>(`maps/${id}.json`), picture(`maps/${id}_light.webp`)]);
   let at = 0;
+  // A map built from blocks is so light that drawing all of it at once beats sorting out what is in view.
+  const whole = head.groups.reduce((n, g) => n + g.i, 0) < 100_000;
   const read = (n: number, k: number, size: number) => {
     const total = n * k, raw = new Int32Array(total), out = new Int32Array(total);
     for (let p = 0; p < size; p++) { const s = 8 * p; for (let i = 0; i < total; i++) raw[i] |= b[at + i] << s; at += total; }
@@ -33,7 +35,7 @@ export async function loadMapData(id: string): Promise<MapData> {
       for (let i = 0; i < g.v; i++) { o[i * 4] = l[i * 3]; o[i * 4 + 1] = l[i * 3 + 1]; o[i * 4 + 2] = l[i * 3 + 2]; }
       set('light', o, 4, true);
     }
-    return cells(geo, pos, read(g.i / 3, 3, 4), g).map((geo) => ({ g, geo }));
+    return cells(geo, pos, read(g.i / 3, 3, 4), g, whole).map((geo) => ({ g, geo }));
   }).flat();
   const probes = Float32Array.from(b.subarray(at), (v) => (v / 255) ** head.gamma * head.range);
   return { head, parts, light, probes };
@@ -41,10 +43,10 @@ export async function loadMapData(id: string): Promise<MapData> {
 
 const CELL = 27;
 /** Cuts a mesh into squares of the map that share their vertices, so what is behind the camera is never drawn. */
-function cells(from: THREE.BufferGeometry, pos: Int16Array, ix: Int32Array, g: Group) {
-  const bins = new Map<number, number[]>(), far = g.s !== 256;
+function cells(from: THREE.BufferGeometry, pos: Int16Array, ix: Int32Array, g: Group, whole: boolean) {
+  const bins = new Map<number, number[]>(), one = whole || g.s !== 256;
   for (let i = 0; i < ix.length; i += 3) {
-    const a = ix[i] * 4, x = pos[a] / g.s, z = pos[a + 2] / g.s, key = far ? 0 : Math.floor((x + 60) / CELL) * 100 + Math.floor((z + 41) / CELL);
+    const a = ix[i] * 4, x = pos[a] / g.s, z = pos[a + 2] / g.s, key = one ? 0 : Math.floor((x + 60) / CELL) * 100 + Math.floor((z + 41) / CELL);
     let b = bins.get(key);
     if (!b) bins.set(key, (b = []));
     b.push(ix[i], ix[i + 1], ix[i + 2]);

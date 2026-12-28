@@ -1,1 +1,28 @@
-<!doctype html><meta charset="utf-8"><base href="/"><style>body{margin:0;background:#555}canvas{display:block}</style><script type="module" src="/dev/maps.ts"></script>
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8"><title>Bản đồ · Squad Strike dev</title><base href="/">
+<style>
+  body { margin: 0; overflow: hidden; background: #555; font: 14px/1.45 system-ui, sans-serif; color: #eef2f4; }
+  canvas { display: block; cursor: grab; }
+  #bar { position: fixed; inset: 12px auto auto 12px; display: grid; gap: 10px; width: 264px; padding: 14px; border-radius: 10px; background: #141b20e6; }
+  #bar .row { display: flex; gap: 6px; }
+  #bar button, #bar select, #bar a { flex: 1; min-height: 34px; padding: 0 10px; border: 1px solid #45525b; border-radius: 7px; background: #232d34; color: inherit; font: inherit; }
+  #bar a { flex: none; display: grid; place-items: center; text-decoration: none; }
+  #bar button { cursor: pointer; }
+  #bar button:hover, #bar a:hover { background: #2f3b44; }
+  #bar button[aria-pressed=true] { border-color: #ffd666; background: #ffd666; color: #1b1705; font-weight: 600; }
+  #bar :focus-visible { outline: 2px solid #ffd666; outline-offset: 2px; }
+  #bar p { margin: 0; color: #b4c0c7; }
+  #stats { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; margin: 0; font-variant-numeric: tabular-nums; }
+  #stats dt { color: #b4c0c7; } #stats dd { margin: 0; text-align: right; font-weight: 600; }
+  [hidden] { display: none !important; }
+</style>
+<div id="bar">
+  <div class="row"><a href="/dev/">Trang dev</a><select id="map" aria-label="Bản đồ"></select></div>
+  <div class="row" id="pair" role="group" aria-label="So hai bản"><button id="full" type="button">Bản của Toàn</button><button id="flat" type="button">Bản khối</button></div>
+  <div class="row"><button id="wire" type="button" aria-pressed="false">Hiện lưới tam giác</button></div>
+  <dl id="stats"><dt>Tam giác đang vẽ</dt><dd id="tris">–</dd><dt>Tam giác cả map</dt><dd id="all">–</dd><dt>Lượt vẽ</dt><dd id="calls">–</dd></dl>
+  <p>Kéo chuột để nhìn, W A S D để bay, Q E xuống lên, giữ Shift bay nhanh.</p>
+</div>
+<script type="module" src="/dev/maps.ts"></script>
+</html>

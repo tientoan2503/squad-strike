@@ -17,10 +17,10 @@ const PI = Math.PI;
  *   props      [kind, x, z, turn, options]                      other decor on the floor
  *   spawns     { red, blue: [side to look at, [[x, z], ...]], none: [[side, [[x, z], ...]], ...] }
  */
-export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs, signColor = 0x7a4a34, landmarks, greens = [], strings = [], shades = [], lamps, lampColor = 0xffeed2, props = [], spawns, half, looks, wall, tops, tints, gables, flagColors, cap = 0xf6e4c4, ...rest }) {
+export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs, signColor = 0x7a4a34, landmarks, greens = [], strings = [], shades = [], lamps, lampColor = 0xffeed2, props = [], spawns, half, looks, wall, tops, tints, gables, flagColors, slopes, cap = 0xf6e4c4, ...rest }) {
   const o = ([a, b, c, d]) => [a - ox, b - oz, c - ox, d - oz];
   const { boxes, decor, floorAt, places } = carve({
-    half, looks, wall, tops, tints, gables, areas: areas.map((a) => ({ ...a, r: a.r.map(o) })),
+    half, looks, wall, tops, tints, gables, slopes, areas: areas.map((a) => ({ ...a, r: a.r.map(o) })),
     keep: signs.map(([t, x, , z, , size]) => [x - ox, z - oz, 0.6 + size * 0.45 * t.length]),
   });
   const ground = (x, z) => floorAt(x - ox, z - oz);

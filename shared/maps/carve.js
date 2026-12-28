@@ -19,9 +19,10 @@ const SIDES = [[-1, 0, PI / 2], [1, 0, -PI / 2], [0, -1, 0], [0, 1, PI]];
  *   hop     true if one has to jump to get in, which bots never do
  * looks: name -> what walls are made of, see facade() in art/town.py
  * wall: height of the lowest roofs; tops: extra heights of houses; tints: their colours; gables: colours of tiled roofs, if any
+ * slopes: true makes players walk ramps and stairs as smooth slopes instead of rows of steps
  * keep: [x, z, radius] spots on walls that stay bare, for signs
  */
-export function carve({ half, areas, looks, wall, tops, tints, gables, keep = [] }) {
+export function carve({ half, areas, looks, wall, tops, tints, gables, slopes, keep = [] }) {
   const W = (half.x * 2) / CELL, H = (half.z * 2) / CELL, at = new Int16Array(W * H).fill(-1), house = new Int16Array(W * H).fill(-1), houses = [];
   const boxes = [], decor = [], ix = (x) => Math.round((x + half.x) / CELL), iz = (z) => Math.round((z + half.z) / CELL);
   areas.forEach((a, n) => { for (const [x0, z0, x1, z1] of a.r) for (let j = iz(z0); j < iz(z1); j++) at.fill(n, j * W + ix(x0), j * W + ix(x1)); });
@@ -64,7 +65,8 @@ export function carve({ half, areas, looks, wall, tops, tints, gables, keep = []
   areas.forEach((a, n) => {
     if (a.ramp) {
       const [axis, lo, hi] = a.ramp, [x0, z0, x1, z1] = a.r[0], long = axis === 'x' ? x1 - x0 : z1 - z0, steps = Math.round(long / CELL);
-      for (let i = 0; i < steps; i++) {
+      if (slopes) put(a.r[0], 0, Math.max(lo, hi), '', { ramp: [axis, lo, hi] });
+      else for (let i = 0; i < steps; i++) {
         const p = i * CELL, y = lo + ((hi - lo) * (i + 0.5)) / steps;
         put(axis === 'x' ? [x0 + p, z0, x0 + p + CELL, z1] : [x0, z0 + p, x1, z0 + p + CELL], 0, y, '');
       }

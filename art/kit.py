@@ -8,9 +8,8 @@ import math
 import numpy as np
 
 # Texture repeats per metre.
-REP = dict(asphalt=.25, conc=.3, slab=.28, brick=.45, paint=.45, sheet=.5, plank=.55, tiles=.42, plaster=.28, ruin=.35, paver=.3,
-           plate=.8, rust=.5, ground=.22, check=.42, shutter=.5, stone=.36, oldstone=.3, grass=.3, tfloor=.42,
-           plain=1, metal=1, glow=1, glass=1, leaf=1)
+REP = dict(paint=.45, plank=.55, tiles=.42, grass=.3, adobe=.27, stucco=.32, ashlar=.28, marble=.28, rubble=.36, mudbrick=.42, sandrock=.3, sand=.22,
+           patio=.33, cobble=.3, fan=.26, terra=.5, oldpaint=.7, zellige=4 / 3, plain=1, metal=1, glow=1, glass=1, leaf=1)
 
 def rgb(c):
     if isinstance(c, (tuple, list)): return tuple(c)
@@ -43,7 +42,6 @@ class Kit:
         self.signs = []
         self.rng = np.random.default_rng(1)
         self.far = False
-        self.ground = False
         self.plainer = False
 
     # ---------- output ----------
@@ -58,12 +56,12 @@ class Kit:
         L = self.m[:3, :3]; W = V @ L.T + self.m[:3, 3]
         n = N @ np.linalg.inv(L); n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
         C = np.empty((len(V), 4)); C[:, :3] = np.asarray(c)[:, :3] if isinstance(c, np.ndarray) else rgb(c); C[:, 3] = a
-        self.parts.setdefault((mat, self.ground), []).append((W, n, np.asarray(uv, float), C, F))
+        self.parts.setdefault(mat, []).append((W, n, np.asarray(uv, float), C, F))
 
-    def flat(self, o, u, v, mat, c=0xffffff, res=1.0):
-        """Rectangle from corner o along u and v (local). Faces u x v."""
+    def flat(self, o, u, v, mat, c=0xffffff, res=1.0, uv=None, on=None):
+        """Rectangle from corner o along u and v (local). Faces u x v. uv: picture at its four corners. on: takes its light from this rectangle, which it lies on."""
         L = self.m[:3, :3]
-        self.flats.append(dict(o=L @ np.asarray(o, float) + self.m[:3, 3], u=L @ np.asarray(u, float), v=L @ np.asarray(v, float), mat=mat, c=rgb(c), res=res))
+        self.flats.append(dict(o=L @ np.asarray(o, float) + self.m[:3, 3], u=L @ np.asarray(u, float), v=L @ np.asarray(v, float), mat=mat, c=rgb(c), res=res, uv=uv, on=on)); return self.flats[-1]
     def flatbox(self, w, h, d, mat, c=0xffffff, faces='xXyYzZ', y=0, res=1.0):
         """Box standing on y, centred on x and z. Capital letter: positive side."""
         x, z = w / 2, d / 2; f = lambda *a: self.flat(*a, mat, c, res)

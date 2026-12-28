@@ -1,4 +1,4 @@
-import { HALF, MAP, overlaps, moveBody } from '../shared/map.js';
+import { HALF, MAP, overlaps, moveBody, topAt } from '../shared/map.js';
 import { AGENTS, WEAPONS, PLAYER, F, TICK_MS } from '../shared/config.js';
 
 const TALL = 1.7, STEP_UP = 0.45, DROP = 3.4, STOREYS = 2;
@@ -32,7 +32,7 @@ function useGrid() {
           if (!b) break;
           lid[c] = b.min[1];
         }
-        y = b.max[1] + 1e-3;
+        y = topAt(b, x, z, 0.4) + 1e-3;
       }
     }
     prune();

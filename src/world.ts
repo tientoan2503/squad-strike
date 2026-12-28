@@ -60,7 +60,7 @@ export class World {
   private texture(name: string, kind: 'c' | 'n') {
     const size = this.q.spec.tex, key = `${name}_${kind}_${size}`;
     let t = this.tex.get(key);
-    if (!t) this.tex.set(key, (t = picture(`tex/${name}_${kind}.webp`, size < 1024 ? size : 0).then((img) => {
+    if (!t) this.tex.set(key, (t = picture(`tex/${name}_${kind}.webp`, size < 1024 ? (name === 'facade' ? size * 2 : size) : 0).then((img) => {
       const x = new THREE.Texture(img as unknown as HTMLImageElement);
       x.flipY = false;
       x.wrapS = x.wrapT = THREE.RepeatWrapping;
@@ -152,7 +152,8 @@ export class World {
       const k = s.neon ? 5 : 1;
       [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([x, y], j) => {
         const q = i * 4 + j;
-        pos.set([s.p[0] + (x * w / 2) * co, s.p[1] + y * h / 2, s.p[2] - (x * w / 2) * si], q * 3);
+        // A little in front of the wall, whose plaster is 12 mm thick.
+        pos.set([s.p[0] + (x * w / 2) * co + si * 0.03, s.p[1] + y * h / 2, s.p[2] - (x * w / 2) * si + co * 0.03], q * 3);
         oct.set([si / (Math.abs(si) + Math.abs(co)), co / (Math.abs(si) + Math.abs(co))], q * 2);
         uv.set([x < 0 ? u0 : u1, y < 0 ? v0 : v1], q * 2);
         tint.set([c.r, c.g, c.b, s.flat ? 0.9 : 0.5], q * 4);

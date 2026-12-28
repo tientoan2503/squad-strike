@@ -57,6 +57,14 @@ Chỉ `npm run dev` có các công cụ này. Khi đang chạy dev, ai cùng m�
 - `src/live.ts`: đường truyền qua artifact. `src/match.ts`: điều khiển và vòng lặp trận. `src/quality.ts`: các mức chất lượng.
 - `art/`: script Blender dựng hình. `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng. Kết quả nằm trong `public/`.
 
+Map dựng bằng khối (`blocks: true`, hiện có `toscana_blocks`): mỗi mặt là một hình chữ nhật phẳng, cửa sổ, cửa, viền đá và bậc thang là ảnh in lên. `art/atlas.py` in các mẫu chi tiết thành `public/tex/facade_*` và `steps_*`, `art/blocks.py` dựng khối. `slopes: true` biến cầu thang thành dốc trơn khi va chạm. Dựng lại:
+
+```
+node art/dump.mjs <thư mục tạm>
+blender -b --factory-startup -P art/atlas.py
+blender -b --factory-startup -P art/maps.py -- <thư mục tạm> toscana_blocks
+```
+
 Sửa khối va chạm trong `shared/maps.js` thì phải chạy lại `art/maps.py` cho bản đồ đó, nếu không hình và va chạm sẽ lệch nhau.
 
 ## Nguồn
