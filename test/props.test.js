@@ -28,3 +28,8 @@ for (const map of Object.values(MAPS).filter((m) => m.objects?.length)) test(`${
     assert.ok(y < 0.01 || overlaps(x, y - 0.1, z, 0.05), `floating: ${at}`);
   }
 });
+
+for (const map of Object.values(MAPS).filter((m) => m.objects?.length)) test(`${map.id}: objects are not stuck in walls or in each other`, () => {
+  const things = map.boxes.filter((b) => b.prop), into = (a, b) => Math.min(...[0, 1, 2].map((i) => Math.min(a.max[i], b.max[i]) - Math.max(a.min[i], b.min[i])));
+  for (const a of things) for (const b of map.boxes) if (a !== b && !b.ramp) assert.ok(into(a, b) < 0.03, `${a.prop} at ${a.min} is in ${b.prop ?? 'a wall'} at ${b.min}`);
+});
