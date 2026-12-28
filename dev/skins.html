@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Skin · Công cụ dev · Squad Strike</title>
+<link rel="stylesheet" href="./dev.css">
+<header>
+  <nav class="row" aria-label="Trang dev"><a class="go" href="/dev/">Dáng</a><a class="go" href="/dev/skins.html" aria-current="page">Skin</a></nav>
+  <div class="row" id="agents" role="group" aria-label="Nhân vật"></div>
+  <a class="go" id="try" href="/">Vào phòng tập</a>
+</header>
+<nav id="pick" aria-label="Chọn skin">
+  <div class="scroll"><h2>Skin</h2><div id="skins"></div></div>
+  <div class="foot stack"><button id="use">Dùng trong game</button><button id="drop">Xoá skin</button></div>
+</nav>
+<main>
+  <div id="view">
+    <p id="tip">Kéo để xoay, cuộn để phóng to, chuột phải để dời</p>
+  </div>
+  <div id="play">
+    <label>Dáng <select id="move"><option value="rest">Thả lỏng</option><option value="idle">Đứng thủ</option><option value="run">Tiến</option><option value="crouch">Ngồi</option></select></label>
+    <label><input id="spin" type="checkbox">Tự xoay</label>
+    <label><input id="plain" type="checkbox">So với lúc chưa sửa</label>
+  </div>
+</main>
+<section id="edit" aria-labelledby="what">
+  <div class="title"><h2 id="what"></h2></div>
+  <div class="scroll">
+    <div class="group">
+      <h2>Đổi màu</h2>
+      <button id="lift" aria-pressed="false">Lấy màu trên người</button>
+      <div id="swaps"></div>
+    </div>
+    <div class="group">
+      <h2>Chỉnh cả bộ</h2>
+      <div class="whole">
+        <label for="hue">Xoay màu</label><input id="hue" type="range" min="-180" max="180" step="1">
+        <label for="sat">Độ đậm</label><input id="sat" type="range" min="0" max="2" step="0.02">
+        <label for="light">Độ sáng</label><input id="light" type="range" min="0.5" max="1.4" step="0.01">
+      </div>
+    </div>
+    <div class="group">
+      <h2>Ảnh texture</h2>
+      <canvas id="sheet" width="1024" height="1024" aria-label="Ảnh texture"></canvas>
+      <div class="two"><button id="replace">Thay ảnh…</button><button id="download">Tải ảnh về</button></div>
+      <div class="two"><button id="uv">Tải khung UV</button><button id="undo">Bỏ thay đổi</button></div>
+      <input id="file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+    </div>
+  </div>
+  <div class="foot stack">
+    <p id="saved" class="quiet" role="status"></p>
+    <input id="name" type="text" maxlength="40" placeholder="Tên skin mới" aria-label="Tên skin mới">
+    <button id="add">Lưu thành skin mới</button>
+    <button id="over"></button>
+  </div>
+</section>
+<script type="module" src="./skins.ts"></script>
+</html>

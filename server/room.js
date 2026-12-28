@@ -386,7 +386,7 @@ export class Room {
       }
     }
     for (const [q, s] of targets) {
-      const h = rayPlayer(o, d, s);
+      const h = rayPlayer(o, d, s, q.agent);
       if (h && h.dist < r.dist) Object.assign(r, { dist: h.dist, kind: 1, hit: q, part: h.part, ent: null });
     }
     return r;

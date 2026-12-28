@@ -1,3 +1,4 @@
+import { clicks } from './reload';
 import { load, save } from './store';
 /** Every sound is synthesised, so there are no audio files to load. */
 type Pos = { x: number; y: number; z: number } | null;
@@ -110,13 +111,8 @@ class Sound {
   }
   hurt() { if (this.ctx) { this.hiss(this.out, { f: 900, f2: 200, g: 0.5, d: 0.12 }); this.tone(this.out, { f: 130, f2: 60, g: 0.5, d: 0.12 }); } }
   click(at: Pos = null, f = 2200, delay = 0) { if (this.ctx) this.hiss(this.dest(at, 3), { f, q: 5, type: 'bandpass', g: 0.5, d: 0.035, at: delay }); }
-  reload(at: Pos, ms: number) {
-    const s = ms / 1000;
-    this.click(at, 1500, s * 0.15);
-    this.click(at, 1100, s * 0.58);
-    this.click(at, 2600, s * 0.82);
-    this.click(at, 1900, s * 0.88);
-  }
+  /** In time with what the hands do. */
+  reload(at: Pos, ms: number, weapon: string) { for (const { u, f } of clicks(weapon)) this.click(at, f, (ms / 1000) * u); }
   ui(up = true) { if (this.ctx) this.tone(this.out, { f: up ? 440 : 330, f2: up ? 520 : 280, g: 0.1, d: 0.06, type: 'triangle' }); }
   ready() { if (this.ctx) { this.tone(this.out, { f: 700, g: 0.09, d: 0.08 }); this.tone(this.out, { f: 1050, g: 0.09, d: 0.12, at: 0.07 }); } }
   deny() { if (this.ctx) this.tone(this.out, { f: 170, f2: 150, g: 0.14, d: 0.1, type: 'square' }); }

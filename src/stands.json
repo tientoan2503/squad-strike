@@ -1,0 +1,30 @@
+{
+  "ung": [
+    "rest",
+    "restBack",
+    "restGround"
+  ],
+  "voithep": [
+    "rest",
+    "restShoulder",
+    "restGround"
+  ],
+  "role": [
+    "rest",
+    "restShoulder"
+  ],
+  "hoaho": [
+    "rest",
+    "restShoulder",
+    "restGround"
+  ],
+  "suong": [
+    "rest",
+    "restShoulder",
+    "restBack"
+  ],
+  "cong": [
+    "rest",
+    "restShoulder"
+  ]
+}

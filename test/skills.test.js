@@ -5,6 +5,11 @@ import { Room } from '../server/room.js';
 import { dir } from '../server/bots.js';
 import { AGENTS, F, MINE, PARTS, PLAYER, RESPAWN_MS, ROLES, SQUAD, ULT, WEAPONS } from '../shared/config.js';
 import { MAPS } from '../shared/maps.js';
+import { useHits } from '../shared/hit.js';
+import first from '../dev/hit-first.json' with { type: 'json' };
+
+// These shots are aimed at the zones the game first shipped with; the stored ones may be tuned on /dev/ at any time.
+useHits({ all: first, own: {} });
 
 /** A flat yard with one thin wall far from the action, so results do not depend on level design. */
 const half = { x: 60, z: 40 }, wall = { min: [30, 0, -6], max: [30.4, 6, 6], k: 'conc' };

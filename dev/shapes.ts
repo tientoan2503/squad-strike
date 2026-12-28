@@ -1,8 +1,8 @@
 // Outlines shared by the character viewer and the in-match debug panel.
 import * as THREE from 'three';
-import { BODY } from '../shared/hit.js';
+import { bodyOf } from '../shared/hit.js';
 
-const COLOR: Record<string, number> = { head: 0xff4a3d, chest: 0xf0b429, belly: 0xffe08a, arm: 0x3ec1ff, leg: 0x5fe08a };
+export const COLOR: Record<string, number> = { head: 0xff4a3d, chest: 0xf0b429, belly: 0xffe08a, arm: 0x3ec1ff, leg: 0x5fe08a };
 type Box = [string, number[], number[]];
 
 export function boxLines(list: { min: number[]; max: number[]; color: number }[]) {
@@ -23,17 +23,19 @@ export function boxLines(list: { min: number[]; max: number[]; color: number }[]
 
 /** The shapes bullets are tested against, straight from shared/hit.js. Turn the group by the player's yaw. */
 export function hitboxes() {
-  const g = new THREE.Group(), make = (b: typeof BODY.up) => {
-    const o = boxLines(([...b.boxes, ...b.arms] as Box[]).map(([part, min, max]) => ({ min, max, color: COLOR[part] })));
-    const head = new THREE.Mesh(new THREE.SphereGeometry(b.head.r, 8, 6), new THREE.MeshBasicMaterial({ color: COLOR.head, wireframe: true, depthTest: false, transparent: true, opacity: 0.35, fog: false, toneMapped: false }));
+  const group = new THREE.Group();
+  let shown: ReturnType<typeof bodyOf> | null = null;
+  /** Shows the zones of an agent in the state given by flags `f`. */
+  const pose = (agent: string, f: number) => {
+    const b = bodyOf(agent, f);
+    if (b === shown) return;
+    shown = b;
+    group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) { o.geometry.dispose(); o.material.dispose(); } });
+    group.clear();
+    const head = new THREE.Mesh(new THREE.SphereGeometry(b.head.r, 12, 8), new THREE.MeshBasicMaterial({ color: COLOR.head, wireframe: true, depthTest: false, transparent: true, opacity: 0.35, fog: false, toneMapped: false }));
     head.position.fromArray(b.head.at);
     head.renderOrder = 10;
-    o.add(head);
-    g.add(o);
-    return o;
+    group.add(head, boxLines(([...b.boxes, ...b.arms] as Box[]).map(([part, min, max]) => ({ min, max, color: COLOR[part] }))));
   };
-  const up = make(BODY.up), low = make(BODY.low);
-  const pose = (crouched: boolean) => { up.visible = !crouched; low.visible = crouched; };
-  pose(false);
-  return { group: g, pose };
+  return { group, pose };
 }

@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { file, picture } from './files';
+/** Skins made on /dev/skins.html: `use` names the one an agent wears, `list` has them all. */
+import SKINS from './skins.json';
 
 /** Diffuse light arriving at one spot: linear and already divided by pi, so a white surface facing up shows exactly `up`. sun: 0..1. */
 export interface Probe { up: THREE.Color; side: THREE.Color; down: THREE.Color; sun: number }
@@ -131,9 +133,12 @@ async function texture(path: string, space: string) {
   return t;
 }
 
+/** The picture with an agent's colours: its own, or the one of a skin. */
+export const colorsOf = (id: string, skin = (SKINS.use as Record<string, string | undefined>)[id] ?? '') => (skin ? `agents/skins/${id}-${skin}.webp` : `agents/${id}_c.webp`);
+
 async function load(id: string): Promise<Kit> {
   const base = `agents/${id}`;
-  const [buf, color, detail] = await Promise.all([unpack(`${base}.json`), texture(`${base}_c.webp`, THREE.SRGBColorSpace), texture(`${base}_n.webp`, THREE.NoColorSpace)]);
+  const [buf, color, detail] = await Promise.all([unpack(`${base}.json`), texture(colorsOf(id), THREE.SRGBColorSpace), texture(`${base}_n.webp`, THREE.NoColorSpace)]);
   const size = new DataView(buf).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, size))) as Head;
   const near = geometry(buf, 4 + size, head, head.near);
   return { id, bones: head.bones, joints: head.joints, near, far: geometry(buf, 4 + size, head, head.far), arms: armsOf(near, head.bones), color, detail };
@@ -178,6 +183,17 @@ function armsOf(near: THREE.BufferGeometry, bones: string[]) {
   return g;
 }
 
+/** The dark inside of a body cut open. It lies a little deeper than it is, so it never shows through thin cloth. */
+export function liningMaterial() {
+  const m = new THREE.MeshBasicMaterial({ color: 0x0a0a0a, side: THREE.BackSide });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = swap(s.vertexShader, '#include <project_vertex>', `#include <project_vertex>
+      gl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 + 0.12 / max( length( mvPosition.xyz ), 0.1 ) ), 1.0 );`);
+  };
+  m.customProgramCacheKey = () => 'lining';
+  return m;
+}
+
 /** Looks that change while playing. rim: colour and strength of an edge glow, chill: 0..1 cold tint. */
 export class Mood {
   readonly u = { team: { value: new THREE.Color() }, rim: { value: new THREE.Color() }, rimK: { value: 0 }, chill: { value: 0 } };
@@ -188,11 +204,14 @@ varying vec4 vAux;
 uniform vec3 team, rim;
 uniform float rimK, chill;
 `;
-export function bodyMaterial(kit: Kit, light: Light, mood: Mood) {
+/** self: for the player's own body, whose cloth is kept in front of the legs under it. */
+export function bodyMaterial(kit: Kit, light: Light, mood: Mood, self = false) {
   const m = new THREE.MeshStandardMaterial({ map: kit.color, normalMap: kit.detail });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, light.u, mood.u);
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aux;\nvarying vec4 vAux;'), '#include <begin_vertex>', '#include <begin_vertex>\nvAux = aux;');
+    // Moved straight toward the eye: same place on screen, only nearer than what would poke through.
+    if (self) s.vertexShader = swap(swap(s.vertexShader, 'attribute vec4 aux;', 'attribute vec4 aux;\nattribute float lift;'), '#include <project_vertex>', '#include <project_vertex>\ngl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - 0.07 * lift / max( length( mvPosition.xyz ), 0.2 ) ), 1.0 );');
     let f = swap(s.fragmentShader, '#include <common>', '#include <common>' + PARS + BODY);
     f = swap(f, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, team * ( 0.35 + 0.65 * dot( diffuseColor.rgb, vec3( 0.333 ) ) ), vAux.z );');
     f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D( normalMap, vNormalMapUv ).b;');
@@ -206,7 +225,7 @@ export function bodyMaterial(kit: Kit, light: Light, mood: Mood) {
       totalEmissiveRadiance = diffuseColor.rgb * vAux.y * 2.4 + rim * edge * rimK;`);
     s.fragmentShader = swap(f, '#include <lights_fragment_maps>', MAPS);
   };
-  m.customProgramCacheKey = () => 'agent';
+  m.customProgramCacheKey = () => (self ? 'agent self' : 'agent');
   return m;
 }
 
@@ -290,6 +309,19 @@ export class Rig {
     const o = this.bone[n];
     basis(T.subVectors(b, a), front, o.quaternion);
     o.position.copy(a);
+  }
+  /** Spreads the turn of hand `i` along the arm the way a real one does, a part each for the shoulder, elbow and wrist, so that no joint is wrung. */
+  share(i: number) {
+    const o = this.bone['fore' + i], r = this.rest['fore' + i], h = this.rest['hand' + i];
+    const rel = Q1.copy(o.quaternion).multiply(r.back).invert().multiply(Q2.copy(this.bone['hand' + i].quaternion).multiply(h.back));
+    // At rest the forearm lies along its own local +y.
+    Y.set(0, 1, 0).applyQuaternion(Q2.copy(r.back).invert());
+    let t = 2 * Math.atan2(rel.x * Y.x + rel.y * Y.y + rel.z * Y.z, rel.w);
+    // Hands turn palm up much further than palm down. Counting from there keeps the arm from flipping over near half a turn.
+    const mid = i ? -Math.PI / 2 : Math.PI / 2;
+    t -= 2 * Math.PI * Math.round((t - mid) / (2 * Math.PI));
+    o.quaternion.multiply(Q2.setFromAxisAngle(Y.set(0, 1, 0), t * 0.6));
+    this.bone['upper' + i].quaternion.multiply(Q2.setFromAxisAngle(Y, t * 0.2));
   }
   /** Places the helper bones in the middle of every bend. Call after moving the others. */
   settle(only?: RegExp) {

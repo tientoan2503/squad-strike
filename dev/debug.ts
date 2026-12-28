@@ -132,7 +132,7 @@ export function attach(g: Game) {
       b.group.visible = !o.dead && o.s.root.visible;
       b.group.position.set(o.x, o.y, o.z);
       b.group.rotation.y = o.yaw;
-      b.pose(!!(o.f & (2 | 64)));
+      b.pose((o.s as unknown as { agent: string }).agent, o.f);
     }
     const now = performance.now();
     if (now - last < 400) return;
