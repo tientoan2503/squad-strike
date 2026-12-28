@@ -56,11 +56,31 @@ export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs,
     return { p: [x - ox, y - 0.1, z - oz], c: lampColor, w };
   });
 
+  // Pillars of blocks have a foot and a head that are wider than the shaft, and shots pass between those. Blender still gets them whole, as `models`.
+  const models = rest.blocks ? boxes.filter((b) => b.k === 'pillar') : [];
+  for (const b of models) {
+    const { min: [x0, y0, z0], max: [x1, y1, z1], on } = b, a = (x1 - x0) * 0.12, c = (z1 - z0) * 0.12;
+    boxes.splice(boxes.indexOf(b), 1, { min: [x0, y0, z0], max: [x1, y0 + 0.5, z1], k: '', on }, { min: [x0 + a, y0 + 0.5, z0 + c], max: [x1 - a, y1 - 0.5, z1 - c], k: '', on }, { min: [x0, y1 - 0.5, z0], max: [x1, y1, z1], k: '' });
+  }
+  // In maps made of blocks the stones around the mouth of a covered lane and the lamps under its ceiling are as solid as they look (art/blocks.py).
+  if (rest.blocks) for (const { k, p, ry = 0, w, h } of decor) {
+    const co = Math.cos(ry), si = Math.sin(ry), put = (x0, y0, z0, x1, y1, z1) => {
+      const q = [[x0, z0], [x1, z1]].map(([x, z]) => [p[0] + x * co + z * si, p[2] - x * si + z * co]), r = (v) => Math.round(v * 1e4) / 1e4, side = (f, i) => r(f(q[0][i], q[1][i]));
+      boxes.push({ min: [side(Math.min, 0), r(p[1] + y0), side(Math.min, 1)], max: [side(Math.max, 0), r(p[1] + y1), side(Math.max, 1)], k: '' });
+    };
+    if (k === 'portal') {
+      const e = w / 2 + 0.02;
+      put(-e, 0, -0.37, 0.34 - e, h - 0.42, 0.13);
+      put(e - 0.34, 0, -0.37, e, h - 0.42, 0.13);
+      put(-e, h - 0.42, -0.37, e, h, 0.13);
+    } else if (k === 'tube') put(-0.68, 0.08, -0.07, 0.68, 0.14, 0.07);
+  }
+
   // Decor faces along +z when its turn is 0, a player looks along -z.
   const stand = ([side, list]) => list.map(([x, z]) => ({ x: x - ox, y: ground(x, z), z: z - oz, yaw: side + PI }));
   const red = stand(spawns.red), blue = stand(spawns.blue);
   return {
-    half, boxes, decor, objects, lamps: lights, places, sites: bombs, ...rest,
+    half, boxes, models, decor, objects, lamps: lights, places, sites: bombs, ...rest,
     spawns: { red, blue, none: [...red.slice(0, 3), ...blue.slice(0, 3), ...spawns.none.flatMap(stand)] },
   };
 }

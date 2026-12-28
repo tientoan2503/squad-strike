@@ -6,7 +6,7 @@ export type Surface = 'concrete' | 'tile' | 'wood' | 'stone' | 'gravel' | 'grass
 /** What each paving of the maps sounds like. */
 const PAVING: Record<string, Surface> = { sand: 'gravel', cobble: 'stone', fan: 'stone', marble: 'tile', terra: 'tile', patio: 'tile', plank: 'wood', grass: 'grass' };
 /** What things people climb onto are made of; whatever is not listed is masonry. */
-const THING: Record<string, Surface> = { car: 'metal', bell: 'metal', crate: 'crate', crates: 'crate', stand: 'crate', shelf: 'crate', barrels: 'crate', tarp: 'soft', sacks: 'soft', planter: 'grass', fountain: 'water', crate_low: 'crate', barrel: 'crate', cart: 'crate' };
+const THING: Record<string, Surface> = { car: 'metal', bell: 'metal', crate: 'crate', crates: 'crate', stand: 'crate', shelf: 'crate', barrels: 'crate', tarp: 'soft', sacks: 'soft', planter: 'grass', fountain: 'water', crate_low: 'crate', barrel: 'crate', cart: 'crate', awning: 'soft', lantern: 'metal' };
 
 type Paved = { k: string; p: number[]; w: number; d: number; m: string };
 const paving = (m: string): Surface => PAVING[m] ?? 'stone';

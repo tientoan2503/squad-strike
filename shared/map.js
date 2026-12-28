@@ -103,7 +103,8 @@ export function moveBody(p, v, dt, h) {
   const dist = Math.max(Math.abs(v.x), Math.abs(v.y), Math.abs(v.z)) * dt;
   const steps = Math.max(1, Math.ceil(dist / 0.2));
   let grounded = false;
-  for (let i = 0; i < steps; i++) grounded = subMove(p, v, dt / steps, h);
+  // Landing in one substep stops the fall, so the next ones no longer touch the ground: any of them counts.
+  for (let i = 0; i < steps; i++) grounded = subMove(p, v, dt / steps, h) || grounded;
   return grounded;
 }
 

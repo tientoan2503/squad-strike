@@ -27,7 +27,7 @@ k.flat((-HX - 1, -.02, HZ + 1), (2 * HX + 2, 0, 0), (0, 0, -2 * HZ - 2), M['grou
 far = 260
 for x0, z0, w, d in ((-far, -far, 2 * far, far - HZ - 1), (-far, HZ + 1, 2 * far, far - HZ - 1), (-far, -HZ - 1, far - HX - 1, 2 * HZ + 2), (HX + 1, -HZ - 1, far - HX - 1, 2 * HZ + 2)):
     k.flat((x0, -.04, z0 + d), (w, 0, 0), (0, 0, -d), M['outside'], 0xffffff, .03)
-for i, b in enumerate(M['boxes']):
+for i, b in enumerate(M['boxes'] + M.get('models', [])):
     if not b['k']: continue
     k.rng = np.random.default_rng(i * 7 + 3); (x0, y0, z0), (x1, y1, z1) = b['min'], b['max']; o = dict(b, y=y0); fn = BOX[b['k']]
     with at(k, (x0 + x1) / 2, y0, (z0 + z1) / 2): track(b['k'], lambda: fn(k, x1 - x0, y1 - y0, z1 - z0, o))
