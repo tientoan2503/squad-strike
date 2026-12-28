@@ -148,7 +148,7 @@ const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const rnd = (a, b) => a + Math.random() * (b - a);
 
 export function newBrain() {
-  return { path: [], repath: 0, target: null, seenAt: 0, vy: 0, strafe: 1, strafeAt: 0, burst: 0, dashUntil: 0, skillAt: 0, errX: 0, errY: 0 };
+  return { path: [], repath: 0, target: null, seenAt: 0, vy: 0, strafe: 1, strafeAt: 0, burst: 0, dashUntil: 0, skillAt: 0, errX: 0, errY: 0, offX: 0, offY: 0, spin: 0, lost: null };
 }
 
 /** One server tick for a living bot. */
@@ -175,18 +175,22 @@ export function thinkBot(room, p, now) {
   if (foe && b.target !== foe.id) {
     b.target = foe.id;
     b.seenAt = now;
-    b.errX = rnd(-0.18, 0.18);
-    b.errY = rnd(-0.05, 0.05);
+    b.errX = b.offX = rnd(-0.18, 0.18);
+    b.errY = b.offY = rnd(-0.05, 0.05);
   }
   if (!foe) b.target = null;
+  // Someone who slips behind a corner is still aimed at for a moment, or the gun would go up and down all the time.
+  if (foe) b.lost = { x: foe.x, z: foe.z, until: now + 700 }; else if (b.lost && now > b.lost.until) b.lost = null;
 
   let mx = 0, mz = 0, wantYaw = p.yaw, wantPitch = 0;
   const ideal = w.range < 12 ? 4 : cls.weapons[0] === 'sniper' ? 30 : 13;
   if (foe) {
     const dx = foe.x - p.x, dz = foe.z - p.z;
     const ty = foe.y + ((foe.f & F.CROUCH) ? 0.8 : 1.2) - eye[1];
-    b.errX *= 0.93; b.errY *= 0.93;
-    if (Math.random() < 0.12) { b.errX += rnd(-0.05, 0.05); b.errY += rnd(-0.025, 0.025); }
+    // The hand drifts from one error to the next; it does not jump, which everyone watching would see.
+    b.offX *= 0.93; b.offY *= 0.93;
+    if (Math.random() < 0.12) { b.offX += rnd(-0.05, 0.05); b.offY += rnd(-0.025, 0.025); }
+    b.errX += (b.offX - b.errX) * 0.25; b.errY += (b.offY - b.errY) * 0.25;
     wantYaw = Math.atan2(-dx, -dz) + b.errX;
     wantPitch = Math.atan2(ty, fd) + b.errY;
     if (now > b.strafeAt) { b.strafe = Math.random() < 0.5 ? -1 : 1; b.strafeAt = now + rnd(500, 1400); }
@@ -212,8 +216,12 @@ export function thinkBot(room, p, now) {
     }
   }
 
+  if (b.lost && !foe && Math.hypot(b.lost.x - p.x, b.lost.z - p.z) > 1) wantYaw = Math.atan2(p.x - b.lost.x, p.z - b.lost.z);
+
+  // Turning gathers speed and slows down again.
   const turn = foe ? 7 * dt : 5 * dt;
-  p.yaw += Math.max(-turn, Math.min(turn, wrap(wantYaw - p.yaw)));
+  b.spin += (Math.max(-turn, Math.min(turn, wrap(wantYaw - p.yaw) * 0.6)) - b.spin) * 0.6;
+  p.yaw += b.spin;
   p.pitch += (wantPitch - p.pitch) * 0.35;
   const pace = now < b.dashUntil ? 20 : cls.speed * (foe ? 0.8 : 1.05) * room.boost(p, 'speed', now) * (room.under(p, 'snare', now) ? 0 : room.under(p, 'slow', now) || room.under(p, 'daze', now) ? 0.5 : 1);
   const v = { x: mx * pace, y: b.vy - 20 * dt, z: mz * pace };
@@ -223,7 +231,7 @@ export function thinkBot(room, p, now) {
   if (strain(room, p, p.x, p.z, now)) Object.assign(p, { x: ox, z: oz });
   const moved = Math.hypot(p.x - ox, p.z - oz);
   if (!foe && b.path.length && moved < 0.03) b.repath = 0;
-  p.f = (moved > 0.03 ? F.MOVING : 0) | (foe ? F.ADS : 0) | (ground ? 0 : F.AIR);
+  p.f = (moved > 0.03 ? F.MOVING : 0) | (foe || b.lost ? F.ADS : 0) | (ground ? 0 : F.AIR);
 
   if (now > b.skillAt) {
     b.skillAt = now + rnd(700, 1600);
