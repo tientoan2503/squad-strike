@@ -1,7 +1,7 @@
-import { MAPS } from '../shared/maps.js';
 import { AGENTS, FOE, KEYS, OWN, ROLES, WEAPONS } from './defs';
 import { css, el } from './dom';
 import { icon } from './icons';
+import { MapView } from './minimap';
 
 export const CAUSES: Record<string, string> = {
   nade: 'Lựu đạn', frag: 'Đạn phóng', rocket: 'Tên lửa', shell: 'Mưa lửa', molotov: 'Lửa', mine: 'Mìn cảm biến', slam: 'Giậm đất', strike: 'Không kích',
@@ -13,10 +13,7 @@ export const PART: Record<string, string> = { head: 'đầu', chest: 'ngực', b
 const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Màn đêm', lock: 'Súng bị khoá' };
 
 export interface Who { id: number; name: string; agent: string; team: string }
-export interface Blip { x: number; z: number; foe: boolean }
 export interface Tag { x: number; y: number; text: string; foe: boolean; hp: number; dim: boolean }
-
-const S = 200, ZOOM = 3.1, DRAW = 4;
 
 export class Hud {
   root = el('div', { class: 'hud', hidden: true });
@@ -36,17 +33,14 @@ export class Hud {
   private arcs = el('div', { class: 'arcs' });
   private scope = el('div', { class: 'scope', hidden: true }, el('i'), el('i'));
   private death = el('div', { class: 'death', hidden: true });
-  private map = el('canvas', { class: 'map', width: S, height: S });
+  map = new MapView();
   private skills = KEYS.map((k) => ({ box: el('div', { class: 'skill' }), fill: el('i'), key: el('kbd', {}, k), pic: el('div', { class: 'pic' }), name: el('span'), cd: el('b') }));
   private states = el('div', { class: 'states' });
   private tags = el('div', { class: 'tags' });
   private tagPool: { box: HTMLElement; name: HTMLElement; bar: HTMLElement }[] = [];
   private board = el('div', { class: 'board', hidden: true });
   private bannerT = 0; private toastT = 0; private markT = 0; private hurtK = 0;
-  private plan = document.createElement('canvas');
-  private half = { x: 1, z: 1 };
   private seen = new Map<unknown, string>();
-  private odd = false;
   /** Whether a player is to be shot at, from this player's side. */
   foe: (id: number) => boolean = () => false;
 
@@ -55,13 +49,13 @@ export class Hud {
     this.root.style.setProperty('--own', css(OWN));
     this.root.style.setProperty('--foe', css(FOE));
     this.root.append(
-      this.veil, this.edge, this.hurt, this.scope, this.tags, this.arcs, this.cross, this.jam, this.mark, this.pops, this.map,
+      this.veil, this.edge, this.hurt, this.scope, this.tags, this.arcs, this.cross, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
       el('div', { class: 'score' }, this.left, this.clock, this.right),
       this.feed, this.banner, this.toast,
       el('div', { class: 'vitals' }, el('div', { class: 'num' }, this.hp, this.hpMax, this.ar), el('div', { class: 'bar' }, this.hpBar, this.arBar)),
       el('div', { class: 'kitbar' }, this.states, el('div', { class: 'skills' }, ...this.skills.map((s) => s.box))),
       el('div', { class: 'arms' }, el('div', { class: 'num' }, this.ammo, this.mag), this.gun, this.nades),
-      this.death, this.board,
+      this.map.full, this.death, this.board,
     );
   }
 
@@ -183,56 +177,6 @@ export class Hud {
       this.text(t.name, l.text);
       this.put(t.bar, l.hp.toFixed(2), (v) => t.bar.style.setProperty('--k', v));
     });
-  }
-
-  /** Draws the walls once; the radar then only turns this picture. */
-  setMap(id: string) {
-    const m = MAPS[id as keyof typeof MAPS] as unknown as { half: { x: number; z: number }; boxes: { min: number[]; max: number[]; k: string }[] };
-    this.half = m.half;
-    this.plan.width = m.half.x * 2 * DRAW;
-    this.plan.height = m.half.z * 2 * DRAW;
-    const g = this.plan.getContext('2d')!;
-    g.scale(DRAW, DRAW);
-    g.translate(m.half.x, m.half.z);
-    g.fillStyle = 'rgba(150,164,168,.28)';
-    g.fillRect(-m.half.x, -m.half.z, m.half.x * 2, m.half.z * 2);
-    for (const b of m.boxes) {
-      if (b.min[1] > 1.4 || !b.k) continue;
-      g.fillStyle = b.max[1] > 1.9 ? 'rgba(232,236,230,.78)' : 'rgba(232,236,230,.36)';
-      g.fillRect(b.min[0], b.min[2], b.max[0] - b.min[0], b.max[2] - b.min[2]);
-    }
-  }
-  radar(x: number, z: number, yaw: number, blips: Blip[]) {
-    if ((this.odd = !this.odd)) return;
-    const g = this.map.getContext('2d')!, c = S / 2;
-    g.clearRect(0, 0, S, S);
-    g.save();
-    g.beginPath();
-    g.arc(c, c, c - 2, 0, 7);
-    g.fillStyle = 'rgba(16,24,30,.66)';
-    g.fill();
-    g.clip();
-    g.translate(c, c);
-    g.rotate(yaw);
-    g.scale(ZOOM, ZOOM);
-    g.translate(-x, -z);
-    g.drawImage(this.plan, -this.half.x, -this.half.z, this.half.x * 2, this.half.z * 2);
-    for (const p of blips) {
-      // Blips outside the circle stick to its rim.
-      const dx = p.x - x, dz = p.z - z, m = Math.min(1, 29.5 / (Math.hypot(dx, dz) || 1));
-      g.fillStyle = css(p.foe ? FOE : OWN);
-      g.beginPath();
-      if (p.foe) { const q = 1.9, X = x + dx * m, Z = z + dz * m; g.moveTo(X, Z - q); g.lineTo(X + q, Z); g.lineTo(X, Z + q); g.lineTo(X - q, Z); } else g.arc(x + dx * m, z + dz * m, 1.4, 0, 7);
-      g.fill();
-    }
-    g.restore();
-    g.fillStyle = '#fff';
-    g.beginPath();
-    g.moveTo(c, c - 7);
-    g.lineTo(c + 5, c + 5);
-    g.lineTo(c, c + 2);
-    g.lineTo(c - 5, c + 5);
-    g.fill();
   }
 
   scoreboard(node: (() => HTMLElement) | null) {

@@ -1,5 +1,5 @@
 // In-match test panel. src/main.ts loads it on the dev server only; the switches are carried out by server/debug.js.
-// /?try=loi&map=depot&bots=3 goes straight into a practice match.
+// /?try=loi&map=dunes&bots=3 goes straight into a practice match.
 import * as THREE from 'three';
 import { BOXES } from '../shared/map.js';
 import { AGENTS, WEAPONS, nadeCount } from '../src/defs';
@@ -96,7 +96,7 @@ export function attach(g: Game) {
   g.net.onOpen = () => {
     open();
     const map = q.get('map') ?? '';
-    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : 'depot' });
+    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : 'dunes' });
   };
 
   /* ---------- Every frame ---------- */

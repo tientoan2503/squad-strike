@@ -174,7 +174,7 @@ Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng**. Q
 | Tham số | Giá trị |
 | --- | --- |
 | `try` | `loi`, `bong`, `cuvo`, `ung`, `voithep`, `role`, `hoaho`, `suong`, `sen`, `cong` |
-| `map` | `depot` (mặc định), `market`, `mill`, `citadel`, `lab` |
+| `map` | `dunes` (mặc định), `toscana`, `medina`, `lagoon`, `cloister` |
 | `bots` | 0 đến 11, mặc định 3 |
 
 Ví dụ: `/?try=sen&map=mill&bots=5`.
@@ -198,7 +198,7 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 ## Xem súng và bản đồ
 
 - Súng: `/dev/guns.html?guns=ar,smg&mode=views`. `mode` là `views` (nhiều góc), `fp` (góc nhìn thứ nhất) hoặc `rig` (các bước chuyển động). Thêm `ads=1` để ngắm, `agent=sen` để đổi tay.
-- Bản đồ: `/dev/maps.html?id=depot&q=mid`. `q` là `low`, `mid` hoặc `high`. Đổi góc nhìn bằng `view([x,y,z],[x,y,z],fov)` trong console.
+- Bản đồ: `/dev/maps.html?id=dunes&q=mid`. `q` là `low`, `mid` hoặc `high`. Đổi góc nhìn bằng `view([x,y,z],[x,y,z],fov)` trong console.
 
 ## Các file
 

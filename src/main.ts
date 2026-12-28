@@ -17,7 +17,7 @@ import { LiveLink } from './live';
 import { Match, type Player, type RoomInfo } from './match';
 import { Net } from './net';
 import { LEVELS, Quality } from './quality';
-import { MAPS } from '../shared/maps.js';
+import { MAPS, MAP_IDS } from '../shared/maps.js';
 import { loadGuns } from './guns';
 import { Soldier, loadAgents } from './soldier';
 import { Stage } from './stage';
@@ -45,7 +45,7 @@ async function boot() {
   const world = new World(renderer, quality), stage = new Stage(world), net = LIVE ? new Net(() => new LiveLink()) : new Net(), hud = new Hud(faces);
 
   let me = 0, first = true, wantBots = 0, left = false, ready = false;
-  let room: RoomInfo = { code: '', mode: 'tdm', map: 'depot', phase: 'none', host: 0, score: { red: 0, blue: 0 }, left: 0, limit: 40 };
+  let room: RoomInfo = { code: '', mode: 'tdm', map: MAP_IDS[0], phase: 'none', host: 0, score: { red: 0, blue: 0 }, left: 0, limit: 40 };
   let endAt = 0;
   const players = new Map<number, Player>();
   const list = () => [...players.values()];

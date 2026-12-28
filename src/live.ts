@@ -24,7 +24,7 @@ interface HostPacket { v: number; k: number; r: { code: string; mode: string; ma
 interface GuestPacket { v: number; k: number; to: string; id: string; ack: number; q?: [number, Msg[]]; st?: [number, Msg] }
 
 /** Pages of different versions ignore each other's rooms. */
-const VERSION = 2;
+const VERSION = 3;
 const LIMIT = 3900; // The platform refuses objects over 4096 bytes.
 const EVENT_GAP = 33, STATE_GAP = 50, BEAT = 1000;
 const STALE = 1500, GONE = 15000, MISSING = 3000, BACKLOG = 32000;

@@ -242,6 +242,11 @@ tr.me td { background: rgba(240, 180, 41, 0.2); font-weight: 700; }
 .score b:last-child { background: #c5301f; }
 .score span { font-size: 25px; font-weight: 700; padding: 0 16px; min-width: 88px; text-align: center; }
 .map { position: absolute; left: 26px; top: 20px; }
+.place { position: absolute; left: 26px; top: 224px; width: 200px; text-align: center; font: 800 19px/1 var(--display); letter-spacing: 0.02em; }
+.fullmap { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; background: rgba(12, 20, 25, 0.62); }
+.fullmap header { display: flex; align-items: baseline; justify-content: space-between; width: 100%; }
+.fullmap b { font: 900 26px/1 var(--display); }
+.fullmap span { font-size: 14px; }
 .feed { position: absolute; right: 26px; top: 22px; display: grid; gap: 4px; justify-items: end; font-size: 14px; }
 .feed li { background: rgba(12, 20, 25, 0.62); padding: 3px 10px; display: flex; gap: 9px; }
 .feed li.own { background: rgba(238, 240, 234, 0.94); text-shadow: none; color: var(--ink); }

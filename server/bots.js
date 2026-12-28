@@ -1,86 +1,113 @@
 import { HALF, MAP, overlaps, moveBody } from '../shared/map.js';
 import { AGENTS, WEAPONS, PLAYER, F, TICK_MS } from '../shared/config.js';
 
-let W = 0, H = 0, free = new Uint8Array(0), floor = new Float32Array(0), grid = '';
+const TALL = 1.7, STEP_UP = 0.45, DROP = 3.4, STOREYS = 2;
+let W = 0, H = 0, AREA = 0, grid = '';
+/** Per cell and storey: whether one can stand there, on what height, and how high the ceiling hangs. */
+let free = new Uint8Array(0), floor = new Float32Array(0), lid = new Float32Array(0);
 const grids = new Map();
-/** Walkable 1 m cells of the map in play and the height one stands at, worked out once per map. */
+/** Walkable 1 m cells of the map in play, worked out once per map. A bridge gives a cell a second storey. */
 function useGrid() {
   if (grid === MAP.id) return;
   grid = MAP.id;
   W = HALF.x * 2;
   H = HALF.z * 2;
+  AREA = W * H;
   if (!grids.has(grid)) {
-    free = new Uint8Array(W * H);
-    floor = new Float32Array(W * H);
-    for (let i = 0; i < free.length; i++) {
-      const x = (i % W) - HALF.x + 0.5, z = Math.floor(i / W) - HALF.z + 0.5;
-      // Climb from the ground to the first surface with room to stand.
-      for (let y = 0, n = 0; y < 3.6 && n < 8; n++) {
-        const b = overlaps(x, y, z, 1.7, 0.4);
-        if (!b) { free[i] = 1; floor[i] = y; break; }
+    free = new Uint8Array(AREA * STOREYS);
+    floor = new Float32Array(AREA * STOREYS);
+    lid = new Float32Array(AREA * STOREYS).fill(Infinity);
+    const top = Math.max(2, ...(MAP.places ?? []).map((p) => p.y)) + 0.1;
+    for (let i = 0; i < AREA; i++) {
+      const [x, z] = centre(i);
+      let y = 0, storey = 0;
+      // Climb from the ground from one surface to the next and keep those with room to stand.
+      for (let n = 0; y < top && n < 12 && storey < STOREYS; n++) {
+        let b = overlaps(x, y, z, TALL, 0.4);
+        if (!b) {
+          const c = i + AREA * storey++;
+          free[c] = 1;
+          floor[c] = y;
+          b = overlaps(x, y, z, 8, 0.4);
+          if (!b) break;
+          lid[c] = b.min[1];
+        }
         y = b.max[1] + 1e-3;
       }
     }
     prune();
-    grids.set(grid, { free, floor });
+    grids.set(grid, { free, floor, lid });
   }
-  ({ free, floor } = grids.get(grid));
+  ({ free, floor, lid } = grids.get(grid));
 }
-/** Whether a bot can go from one cell to its neighbour: a step up, or a drop. */
-const climb = (a, b) => floor[b] - floor[a] < 0.45 && floor[a] - floor[b] < 3.4;
+/** The cell a bot ends up in when it walks from `c` towards a neighbour: up a step, level or down a drop. -1 if it cannot. */
+function step(c, dx, dz) {
+  const i = c % AREA, x = (i % W) + dx, z = Math.floor(i / W) + dz;
+  if (x < 0 || z < 0 || x >= W || z >= H) return -1;
+  for (let n = z * W + x + AREA * (STOREYS - 1); n >= 0; n -= AREA) {
+    if (free[n] && floor[n] - floor[c] < STEP_UP && floor[c] - floor[n] < DROP && floor[c] + TALL <= lid[n]) return n;
+  }
+  return -1;
+}
 /** Drops places nobody can walk to, so bots never aim for them. */
 function prune() {
-  const start = cellOf(MAP.spawns.red[0].x, MAP.spawns.red[0].z), seen = new Uint8Array(free.length), q = [start];
+  const start = cellOf(MAP.spawns.red[0]), seen = new Uint8Array(free.length), q = [start];
   seen[start] = 1;
   for (let i = 0; i < q.length; i++) {
-    const x = q[i] % W, z = (q[i] - x) / W;
     for (const [dx, dz] of DIRS.slice(0, 4)) {
-      const nx = x + dx, nz = z + dz, n = nz * W + nx;
-      if (nx < 0 || nz < 0 || nx >= W || nz >= H || seen[n] || !free[n] || !climb(q[i], n)) continue;
+      const n = step(q[i], dx, dz);
+      if (n < 0 || seen[n]) continue;
       seen[n] = 1;
       q.push(n);
     }
   }
   for (let i = 0; i < free.length; i++) if (!seen[i]) free[i] = 0;
 }
-/** Share of the map that can be walked, for checks. */
-export function coverage() { useGrid(); return { W, H, free, floor }; }
-const cellOf = (x, z) => {
+/** Every spot bots can walk to, for checks. */
+export function coverage() {
+  useGrid();
+  const spots = [];
+  free.forEach((ok, c) => { if (ok) { const [x, z] = centre(c); spots.push({ x, y: floor[c], z }); } });
+  return spots;
+}
+const centre = (c) => [((c % AREA) % W) - HALF.x + 0.5, Math.floor((c % AREA) / W) - HALF.z + 0.5];
+/** The cell someone stands in; without a height, the lowest storey there. */
+function cellOf({ x, y = 0, z }) {
   const cx = Math.min(W - 1, Math.max(0, Math.floor(x + HALF.x)));
   const cz = Math.min(H - 1, Math.max(0, Math.floor(z + HALF.z)));
-  return cz * W + cx;
-};
-const centre = (c) => [(c % W) - HALF.x + 0.5, Math.floor(c / W) - HALF.z + 0.5];
+  let c = cz * W + cx;
+  for (let n = c + AREA; n < free.length; n += AREA) if (free[n] && floor[n] < y + STEP_UP) c = n;
+  return c;
+}
 
-function nearestFree(c) {
+/** The walkable cell closest to a point. Height counts double, so a low wall does not hand over to the floor beyond it. */
+function nearestFree(p) {
+  const c = cellOf(p);
   if (free[c]) return c;
-  const [x, z] = centre(c);
   let best = -1, bd = Infinity;
   for (let i = 0; i < free.length; i++) {
     if (!free[i]) continue;
     const [a, b] = centre(i);
-    const d = (a - x) ** 2 + (b - z) ** 2;
+    const d = (a - p.x) ** 2 + (b - p.z) ** 2 + 4 * (floor[i] - (p.y ?? floor[i])) ** 2;
     if (d < bd) { bd = d; best = i; }
   }
   return best;
 }
 
 const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]];
-/** Breadth-first path over the 1 m grid; the map is small enough that this costs well under a millisecond. */
-export function findPath(x0, z0, x1, z1) {
+/** Breadth-first path between two points { x, y, z }; the map is small enough that this costs well under a millisecond. */
+export function findPath(a, b) {
   useGrid();
-  const from = nearestFree(cellOf(x0, z0)), to = nearestFree(cellOf(x1, z1));
-  const prev = new Int32Array(W * H).fill(-1);
+  const from = nearestFree(a), to = nearestFree(b);
+  const prev = new Int32Array(free.length).fill(-1);
   const q = [from];
   prev[from] = from;
   for (let i = 0; i < q.length && prev[to] < 0; i++) {
-    const c = q[i], cx = c % W, cz = (c - cx) / W;
+    const c = q[i];
     for (const [dx, dz] of DIRS) {
-      const nx = cx + dx, nz = cz + dz;
-      if (nx < 0 || nz < 0 || nx >= W || nz >= H) continue;
-      const n = nz * W + nx;
-      if (!free[n] || prev[n] >= 0 || !climb(c, n)) continue;
-      if (dx && dz && (!free[cz * W + nx] || !free[nz * W + cx])) continue;
+      const n = step(c, dx, dz);
+      if (n < 0 || prev[n] >= 0) continue;
+      if (dx && dz && (step(c, dx, 0) < 0 || step(c, 0, dz) < 0)) continue;
       prev[n] = c;
       q.push(n);
     }
@@ -141,7 +168,7 @@ export function thinkBot(room, p, now) {
     if (now > b.repath || !b.path.length) {
       const foes = [...room.players.values()].filter((q) => q.alive && room.hostile(p, q));
       const g = foes.length && Math.random() < 0.75 ? foes[Math.floor(Math.random() * foes.length)] : { x: rnd(4 - HALF.x, HALF.x - 4), z: rnd(4 - HALF.z, HALF.z - 4) };
-      b.path = findPath(p.x, p.z, g.x, g.z);
+      b.path = findPath(p, g);
       b.repath = now + rnd(3000, 6000);
     }
     while (b.path.length && Math.hypot(b.path[0][0] - p.x, b.path[0][1] - p.z) < 0.5) b.path.shift();

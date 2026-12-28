@@ -6,7 +6,8 @@ import { AGENTS, F, FOE, MOVE, OWN, PLAYER, SHIELD, WEAPONS, boost, nadeCount } 
 import { load } from './store';
 import { landing, momentum, type Hit } from './fall';
 import { Fx } from './fx';
-import type { Blip, Hud, Tag } from './hud';
+import type { Hud, Tag } from './hud';
+import type { Blip } from './minimap';
 import type { Msg, Net } from './net';
 import { OwnBody } from './ownbody';
 import { Soldier } from './soldier';
@@ -62,6 +63,8 @@ export class Match {
   /** How far recoil has thrown the view, where it is heading, and how many shots into the burst we are. */
   private rec = { x: 0, y: 0 }; private recTo = { x: 0, y: 0 }; private burst = 0; private sway = 0;
   private eye = PLAYER.eye;
+  /** How far the camera still trails behind a step the feet have taken. */
+  private stepLag = 0;
   private ads = 0; private sprint = 0; private crouched = false; private ground = true;
   private slideT = 0; private dashT = 0; private hoverT = 0;
   private pull: { to: THREE.Vector3; until: number; stuck: number } | null = null;
@@ -111,7 +114,7 @@ export class Match {
     this.stop();
     this.active = true;
     useMap(this.room().map, this.things.solids);
-    this.hud.setMap(this.room().map);
+    this.hud.map.set(this.room().map);
     this.hud.reset();
     this.hud.show(true);
   }
@@ -148,6 +151,7 @@ export class Match {
       if (e.ctrlKey || ['Tab', 'Space', 'F1', 'Quote', 'Slash', 'ControlLeft', 'AltLeft'].includes(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.keys.add(e.code);
+      if (e.code === 'KeyM') this.hud.map.toggle();
       if (!this.alive) return;
       const skill = ['KeyQ', 'KeyE', 'KeyC', 'KeyX'].indexOf(e.code);
       if (skill >= 0) this.useSkill(skill);
@@ -584,7 +588,10 @@ export class Match {
     if (this.hoverT > 0) for (const s of [-1, 1]) this.fx.spark({ x: this.p.x + s * 0.15, y: this.p.y + 0.9, z: this.p.z, vy: -5, max: 0.2, size: 0.2, r: 1, g: 2, b: 3, a: 0.5, add: 1 });
 
     const fallV = this.v.y, was = this.ground;
+    const y0 = this.p.y;
     this.ground = moveBody(this.p, this.v, dt, this.crouched ? PLAYER.hCrouch : PLAYER.h) as boolean;
+    const rise = this.p.y - y0;
+    this.stepLag = (this.stepLag + (was && this.ground && Math.abs(rise) < 0.46 ? rise : 0)) * Math.exp(-14 * dt);
     if (this.ground && !was && fallV < -5) { sound.step(null, 2); this.fx.shake = Math.max(this.fx.shake, 0.12); }
     this.eye += ((this.crouched ? PLAYER.eyeCrouch : PLAYER.eye) - this.eye) * (1 - Math.exp(-15 * dt));
 
@@ -756,7 +763,7 @@ export class Match {
     let fov = FOV;
     if (this.alive) {
       const bob = this.ground ? Math.min(1, Math.hypot(this.v.x, this.v.z) / 6) * (1 - this.ads) : 0, dizzy = this.ill('daze') ? Math.min(1, (this.ills.get('daze')!.until - now) / 800) : 0;
-      cam.position.set(this.p.x, this.p.y + this.eye + Math.sin(this.walked * 3.3) * 0.012 * bob, this.p.z);
+      cam.position.set(this.p.x, this.p.y + this.eye - this.stepLag + Math.sin(this.walked * 3.3) * 0.012 * bob, this.p.z);
       cam.rotation.set(this.aimPitch + Math.sin(this.time * 5.1) * 0.03 * dizzy, this.aimYaw + Math.sin(this.time * 3.7) * 0.045 * dizzy, (this.slideT > 0 ? 0.05 : 0) + Math.sin(this.time * 2.9) * 0.09 * dizzy, 'YXZ');
       const a = w.scope ? (scoped ? 1 : this.ads * 0.35) : this.ads, quick = this.boost('speed') > 1;
       fov = FOV + (w.adsFov - FOV) * a + this.sprint * 5 + (this.dashT > 0 || this.pull ? 14 : 0) + (quick ? 5 : 0) + dizzy * 8;
@@ -870,9 +877,9 @@ export class Match {
     for (const [id, r] of this.remotes) {
       if (r.dead || !r.seen) continue;
       const foe = this.hostile(id);
-      if (!foe || (this.marks.get(id) ?? 0) > now || (this.pings.get(id) ?? 0) > t) blips.push({ x: r.x, z: r.z, foe });
+      if (!foe || (this.marks.get(id) ?? 0) > now || (this.pings.get(id) ?? 0) > t) blips.push({ x: r.x, z: r.z, foe, name: foe ? undefined : this.who(id)?.name });
     }
-    hud.radar(this.p.x, this.p.z, this.aimYaw, blips);
+    hud.map.update({ x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.aimYaw }, blips);
     if (this.keys.has('Tab') !== this.boardUp || (this.boardUp && t > this.boardAt)) {
       this.boardUp = this.keys.has('Tab');
       this.boardAt = t + 500;
