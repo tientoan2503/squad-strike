@@ -12,9 +12,21 @@ export function viewer(view: HTMLElement) {
   scene.background = new THREE.Color(0x6d7880);
   scene.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
   scene.environmentIntensity = 0.75;
-  const sun = new THREE.DirectionalLight(0xffe6c6, 2.4), grid = new THREE.GridHelper(6, 12, 0x2a3338, 0x55616a);
+  const sun = new THREE.DirectionalLight(0xffe6c6, 2.4), grid = new THREE.GridHelper(16, 32, 0x2a3338, 0x55616a);
   sun.position.set(-2, 4, -3);
-  scene.add(sun, grid);
+  // Without a shadow nobody can tell whether a figure touches the floor.
+  r.shadowMap.enabled = true;
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.0005;
+  sun.shadow.normalBias = 0.02;
+  Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 0.1, far: 20 });
+  sun.position.multiplyScalar(1.8);
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(16, 16), new THREE.ShadowMaterial({ opacity: 0.4 }));
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -0.002;
+  floor.receiveShadow = true;
+  scene.add(sun, grid, floor);
   cam.position.set(1.4, 1.5, -4.2);
   orbit.target.set(0, 0.95, 0);
   orbit.enableDamping = true;

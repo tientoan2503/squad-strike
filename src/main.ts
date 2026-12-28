@@ -68,7 +68,9 @@ async function boot() {
     practice(mode) { save('ss.mode', mode); wantBots = mode === 'squad' ? 9 : 7; join({ mode, map: ui.map }); },
     send: (m) => net.send(m),
     leave() { left = true; document.exitPointerLock(); net.leave(); },
-    resume() { lock(true); },
+    resume() { lock(true); if (load('ss.full') === '1' && !document.fullscreenElement) void full(); },
+    autoFull(on) { save('ss.full', on ? '1' : ''); },
+    getAutoFull: () => load('ss.full') === '1',
     full,
     sens(v) { match.sens = v; save('ss.sens', String(v)); },
     getSens: () => match.sens,
@@ -119,7 +121,8 @@ async function boot() {
     world.scene.add(g, s.root);
     if (!cam.position.lengthSq()) stage.update(0.016);
     world.update(cam);
-    match.vm.setAgent(ui.agent);
+    // Changing the quality comes through here too, and in a match the hands are already those of whoever is playing.
+    if (!match.active) match.vm.setAgent(ui.agent);
     draw(cam, true);
     g.removeFromParent();
     s.dispose();
@@ -184,9 +187,15 @@ async function boot() {
     try {
       if (document.fullscreenElement) { await document.exitFullscreen(); return; }
       await document.documentElement.requestFullscreen();
-      await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.(['KeyW', 'KeyT', 'KeyN', 'KeyR', 'KeyQ', 'Tab']);
+      await (navigator as unknown as { keyboard?: { lock?(k: string[]): Promise<void> } }).keyboard?.lock?.([...'QWERTASDFGZXCVBN'].map((c) => `Key${c}`).concat('Digit1', 'Digit2', 'Tab', 'F5'));
     } catch { /* not offered here */ }
   }
+  // Ctrl is the crouch key, so Ctrl+R and the like must not touch the page from the moment a room is joined, menus included. Browsers never hand over Ctrl+W, T and N outside full screen.
+  addEventListener('keydown', (e) => {
+    if (room.phase === 'none' || e.target instanceof HTMLInputElement) return;
+    const tools = e.shiftKey && ['KeyI', 'KeyJ', 'KeyC'].includes(e.code);
+    if (((e.ctrlKey || e.metaKey) && !tools) || (e.code === 'F5' && match.active && !match.paused)) e.preventDefault();
+  }, true);
   // Crouching with Ctrl while walking with W is also "close tab" on Windows; ask before leaving a match.
   addEventListener('beforeunload', (e) => { if (match.active) e.preventDefault(); });
 

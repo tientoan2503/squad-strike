@@ -134,7 +134,11 @@
     "lift": 1,
     "bob": 1,
     "sway": 1,
-    "turn": 1
+    "turn": 1,
+    "oneHand": 0,
+    "armSwing": 1,
+    "armBend": 1.5,
+    "armOut": 0.15
   },
   "back": {
     "feet": 0.125,
@@ -161,7 +165,11 @@
     "lift": 1,
     "bob": 1,
     "sway": 1,
-    "turn": 1
+    "turn": 1,
+    "oneHand": 0,
+    "armSwing": 1,
+    "armBend": 1.5,
+    "armOut": 0.15
   },
   "side": {
     "feet": 0.125,
@@ -188,7 +196,11 @@
     "lift": 1,
     "bob": 1,
     "sway": 1,
-    "turn": 1
+    "turn": 1,
+    "oneHand": 0,
+    "armSwing": 1,
+    "armBend": 1.5,
+    "armOut": 0.15
   },
   "sprint": {
     "feet": 0.125,
@@ -215,7 +227,11 @@
     "lift": 1,
     "bob": 1,
     "sway": 1,
-    "turn": 1
+    "turn": 1,
+    "oneHand": 0,
+    "armSwing": 1,
+    "armBend": 1.5,
+    "armOut": 0.15
   },
   "aimWalk": {
     "feet": 0.125,
@@ -379,7 +395,11 @@
     "viewElbowRight": 0.9,
     "viewElbowLeft": 0.9,
     "viewShoulder": 0.34,
-    "viewBob": 1
+    "viewBob": 1,
+    "oneHand": 0,
+    "armSwing": 1,
+    "armUp": 0,
+    "armOut": 0.15
   },
   "fpSlide": {
     "viewSide": 0.155,
@@ -562,5 +582,15 @@
     "leftPitch": 0.2,
     "leftTurn": -0.35,
     "leftRoll": 0.1
+  },
+  "fpBody": {
+    "bodyOut": -0.3,
+    "bodyUp": -0.03,
+    "bodyLean": 0.25
+  },
+  "fpBodySlide": {
+    "bodyOut": -0.22,
+    "bodyUp": 0.04,
+    "bodyLean": 0.28
   }
 }

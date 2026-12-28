@@ -23,26 +23,26 @@
       "headOut": -0.045
     },
     "idle": {
-      "feet": 0.245,
-      "stagger": -0.03,
-      "dip": 0.025,
+      "feet": 0.14,
+      "stagger": -0.155,
+      "dip": 0.055,
       "hipBack": 0,
       "lean": 0.24,
       "twist": 0.515,
       "gunSide": 0.1,
-      "gunDrop": 0.085,
-      "gunOut": 0.32,
-      "gunPitch": 0,
-      "gunTurn": 0,
-      "gunRoll": 0,
+      "gunDrop": 0.065,
+      "gunOut": 0.305,
+      "gunPitch": 0.115,
+      "gunTurn": 0.095,
+      "gunRoll": -0.005,
       "elbowRight": 0.665,
       "elbowLeft": 0.685,
       "headTilt": 0,
-      "headNod": 0,
+      "headNod": 0.2,
       "headTurn": 0,
       "headSide": 0,
       "headDrop": 0,
-      "headOut": 0
+      "headOut": -0.03
     },
     "ads": {
       "feet": 0.175,
@@ -135,7 +135,11 @@
       "lift": 1.015,
       "bob": 0.71,
       "sway": 0.425,
-      "turn": 1
+      "turn": 1,
+      "oneHand": 0,
+      "armSwing": 1,
+      "armBend": 1.5,
+      "armOut": 0.15
     },
     "back": {
       "feet": 0.12,
@@ -162,7 +166,11 @@
       "lift": 1,
       "bob": 1,
       "sway": 1,
-      "turn": 1
+      "turn": 1,
+      "oneHand": 0,
+      "armSwing": 1,
+      "armBend": 1.5,
+      "armOut": 0.15
     },
     "side": {
       "feet": 0.175,
@@ -189,7 +197,11 @@
       "lift": 1,
       "bob": 1,
       "sway": 1,
-      "turn": 1
+      "turn": 1,
+      "oneHand": 0,
+      "armSwing": 1,
+      "armBend": 1.5,
+      "armOut": 0.15
     },
     "sprint": {
       "feet": 0.08,
@@ -216,7 +228,11 @@
       "lift": 1.13,
       "bob": 1,
       "sway": 1,
-      "turn": 1
+      "turn": 1,
+      "oneHand": 0,
+      "armSwing": 1,
+      "armBend": 1.5,
+      "armOut": 0.15
     },
     "aimWalk": {
       "feet": 0.085,
@@ -355,12 +371,12 @@
       "viewSide": 0.155,
       "viewDrop": 0.195,
       "viewOut": 0.45,
-      "viewPitch": 0,
-      "viewTurn": 0.03,
+      "viewPitch": -0.09,
+      "viewTurn": 0.1,
       "viewRoll": 0,
-      "viewElbowRight": 0.9,
-      "viewElbowLeft": 0.9,
-      "viewShoulder": 0.34,
+      "viewElbowRight": 1.165,
+      "viewElbowLeft": 1.92,
+      "viewShoulder": 0.33,
       "viewBob": 1
     },
     "fpAds": {
@@ -380,7 +396,11 @@
       "viewElbowRight": 0.9,
       "viewElbowLeft": 0.9,
       "viewShoulder": 0.34,
-      "viewBob": 1
+      "viewBob": 1,
+      "oneHand": 0,
+      "armSwing": 1,
+      "armUp": 0,
+      "armOut": 0.15
     },
     "fpSlide": {
       "viewSide": 0.155,
@@ -563,6 +583,16 @@
       "leftPitch": 0.2,
       "leftTurn": -0.35,
       "leftRoll": 0.1
+    },
+    "fpBody": {
+      "bodyOut": -0.27,
+      "bodyUp": 0.01,
+      "bodyLean": -0.265
+    },
+    "fpBodySlide": {
+      "bodyOut": -0.22,
+      "bodyUp": 0.04,
+      "bodyLean": 0.28
     }
   },
   "own": {
@@ -579,7 +609,7 @@
         "gunOut": 0.225,
         "gunPitch": 0.5,
         "gunTurn": 1.33,
-        "gunRoll": -0.3,
+        "gunRoll": -0.08,
         "elbowRight": 0.665,
         "elbowLeft": 0.685,
         "headTilt": 0,
@@ -588,6 +618,11 @@
         "headSide": 0,
         "headDrop": 0,
         "headOut": -0.045
+      },
+      "fpBodySlide": {
+        "bodyOut": -0.22,
+        "bodyUp": -0.15,
+        "bodyLean": 0.28
       }
     },
     "cuvo": {
@@ -635,8 +670,39 @@
         "headDrop": 0.005,
         "headOut": -0.015
       },
+      "sprint": {
+        "feet": 0.08,
+        "stagger": 0.015,
+        "dip": 0.07,
+        "hipBack": -0.01,
+        "lean": 0.275,
+        "twist": 0.255,
+        "gunSide": 0.165,
+        "gunDrop": 0.155,
+        "gunOut": 0.24,
+        "gunPitch": -1.06,
+        "gunTurn": 0.205,
+        "gunRoll": -0.03,
+        "elbowRight": 0.665,
+        "elbowLeft": 0.685,
+        "headTilt": 0,
+        "headNod": 0,
+        "headTurn": 0,
+        "headSide": 0,
+        "headDrop": 0,
+        "headOut": 0,
+        "stride": 0.975,
+        "lift": 1.13,
+        "bob": 1,
+        "sway": 1,
+        "turn": 1,
+        "oneHand": 1,
+        "armSwing": 1,
+        "armBend": 1.5,
+        "armOut": 0.15
+      },
       "aimWalk": {
-        "feet": 0.25,
+        "feet": 0.075,
         "stagger": 0,
         "dip": 0.085,
         "hipBack": 0,
@@ -694,12 +760,43 @@
         "viewDrop": 0.195,
         "viewOut": 0.45,
         "viewPitch": 0,
-        "viewTurn": 0.03,
+        "viewTurn": -0.01,
         "viewRoll": 0,
-        "viewElbowRight": 0.9,
-        "viewElbowLeft": 0.9,
-        "viewShoulder": 0.43,
+        "viewElbowRight": 1.165,
+        "viewElbowLeft": 2.97,
+        "viewShoulder": 0.465,
         "viewBob": 1
+      },
+      "fpSprint": {
+        "viewSide": 0.22,
+        "viewDrop": 0.21,
+        "viewOut": 0.36,
+        "viewPitch": -1.36,
+        "viewTurn": 0.485,
+        "viewRoll": 0.575,
+        "viewElbowRight": 0.52,
+        "viewElbowLeft": 1.1,
+        "viewShoulder": 0.34,
+        "viewBob": 1.82,
+        "oneHand": 1,
+        "armSwing": 0.4,
+        "armUp": 0.03,
+        "armOut": 0.175
+      },
+      "fpC": {
+        "castSide": -0.14,
+        "castUp": -0.06,
+        "castOut": 0.44,
+        "castReach": 0.85,
+        "castTime": 0.417,
+        "castPitch": 0,
+        "castTurn": 0.1,
+        "castRoll": -0.02,
+        "castElbow": 1.15,
+        "castGunDrop": 0,
+        "castGunPitch": 0,
+        "castGunTurn": 0,
+        "castGunRoll": 0
       },
       "restShoulder": {
         "feet": 0.16,
@@ -970,6 +1067,37 @@
         "headDrop": 0.005,
         "headOut": 0
       },
+      "sprint": {
+        "feet": 0.08,
+        "stagger": 0.015,
+        "dip": 0.07,
+        "hipBack": -0.01,
+        "lean": 0.275,
+        "twist": 0.255,
+        "gunSide": 0.14,
+        "gunDrop": 0.115,
+        "gunOut": 0.3,
+        "gunPitch": -1.115,
+        "gunTurn": 0.465,
+        "gunRoll": 0.13,
+        "elbowRight": 0.665,
+        "elbowLeft": 0.685,
+        "headTilt": 0,
+        "headNod": 0,
+        "headTurn": 0,
+        "headSide": 0,
+        "headDrop": 0,
+        "headOut": 0,
+        "stride": 0.975,
+        "lift": 1.13,
+        "bob": 1,
+        "sway": 1,
+        "turn": 1,
+        "oneHand": 1,
+        "armSwing": 1,
+        "armBend": 1.5,
+        "armOut": 0.15
+      },
       "aimWalk": {
         "feet": 0.175,
         "stagger": 0,
@@ -1023,6 +1151,34 @@
         "bob": 1,
         "sway": 1,
         "turn": 1
+      },
+      "fpIdle": {
+        "viewSide": 0.14,
+        "viewDrop": 0.195,
+        "viewOut": 0.45,
+        "viewPitch": -0.09,
+        "viewTurn": 0.1,
+        "viewRoll": 0,
+        "viewElbowRight": 1.165,
+        "viewElbowLeft": 1.92,
+        "viewShoulder": 0.33,
+        "viewBob": 1
+      },
+      "fpSprint": {
+        "viewSide": 0.25,
+        "viewDrop": 0.125,
+        "viewOut": 0.45,
+        "viewPitch": -1.06,
+        "viewTurn": 0.355,
+        "viewRoll": -0.02,
+        "viewElbowRight": 0.9,
+        "viewElbowLeft": 0.9,
+        "viewShoulder": 0.34,
+        "viewBob": 1.775,
+        "oneHand": 1,
+        "armSwing": 1,
+        "armUp": 0,
+        "armOut": 0.15
       },
       "restShoulder": {
         "feet": 0.16,
@@ -1137,6 +1293,18 @@
         "sway": 1,
         "turn": 1
       },
+      "fpIdle": {
+        "viewSide": 0.125,
+        "viewDrop": 0.165,
+        "viewOut": 0.505,
+        "viewPitch": -0.09,
+        "viewTurn": 0.1,
+        "viewRoll": 0,
+        "viewElbowRight": 1.165,
+        "viewElbowLeft": 1.92,
+        "viewShoulder": 0.33,
+        "viewBob": 1
+      },
       "restShoulder": {
         "feet": 0.16,
         "stagger": 0.02,
@@ -1164,9 +1332,36 @@
         "leftPitch": 0.2,
         "leftTurn": -0.35,
         "leftRoll": 0.1
+      },
+      "fpBodySlide": {
+        "bodyOut": -0.22,
+        "bodyUp": -0.15,
+        "bodyLean": 0.28
       }
     },
     "voithep": {
+      "ads": {
+        "feet": 0.175,
+        "stagger": 0.165,
+        "dip": 0.055,
+        "hipBack": 0,
+        "lean": 0.24,
+        "twist": 0.515,
+        "gunSide": 0.08,
+        "gunDrop": 0.045,
+        "gunOut": 0.29,
+        "gunPitch": 0,
+        "gunTurn": 0,
+        "gunRoll": 0,
+        "elbowRight": 0.665,
+        "elbowLeft": 0.685,
+        "headTilt": 0.235,
+        "headNod": 0.365,
+        "headTurn": 0,
+        "headSide": 0.01,
+        "headDrop": 0.005,
+        "headOut": 0
+      },
       "crouchAds": {
         "feet": 0.225,
         "stagger": 0.24,
@@ -1397,6 +1592,18 @@
       }
     },
     "ung": {
+      "fpIdle": {
+        "viewSide": 0.09,
+        "viewDrop": 0.195,
+        "viewOut": 0.45,
+        "viewPitch": 0,
+        "viewTurn": 0.03,
+        "viewRoll": -0.06,
+        "viewElbowRight": 0.9,
+        "viewElbowLeft": 0.9,
+        "viewShoulder": 0.34,
+        "viewBob": 1
+      },
       "restGround": {
         "feet": 0.16,
         "stagger": 0.02,
@@ -1429,6 +1636,16 @@
         "leftPitch": 0.2,
         "leftTurn": -0.35,
         "leftRoll": 0.1
+      },
+      "fpBody": {
+        "bodyOut": -0.285,
+        "bodyUp": 0.01,
+        "bodyLean": -0.495
+      },
+      "fpBodySlide": {
+        "bodyOut": -0.27,
+        "bodyUp": -0.075,
+        "bodyLean": 0.28
       }
     },
     "loi": {
@@ -1457,7 +1674,98 @@
         "lift": 1.025,
         "bob": 1,
         "sway": 1,
-        "turn": 1
+        "turn": 1,
+        "oneHand": 0,
+        "armSwing": 1,
+        "armBend": 1.5,
+        "armOut": 0.15
+      },
+      "restGround": {
+        "feet": 0.16,
+        "stagger": 0.02,
+        "dip": 0.012,
+        "hipBack": 0,
+        "lean": 0.01,
+        "twist": 0,
+        "elbowRight": 0.5,
+        "elbowLeft": 0.15,
+        "headTilt": 0,
+        "headNod": 0.015,
+        "headTurn": 0.1,
+        "headSide": 0,
+        "headDrop": 0,
+        "headOut": -0.045,
+        "holdSide": 0.265,
+        "holdOut": 0.14,
+        "holdPitch": -1.445,
+        "holdTilt": -0.005,
+        "holdRoll": -0.035,
+        "rightSide": 0.035,
+        "rightUp": -0.085,
+        "rightOut": -0.07,
+        "rightPitch": 1.29,
+        "rightTurn": -0.175,
+        "rightRoll": 0,
+        "leftSide": 0.06,
+        "leftUp": -0.5,
+        "leftOut": 0.05,
+        "leftPitch": 0.2,
+        "leftTurn": -0.35,
+        "leftRoll": 0.1
+      },
+      "fpBody": {
+        "bodyOut": -0.215,
+        "bodyUp": 0.03,
+        "bodyLean": -0.42
+      }
+    },
+    "bong": {
+      "sprint": {
+        "feet": 0.08,
+        "stagger": 0.015,
+        "dip": 0.07,
+        "hipBack": 0.05,
+        "lean": 0.275,
+        "twist": 0.255,
+        "gunSide": 0.1,
+        "gunDrop": 0.13,
+        "gunOut": 0.285,
+        "gunPitch": -1.35,
+        "gunTurn": 0.715,
+        "gunRoll": 0.105,
+        "elbowRight": 0.475,
+        "elbowLeft": 0.53,
+        "headTilt": 0,
+        "headNod": 0,
+        "headTurn": 0,
+        "headSide": 0,
+        "headDrop": 0,
+        "headOut": 0,
+        "stride": 0.975,
+        "lift": 1.13,
+        "bob": 1,
+        "sway": 1,
+        "turn": 1,
+        "oneHand": 0.775,
+        "armSwing": 0.645,
+        "armBend": 1,
+        "armOut": -0.025
+      },
+      "fpSprint": {
+        "viewSide": 0.28,
+        "viewDrop": 0.165,
+        "viewOut": 0.4,
+        "viewPitch": -1.385,
+        "viewTurn": 0.04,
+        "viewRoll": -0.05,
+        "viewElbowRight": 0.9,
+        "viewElbowLeft": 0.9,
+        "viewShoulder": 0.34,
+        "viewBob": 1.395,
+        "oneHand": 1,
+        "armSwing": 1,
+        "armUp": 0,
+        "armOut": 0.135
       }
     }
   }

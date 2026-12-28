@@ -1,5 +1,6 @@
 // Plays, pauses and winds the motions on /dev/. Every motion is a function of `at`, so any moment of it can be shown and stays put while sliders move.
-import { AGENTS, WEAPONS } from '../src/defs';
+import { AGENTS, F, WEAPONS } from '../src/defs';
+import { FALL, type Fall } from '../src/fall';
 import { posesOf, type Pose, type Soldier } from '../src/soldier';
 import type { Cast, ViewModel, ViewState } from '../src/viewmodel';
 
@@ -7,7 +8,7 @@ import type { Cast, ViewModel, ViewState } from '../src/viewmodel';
 export type Clip = 'loop' | 'fire' | 'reload' | 'throw' | 'die';
 interface Timer { t: number; d: number }
 /** The clocks inside a soldier and inside the first-person gun. */
-interface Body { phase: number; time: number; kick: number; reload: Timer; dead: number }
+interface Body { phase: number; time: number; kick: number; shot: number; reload: Timer; dead: number; fall: Fall | null }
 interface Hands { bob: number; kick: number; kickR: number; r: Timer; b: Timer; flT: number; fl: { visible: boolean }; flash: { intensity: number } }
 
 const TURN = Math.PI * 2, BOLT = 1.05, BREATH = 1.7;
@@ -18,6 +19,10 @@ export class Player {
   at = 0;
   running = true;
   cast: Cast = 'fpQ';
+  /** Which way a shot throws the figure, in the figure's own frame: -z is forward. */
+  push = { x: 0, z: 1 };
+  /** Seconds the fall on show takes. */
+  private down = FALL;
   constructor(private eyes: ViewModel) {}
 
   start(clip: Clip, at = 0, running = true) { [this.clip, this.at, this.running] = [clip, at, running]; }
@@ -27,7 +32,7 @@ export class Player {
     if (this.clip === 'fire') return gun === 'sniper' ? BOLT + 0.1 : 0.5;
     if (this.clip === 'reload') return WEAPONS[gun].reload;
     if (this.clip === 'throw') return posesOf(agent)[this.cast].castTime;
-    if (this.clip === 'die') return 0.6;
+    if (this.clip === 'die') return this.down;
     return TURN / (view ? view.speed * 1.55 || BREATH : speed > 0.2 ? 2.6 + speed * 1.75 : BREATH);
   }
 
@@ -49,8 +54,19 @@ export class Player {
       else c.time = (this.at * TURN) / BREATH - dt;
     }
     c.kick = this.clip === 'fire' ? Math.max(0, 1 - t * 9) + dt * 9 : 0;
+    c.shot = this.clip === 'fire' ? t - dt : 9;
     c.reload = this.clip === 'reload' && this.at < 1 ? { t: t - dt, d: length } : { t: 0, d: 0 };
-    if (this.clip === 'die') { if (c.dead < 0) s.die(); c.dead = Math.max(0, (t - dt) * 2.1); } else if (c.dead >= 0) s.revive();
+    if (this.clip === 'die') {
+      if (c.dead < 0) {
+        const { x, z } = this.push, a = s.root.rotation.y, sin = Math.sin(a), cos = Math.cos(a);
+        // Up to full speed and all the way into the stance first.
+        s.update(1, p);
+        // Whoever is jumping has just left the ground.
+        s.die({ push: { x: x * cos + z * sin, z: z * cos - x * sin }, v: { ...s.going(), y: p.flags & F.AIR ? 5 : 0 }, reach: 8 });
+        this.down = c.fall!.length;
+      }
+      c.dead = Math.max(0, t - dt);
+    } else if (c.dead >= 0) s.revive();
     s.update(dt, p);
   }
   hands(dt: number, length: number, gun: string, s: ViewState) {

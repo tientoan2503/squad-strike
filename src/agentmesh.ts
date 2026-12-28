@@ -183,6 +183,17 @@ function armsOf(near: THREE.BufferGeometry, bones: string[]) {
   return g;
 }
 
+/** The dark inside of a body cut open. It lies a little deeper than it is, so it never shows through thin cloth. */
+export function liningMaterial() {
+  const m = new THREE.MeshBasicMaterial({ color: 0x0a0a0a, side: THREE.BackSide });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = swap(s.vertexShader, '#include <project_vertex>', `#include <project_vertex>
+      gl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 + 0.12 / max( length( mvPosition.xyz ), 0.1 ) ), 1.0 );`);
+  };
+  m.customProgramCacheKey = () => 'lining';
+  return m;
+}
+
 /** Looks that change while playing. rim: colour and strength of an edge glow, chill: 0..1 cold tint. */
 export class Mood {
   readonly u = { team: { value: new THREE.Color() }, rim: { value: new THREE.Color() }, rimK: { value: 0 }, chill: { value: 0 } };
@@ -193,11 +204,14 @@ varying vec4 vAux;
 uniform vec3 team, rim;
 uniform float rimK, chill;
 `;
-export function bodyMaterial(kit: Kit, light: Light, mood: Mood) {
+/** self: for the player's own body, whose cloth is kept in front of the legs under it. */
+export function bodyMaterial(kit: Kit, light: Light, mood: Mood, self = false) {
   const m = new THREE.MeshStandardMaterial({ map: kit.color, normalMap: kit.detail });
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, light.u, mood.u);
     s.vertexShader = swap(swap(s.vertexShader, '#include <common>', '#include <common>\nattribute vec4 aux;\nvarying vec4 vAux;'), '#include <begin_vertex>', '#include <begin_vertex>\nvAux = aux;');
+    // Moved straight toward the eye: same place on screen, only nearer than what would poke through.
+    if (self) s.vertexShader = swap(swap(s.vertexShader, 'attribute vec4 aux;', 'attribute vec4 aux;\nattribute float lift;'), '#include <project_vertex>', '#include <project_vertex>\ngl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - 0.07 * lift / max( length( mvPosition.xyz ), 0.2 ) ), 1.0 );');
     let f = swap(s.fragmentShader, '#include <common>', '#include <common>' + PARS + BODY);
     f = swap(f, '#include <map_fragment>', '#include <map_fragment>\ndiffuseColor.rgb = mix( diffuseColor.rgb, team * ( 0.35 + 0.65 * dot( diffuseColor.rgb, vec3( 0.333 ) ) ), vAux.z );');
     f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = texture2D( normalMap, vNormalMapUv ).b;');
@@ -211,7 +225,7 @@ export function bodyMaterial(kit: Kit, light: Light, mood: Mood) {
       totalEmissiveRadiance = diffuseColor.rgb * vAux.y * 2.4 + rim * edge * rimK;`);
     s.fragmentShader = swap(f, '#include <lights_fragment_maps>', MAPS);
   };
-  m.customProgramCacheKey = () => 'agent';
+  m.customProgramCacheKey = () => (self ? 'agent self' : 'agent');
   return m;
 }
 

@@ -22,22 +22,28 @@ Sửa code giao diện thì trang tự cập nhật. Sửa `server/` hoặc các
 ## Bố cục trang Dáng
 
 - **Trên cùng:** đổi trang, nhân vật, súng, vào phòng tập, trang súng và bản đồ.
-- **Bên trái:** chọn tư thế, động tác, góc nhìn thứ nhất. Phía dưới là **Kiểm tra vặn**.
-- **Giữa:** nhân vật, dưới là tốc độ phát và các nút thử động tác.
-- **Bên phải:** thanh kéo theo từng bộ phận, dưới là **Lưu vào game**.
+- **Bên trái:** ba tab, dưới cùng là dòng báo khớp có bị vặn không.
+  - **Chỉnh dáng:** những thứ có số để chỉnh: tư thế, động tác, góc nhìn thứ nhất, tung skill. Thanh kéo và **Lưu vào game** ở bên phải.
+  - **Chỉ xem:** những thứ viết bằng code, không có thanh kéo: nạp đạn, bắn, trúng đạn. Cả phần **Tìm khớp bị vặn**.
+  - **Chỉnh vùng trúng đạn:** chỗ nào trên người thì đạn ăn. Thanh kéo ở bên phải.
+- **Giữa:** nhân vật, dưới là thanh thời gian, tốc độ phát, ngẩng cúi.
 
 ## Xem nhân vật
 
 Kéo chuột trái để xoay, cuộn để phóng to, kéo chuột phải để dời.
 
-- **Súng**, **Ngẩng, cúi**, **Bắn**, **Nạp đạn**, **Ngã**: xem dáng phản ứng thế nào.
+- **Súng**, **Ngẩng, cúi**: có ở cả hai tab, xem dáng phản ứng thế nào.
+- Ở tab **Chỉ xem**, chọn **Nhìn từ** bên ngoài hay góc nhìn thứ nhất, chọn **Khi đang** làm gì, rồi bấm một nút ở **Diễn thử**.
+- **Bắn**, **Nạp đạn**: mỗi súng nạp một kiểu: rút băng rồi kéo khoá nòng, nhét từng viên, kéo bơm... Thời điểm và chỗ đặt tay của từng súng nằm ở `SCRIPTS` trong `src/reload.ts`.
+- **Trúng đạn, lăn ra chết**: giật theo hướng đạn, văng súng, ngã, lăn rồi nằm im. Chọn hướng ở **Bị bắn từ**. Bấm **Về dáng ban đầu** để đứng dậy. Kéo thanh thời gian để xem từng khoảnh khắc. Mỗi lần ngã khác nhau một chút: đầu quay bên nào, nằm ngửa hay sấp, súng rơi ra sao.
+- Cú ngã đi theo đà di chuyển cộng với lực đạn: tiến thì chúi tới, sấp mặt trượt đi hoặc lăn; lùi thì ngồi phịch rồi ngửa ra; đi ngang thì đổ vai rồi lăn; chạy nhanh thì đi xa hơn; trượt thì ngả lưng trôi tiếp, chân đi trước; trên không thì bay theo đà rồi rơi xuống; đứng hoặc ngồi thì gục tại chỗ, ngã theo hướng đạn.
 - **Hiển thị** (góc trên bên phải khung nhìn): vùng trúng đạn, khung xương, khung lưới, model nhìn từ xa, và các hiệu ứng viền đồng đội, viền địch, tàng hình, cường hoá, giáp, bị làm chậm.
 
-Địa chỉ trang nhớ nhân vật và dáng đang xem, ví dụ `/dev/?agent=cuvo&move=ads`.
+Địa chỉ trang nhớ nhân vật và dáng đang xem, ví dụ `/dev/?agent=cuvo&move=ads`. Thêm `&tab=view` để mở tab **Chỉ xem**, `&tab=hit` để mở **Chỉnh vùng trúng đạn**.
 
 ## Chỉnh dáng
 
-1. Chọn nhân vật.
+1. Mở tab **Chỉnh dáng**, chọn nhân vật.
 2. Chọn một tư thế, một động tác hoặc một góc nhìn thứ nhất.
 3. Chọn bộ phận ở bên phải rồi kéo thanh trượt. Nhân vật đổi theo ngay.
 4. Bấm **Chỉ [nhân vật]** hoặc **Áp dụng cho tất cả** để lưu.
@@ -51,13 +57,15 @@ Mỗi cái có bộ số riêng, sửa cái này không đổi cái kia.
 - **Động tác:** Tiến, Lùi, Đi ngang, Chạy nhanh, Đi ngắm, Ngồi đi, Ngồi đi ngắm, Nhảy, Trượt.
   Bốn dáng đầu là lúc đứng ở menu, phòng chờ và bục thắng; nhân vật tự đổi qua lại sau mỗi 8 tới 15 giây. Muốn một nhân vật chỉ dùng vài dáng thì tick ở mục **Dáng … dùng ở menu, phòng chờ** ngay dưới danh sách; tick là lưu luôn. Chỉ tick một dáng thì nó đứng yên dáng đó. Trong trận, người đứng yên luôn dùng **Đứng thủ**. Súng ngắn hơn 0,8 m (SMG, PDW) không chống xuống đất trong game vì tay không với tới nòng.
 - **Góc nhìn thứ nhất:** Cầm súng, Đưa lên ngắm, Cầm súng chạy nhanh, Cầm súng trượt. Đây là tay súng của chính người chơi, dùng chung cho mọi khẩu; súng lục tự lệch đi một chút. Chấm trắng là tâm màn hình.
+  **Nhìn xuống bụng, chân** và **Bụng, chân khi trượt** là thân của chính người chơi, thấy khi cúi xuống hoặc trượt. Kéo lên, xuống trong khung hình để ngẩng, cúi; ô **Khi đang** chọn chân đang đứng, chạy, ngồi hay nhảy. Dáng chân lấy từ động tác tương ứng, nên sửa **Tiến** thì chân ở đây cũng đổi.
 - **Tung skill:** tay trái khi dùng Q, E, C, X và ném lựu đạn (G), nhìn từ góc thứ nhất. Mỗi nút một bộ số. Người chơi khác chưa thấy động tác này.
 
 | Nhóm | Có ở | Chỉnh |
 | --- | --- | --- |
 | Chân | tư thế, động tác | Dang rộng, chân trước chân sau, hạ thấp người, đẩy hông |
 | Thân | tư thế, động tác | Ngả trước, xoay vai |
-| Súng | tư thế, động tác | Vị trí, chúc nòng, quay nòng, lật nghiêng |
+| Súng | tư thế, động tác | Vị trí, dựng nòng lên (kéo sang trái, tới gần thẳng đứng) hoặc chúc xuống, quay nòng, lật nghiêng |
+| Một tay, hai tay | Tiến, Lùi, Đi ngang, Chạy nhanh, và Cầm súng chạy nhanh ở góc nhìn thứ nhất | Cầm súng bằng hai tay hay một tay; khi một tay thì chỉnh tay trái vung mạnh, xoè ra, gập khuỷu (nhìn từ ngoài) hoặc đưa lên cao (góc nhìn thứ nhất) |
 | Khuỷu tay | tư thế, động tác | Hai khuỷu xoè ra |
 | Đầu | tư thế, động tác | Nghiêng, cúi, quay, đưa sang bên, rụt cổ, vươn ra |
 | Chỗ để súng | Vác lên vai, Đeo sau lưng, Chống xuống đất | Vị trí, dựng hoặc chúc nòng, nghiêng, xoay quanh nòng. Báng súng tự chạm đất ở dáng chống |
@@ -65,10 +73,13 @@ Mỗi cái có bộ số riêng, sửa cái này không đổi cái kia.
 | Bước chân | động tác đi, chạy | Sải dài, nhấc cao, người nhún, lắc hông, xoay hông theo hướng đi (1 là mức gốc) |
 | Bàn chân | Nhảy, Trượt | Đưa ra trước, nhấc lên, chân trái cao hơn, chúc mũi chân |
 | Vị trí súng | góc nhìn thứ nhất | Vị trí, dựng nòng lên (kéo sang trái, tới gần thẳng đứng) hoặc chúc xuống, quay nòng, nghiêng, nhún khi đi. **Đưa lên ngắm** chỉ có đẩy ra xa và nhún, để kính luôn trúng tâm |
+| Bụng và chân | hai mục nhìn thân ở góc nhìn thứ nhất | Đẩy người ra trước, nâng lên, ngả ra sau. Đẩy ra trước quá thì thấy lỗ cổ áo |
 | Cánh tay | góc nhìn thứ nhất | Hai khuỷu xoè ra, vai hạ thấp |
 | Tay tung | Tung skill | Vị trí tay lúc vươn xa nhất, rời khỏi súng bao nhiêu, cả động tác dài mấy giây |
 | Bàn tay | Tung skill | Ngửa, quay, lật bàn tay, khuỷu xoè ra |
 | Súng khi tung | Tung skill | Hạ xuống, dựng hoặc chúc nòng, quay, nghiêng |
+
+**Chạy một tay, nòng chỉ lên trời:** chọn **Chạy nhanh**, vào **Một tay, hai tay** kéo hết sang phải, rồi vào **Súng** kéo **Dựng nòng** sang trái tới khoảng -1.45. Muốn cầm hai tay thì kéo thanh đầu về 0; hai thanh không phụ thuộc nhau. Khi ngắm, ngồi, nhảy, trượt, nạp đạn hoặc bắn, tay trái tự về súng; nạp đạn và bắn còn tự hạ nòng xuống ngang. Tay súng của chính người chơi có bộ số riêng: làm tương tự ở **Cầm súng chạy nhanh**, thanh dựng nòng nằm trong **Vị trí súng**.
 
 Ở góc nhìn thứ nhất, kéo chuột để xoay quanh tay súng, cuộn hoặc kéo **Phóng to** để nhìn gần hay xa, kéo chuột phải để dời, **Về góc trong game** để trở lại. Khung sáng là phần người chơi thấy, ẩn đi khi đang xoay. Xoay và phóng to không đổi gì trong game.
 
@@ -108,8 +119,26 @@ Các nút cho cả tư thế, cùng **Chép số từ chỗ khác**, nằm trong
 ### Cần biết
 
 - Tư thế và động tác là dáng người khác nhìn thấy, không ảnh hưởng tay súng của chính bạn; phần đó chỉnh ở **Góc nhìn thứ nhất**.
-- Đổi dáng không đổi vùng trúng đạn. Bật **Vùng trúng đạn** để xem người có lệch ra ngoài không; vùng này nằm ở `shared/hit.js`.
+- Đổi dáng không đổi vùng trúng đạn. Sửa dáng nhiều thì sang tab **Chỉnh vùng trúng đạn** xem người có lệch ra ngoài không.
 - Chỉ lưu được từ trình duyệt trên chính máy đang chạy dev.
+
+## Chỉnh vùng trúng đạn
+
+Ở tab **Chỉnh vùng trúng đạn**, các khung màu là chỗ đạn ăn: đầu là hình cầu; ngực, bụng, chân, tay là hình hộp.
+
+1. Chọn nhân vật, rồi chọn **Vùng của tư thế**: đứng (dùng cho cả đi, chạy, nhảy), ngồi, hoặc trượt. Mỗi tư thế một bộ số riêng.
+2. Chọn **Xem khi đang** để xem từng động tác có lòi ra ngoài vùng không. Bấm **Dừng** để giữ nhân vật đứng im.
+3. Kéo thẳng trên nhân vật: chấm to ở giữa để dời một phần, chấm trắng ở mép để đổi kích thước (mép đối diện đứng yên). Nhìn thẳng từ trước, bên hông hoặc trên xuống thì dễ kéo nhất. Hoặc chọn phần người ở bên phải rồi kéo thanh.
+   Mỗi phần có vị trí và kích thước riêng, không kéo theo phần khác. Trái, phải tính theo phía của nhân vật. **Chép sang …** làm tay hoặc chân bên kia đối xứng y hệt.
+4. **Bắn thử:** bấm vào nhân vật, ngoài các chấm. Trang báo trúng phần nào, mất bao nhiêu máu theo súng đang chọn, và báo khi vùng chưa phủ tới người hoặc rộng hơn người.
+5. Lưu bằng **Chỉ [nhân vật]** hoặc **Áp dụng cho tất cả**.
+
+- Phòng tập dùng số mới ngay, vì trận do server của `npm run dev` tính. Server chạy bằng `npm run play` thì phải tắt rồi chạy lại.
+- Giữa hai phần có khe hở thì đạn lọt qua đó không trúng. Chồng lên nhau thì tính phần đạn gặp trước.
+- Vùng không chạy theo từng khớp: nó chỉ xoay theo hướng nhìn và đổi theo ba tư thế.
+- Đạn xuyên qua khung tay vào ngực, bụng, chân hoặc đầu thì tính phần phía sau, không tính tay.
+- Vùng rộng hơn thì nhân vật đó dễ trúng đạn hơn. Cho số riêng từng con là đổi cân bằng game.
+- Mỗi phần mất bao nhiêu máu nằm ở `PARTS` trong `shared/config.js`; đầu nhân theo số `head` của từng súng.
 
 ## Đổi skin
 
@@ -130,13 +159,13 @@ Skin chỉ đổi ảnh màu. Model, độ sần bề mặt và ảnh đại di�
 
 ## Kiểm tra vặn
 
-Dòng trạng thái báo ngay nếu dáng đang xem có khớp bị xoắn quá mức. **Quét con này** hoặc **Quét tất cả** chạy thử mọi tư thế, động tác và góc nhìn thứ nhất, kể cả lúc chuyển động tác, nạp đạn, ngẩng và cúi, rồi liệt kê:
+Dòng dưới cùng bên trái báo ngay nếu dáng đang xem có khớp bị xoắn quá mức. Trong tab **Chỉ xem**, **Quét con này** hoặc **Quét tất cả** chạy thử mọi tư thế, động tác và góc nhìn thứ nhất, kể cả lúc chuyển động tác, nạp đạn, ngẩng và cúi, rồi liệt kê:
 
 - khớp xoắn quá giới hạn,
 - xương xoay giật trong 1 khung hình,
 - hai bàn chân xuyên nhau.
 
-Bấm vào một dòng để mở đúng chỗ đó. Quét cũng tính cả số chưa lưu, nên hãy quét lại sau khi kéo mạnh tay. Giới hạn của từng khớp nằm ở đầu `dev/twist.ts`. Công cụ không phát hiện được súng hay áo xuyên vào người.
+Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng**. Quét cũng tính cả số chưa lưu, nên hãy quét lại sau khi kéo mạnh tay. Giới hạn của từng khớp nằm ở đầu `dev/twist.ts`. Công cụ không phát hiện được súng hay áo xuyên vào người.
 
 ## Phòng tập
 
@@ -177,9 +206,16 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 | --- | --- |
 | `src/pose.json` | Số đang dùng trong game: `all` là số chung, `own` là số riêng từng nhân vật |
 | `src/soldier.ts` | Đọc số và dựng dáng |
+| `src/fall.ts` | Động tác trúng đạn, lăn ra chết. Lực đạn, ma sát ở đầu file (`JOLT`, `BRAKE`). Tư thế theo giây nằm ở `crumple` và các bảng sau nó: `TRIP`, `PRONE` (tiến), `SIT` (lùi), `LURCH` (ngang), `GLIDE` (trượt), `FLY` (trên không), `LOW` (ngồi) |
 | `src/viewmodel.ts` | Tay súng góc nhìn thứ nhất |
 | `dev/pose-first.json` | Số gốc, dùng cho nút về số gốc |
 | `dev/tune.ts` | Thanh trượt, khoảng kéo và tên của từng số |
+| `shared/hitbox.json` | Số của vùng trúng đạn: `all` là số chung, `own` là số riêng |
+| `shared/hit.js` | Tính viên đạn trúng phần nào; server và máy người chơi dùng chung |
+| `dev/hits.ts`, `dev/hitrange.js` | Thanh kéo vùng trúng đạn; khoảng kéo và kiểm tra số |
+| `dev/drag.ts` | Các chấm kéo thả trên vùng trúng đạn |
+| `dev/hit-first.json` | Số gốc của vùng trúng đạn |
+| `dev/savehit.mjs` | Kiểm tra số, ghi `shared/hitbox.json` |
 | `dev/index.ts`, `dev/index.html` | Trang xem nhân vật |
 | `dev/skins.ts`, `dev/skins.html` | Trang đổi skin |
 | `dev/recolor.ts` | Đổi màu mà giữ nếp gấp, bóng đổ |
@@ -197,7 +233,7 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 | `dev/start.mjs` | Lệnh `npm run dev` |
 | `server/debug.js` | Lệnh debug phía server |
 
-Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src/stands.json`.
+Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src/stands.json`; vùng trúng đạn thì `shared/hitbox.json`.
 
 ### Thêm một chỉ số
 

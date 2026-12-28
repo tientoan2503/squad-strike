@@ -10,7 +10,7 @@ export const MAX_PLAYERS = 12;
 /** Players per team when everyone takes a different role. */
 export const SQUAD = 5;
 
-export const PLAYER = { h: 1.75, hCrouch: 1.25, eye: 1.6, eyeCrouch: 1.1, r: 0.32, headR: 0.2 };
+export const PLAYER = { h: 1.75, hCrouch: 1.25, eye: 1.6, eyeCrouch: 1.1, r: 0.32 };
 /** Share of a bullet's damage each part of the body takes. The head uses the multiplier of the weapon instead. */
 export const PARTS = { head: 0, chest: 1, belly: 0.9, arm: 0.8, leg: 0.7 };
 export const partDamage = (w, part) => w.dmg * (part === 'head' ? w.head : PARTS[part]);

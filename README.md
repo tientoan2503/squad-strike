@@ -33,7 +33,7 @@ Terminal in ra địa chỉ LAN để mọi người mở bằng Chrome hoặc E
 | G | Lựu đạn |
 | Tab, Esc | Bảng điểm, tạm dừng |
 
-Ctrl đi kèm W là lệnh đóng tab của trình duyệt. Chơi toàn màn hình (nút trong màn hình tạm dừng) để game giữ được phím này, hoặc dùng Z để ngồi.
+Trong phòng, game chặn các phím tắt của trình duyệt như Ctrl + R (tải lại), Ctrl + S. Riêng Ctrl + W (đóng tab), Ctrl + T, Ctrl + N thì trình duyệt chỉ nhường khi chơi toàn màn hình trên Chrome hoặc Edge: tick **Tự vào toàn màn hình khi chơi** ở màn hình tạm dừng, hoặc dùng Z để ngồi.
 
 ## Phát triển
 
@@ -51,7 +51,7 @@ Chỉ `npm run dev` có các công cụ này. Khi đang chạy dev, ai cùng m�
 
 ### Mã nguồn
 
-- `shared/config.js`: chỉ số súng, nhân vật, kỹ năng, luật thắng. `shared/hit.js`: vùng trúng đạn trên người.
+- `shared/config.js`: chỉ số súng, nhân vật, kỹ năng, luật thắng. `shared/hitbox.json`: vùng trúng đạn trên người, chỉnh ở `/dev/`; `shared/hit.js` tính viên đạn trúng chỗ nào.
 - `shared/maps.js`: khối va chạm của 5 bản đồ. `shared/map.js`: va chạm và tia ngắm, dùng chung cho server và client.
 - `server/hub.js`: phòng và người chơi, dùng chung cho cả LAN lẫn artifact. `server/room.js`: luật trận. `server/skills.js`: kỹ năng. `server/bots.js`: bot.
 - `src/live.ts`: đường truyền qua artifact. `src/match.ts`: điều khiển và vòng lặp trận. `src/quality.ts`: các mức chất lượng.

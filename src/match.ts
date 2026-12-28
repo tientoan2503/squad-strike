@@ -4,9 +4,11 @@ import { rayPlayer } from '../shared/hit.js';
 import { sound } from './audio';
 import { AGENTS, F, FOE, MOVE, OWN, PLAYER, SHIELD, WEAPONS, boost, nadeCount } from './defs';
 import { load } from './store';
+import { landing, momentum, type Hit } from './fall';
 import { Fx } from './fx';
 import type { Blip, Hud, Tag } from './hud';
 import type { Msg, Net } from './net';
+import { OwnBody } from './ownbody';
 import { Soldier } from './soldier';
 import { Things } from './things';
 import { CASTS, ViewModel } from './viewmodel';
@@ -29,7 +31,7 @@ const arr = (v: THREE.Vector3) => v.toArray() as V3;
 const lerpAngle = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k;
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
-interface Remote { s: Soldier; x: number; y: number; z: number; yaw: number; pitch: number; f: number; hp: number; walked: number; ground: number; seen: boolean; dead: boolean }
+interface Remote { s: Soldier; x: number; y: number; z: number; yaw: number; pitch: number; f: number; hp: number; walked: number; ground: number; seen: boolean; dead: boolean; vy: number }
 type Row = [number, number, number, number, number, number, number, number, number];
 
 /** Everything that happens between "start" and the end screen. */
@@ -37,6 +39,8 @@ export class Match {
   fx: Fx;
   things: Things;
   vm: ViewModel;
+  /** The player's own belly and legs. */
+  own = new OwnBody();
   camera = new THREE.PerspectiveCamera(FOV, 1, 0.05, 900);
   sens = Number(load('ss.sens') || 1);
   active = false;
@@ -83,6 +87,8 @@ export class Match {
     this.fx = new Fx(world.scene);
     this.things = new Things(world, this.fx, () => net.now());
     this.vm = new ViewModel(world.scene.environment);
+    this.own.root.visible = false;
+    world.scene.add(this.own.root);
     world.onEnv = (t, k) => { this.vm.scene.environment = t; this.vm.scene.environmentIntensity = k; };
     hud.foe = (id) => this.hostile(id);
     this.listen();
@@ -112,6 +118,7 @@ export class Match {
   stop() {
     this.active = false;
     this.alive = false;
+    this.own.root.visible = false;
     for (const r of this.remotes.values()) r.s.dispose();
     this.remotes.clear();
     this.dropCorpse();
@@ -207,7 +214,7 @@ export class Match {
     this.sync(true);
     this.net.send({ t: 'reload' });
     this.vm.reload(ms);
-    sound.reload(null, ms);
+    sound.reload(null, ms, this.wid);
   }
   private locked() {
     if (!this.ill('lock')) return false;
@@ -306,7 +313,7 @@ export class Match {
       sound.shot('turret', from);
       this.impact(from, m.e);
     });
-    on('rl', (m) => { const r = this.remotes.get(m.id); if (r) { r.s.startReload(m.d); sound.reload(r.s.root.position, m.d); } });
+    on('rl', (m) => { const r = this.remotes.get(m.id); if (r) { r.s.startReload(m.d); sound.reload(r.s.root.position, m.d, r.s.weapon); } });
     on('proj', (m) => { this.things.launch(m); if (m.kind === 'shell') sound.skill('shell', { x: m.p[0], y: m.p[1], z: m.p[2] }); });
     on('boom', (m) => this.onBoom(m));
     on('ea', (m) => this.addThing(m));
@@ -413,6 +420,7 @@ export class Match {
   private onKill(m: Msg) {
     const k = this.who(m.k), v = this.who(m.v), me = this.me();
     this.hud.kill(k, v, m.w, m.head, me);
+    const shooter = m.k === m.v ? undefined : m.k === me ? this.p : this.remotes.get(m.k), from: V3 | null = shooter ? [shooter.x, shooter.y, shooter.z] : null;
     if (m.v === me) {
       this.alive = false;
       this.killer = m.k;
@@ -428,17 +436,37 @@ export class Match {
       this.corpse.root.position.copy(this.p);
       this.corpse.root.rotation.y = this.yaw;
       this.corpse.setLight(this.world.probe(this.p.x, this.p.y + 1, this.p.z, this.light));
-      this.corpse.update(0.016, { vx: 0, vz: 0, pitch: 0, flags: 0 });
-      this.corpse.die();
+      // A long step, so that it is all the way in the stance the player was in.
+      const s = Math.sin(this.yaw), c = Math.cos(this.yaw), { x, y, z } = this.v;
+      this.corpse.update(1, { vz: -x * s - z * c, vx: -x * c + z * s, pitch: this.pitch, flags: this.flags() });
+      this.corpse.die(this.hitOf(arr(this.p), from, { x, y: this.ground ? 0 : y, z }));
       this.world.scene.add(this.corpse.root);
       return;
     }
     const r = this.remotes.get(m.v);
-    if (r) { r.dead = true; r.s.die(); }
+    if (r) { r.dead = true; r.s.die(this.hitOf([r.x, r.y, r.z], from, { ...r.s.going(), y: r.f & F.AIR ? r.vy : 0 })); }
     if (m.k !== me) return;
     const multi = ['', '', 'Hạ đôi', 'Hạ ba', 'Hạ bốn', 'Hạ năm'][Math.min(5, m.multi)];
     const streak = m.streak >= 5 && m.streak % 5 === 0 ? `Chuỗi ${m.streak}` : '';
     this.hud.say(multi || streak || (m.head ? 'Trúng đầu' : 'Đã hạ'), m.ended >= 3 ? `Chặn chuỗi ${m.ended} của ${v?.name}` : v?.name ?? '');
+  }
+
+  /** What a body falling at `at`, moving at `v`, meets: the way the shot from `by` throws it, how far it can go, on which side there is room to lie, and how deep the floor is. */
+  private hitOf(at: V3, by: V3 | null, v: { x: number; y: number; z: number }): Hit {
+    useMap(this.room().map, this.things.solids);
+    const a = Math.random() * Math.PI * 2, x = by ? at[0] - by[0] : 0, z = by ? at[2] - by[2] : 0, l = Math.hypot(x, z), push = l > 0.1 ? { x: x / l, z: z / l } : { x: Math.sin(a), z: Math.cos(a) };
+    const way = momentum(push, v), speed = way.length();
+    if (speed > 0.01) way.divideScalar(speed); else way.set(push.x, 0, push.z);
+    const floor = (d: number) => rayWorld([at[0] + way.x * d, at[1] + 0.3, at[2] + way.z * d], [0, -1, 0], 40) - 0.3, most = Math.min(8, rayWorld([at[0], at[1] + 0.35, at[2]], [way.x, 0, way.z], 9) - 0.25);
+    // Someone in the air comes down further on.
+    let drop = Math.max(0, floor(0)), reach = 0;
+    const fly = drop > 0.02 || v.y > 0 ? Math.min(Math.max(0, most), speed * landing(drop, v.y)) : 0;
+    if (fly) drop = Math.max(0, floor(fly));
+    // Nothing higher on the way there, and from there on not over an edge, where it would hang in the air.
+    while (reach + 0.2 <= most) { const deep = floor(reach + 0.2) - drop; if (deep < -0.2 || (reach + 0.2 > fly && deep > 0.2)) break; reach += 0.2; }
+    if (reach < fly - 0.2) drop = Math.max(0, floor(reach));
+    const free = (h: number) => rayWorld([at[0], at[1] + 0.35, at[2]], [way.z * h, 0, -way.x * h], 1.6), left = free(1), right = free(-1);
+    return { push, v, reach, drop, hand: Math.abs(left - right) < 0.1 ? 0 : left > right ? 1 : -1 };
   }
 
   private spawnSelf(m: Msg) {
@@ -457,6 +485,7 @@ export class Match {
     this.ammo = this.agent.weapons.map((w) => WEAPONS[w].mag);
     this.nades = nadeCount(m.agent);
     this.vm.setAgent(m.agent);
+    this.own.wear(m.agent);
     this.hud.agent(m.agent);
     this.hud.alive();
     this.dropCorpse();
@@ -468,7 +497,7 @@ export class Match {
     let r = this.remotes.get(m.id);
     if (r && r.s.agent !== m.agent) { this.forget(m.id); r = undefined; }
     if (!r) {
-      r = { s: new Soldier(m.agent, this.hostile(m.id) ? FOE : OWN), x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: 0, hp: m.hp, walked: 0, ground: 0, seen: false, dead: false };
+      r = { s: new Soldier(m.agent, this.hostile(m.id) ? FOE : OWN), x: 0, y: 0, z: 0, yaw: 0, pitch: 0, f: 0, hp: m.hp, walked: 0, ground: 0, seen: false, dead: false, vy: 0 };
       this.world.scene.add(r.s.root);
       this.remotes.set(m.id, r);
     }
@@ -675,7 +704,7 @@ export class Match {
     }
     for (const [id, r] of this.remotes) {
       if (r.dead || !r.seen || !this.hostile(id)) continue;
-      const h = rayPlayer(oa, d, r);
+      const h = rayPlayer(oa, d, r, r.s.agent);
       if (h && h.dist < dist) { dist = h.dist; kind = 1; }
     }
     return [o.x + d[0] * dist, o.y + d[1] * dist, o.z + d[2] * dist, kind];
@@ -694,6 +723,7 @@ export class Match {
       if (Math.hypot(pb[1] - pa[1], pb[3] - pa[3]) > 5) k = k < 0.5 ? 0 : 1;
       const ox = r.x, oz = r.z, L = (j: number) => pa[j] + (pb[j] - pa[j]) * k;
       r.x = L(1); r.y = L(2); r.z = L(3);
+      r.vy = (pb[2] - pa[2]) / (Math.max(1, b.now - a.now) / 1000);
       r.yaw = lerpAngle(pa[4], pb[4], k);
       r.pitch = L(5);
       r.f = pb[6];
@@ -739,8 +769,14 @@ export class Match {
       this.mine.sun = this.sunny * Math.min(1.1, power / 4.4);
       this.vm.setLight(this.mine);
       this.vm.update(dt, { ads: this.ads, sprint: this.sprint, speed: Math.hypot(this.v.x, this.v.z), ground: this.ground, lookX: this.lookX, lookY: this.lookY, vy: this.v.y, slide: this.slideT > 0 ? 1 : 0 });
+      const { x, z } = this.v, sin = Math.sin(this.aimYaw), cos = Math.cos(this.aimYaw);
+      const flags = this.flags() | (this.has('storm') || this.has('warcry') ? F.POWER : 0) | (this.armor > 0 ? F.ARMOR : 0) | (this.ill('slow') ? F.SLOW : 0);
+      this.own.look(this.mine, this.world.plain, this.has('cloak'));
+      this.own.update(dt, cam.position, this.p.y, this.aimYaw, this.aimPitch, { vz: -x * sin - z * cos, vx: -x * cos + z * sin, flags });
+      if (scoped) this.own.root.visible = false;
     } else {
       this.vm.visible = false;
+      this.own.root.visible = false;
       this.killCam();
       fov = 58;
     }
@@ -778,12 +814,13 @@ export class Match {
   private killCam() {
     const cam = this.camera, since = (performance.now() - this.diedAt) / 1000, r = this.remotes.get(this.killer);
     let at: THREE.Vector3, from: THREE.Vector3;
-    if (since > 1.1 && r && !r.dead) {
+    if (since > 2 && r && !r.dead) {
       at = V(r.x, r.y + (r.f & F.CROUCH ? 1.05 : 1.5), r.z);
       const a = r.yaw + 0.35 + Math.sin(since * 0.7) * 0.15;
       from = V(at.x - Math.sin(a) * 2.1, at.y + 0.12, at.z - Math.cos(a) * 2.1);
     } else {
-      at = V(this.p.x, this.p.y + 0.7, this.p.z);
+      at = this.corpse ? this.corpse.middle(V()) : V(this.p.x, this.p.y, this.p.z);
+      at.y = Math.max(at.y, this.p.y) * 0.5 + (this.p.y + 0.7) * 0.5;
       from = V(this.p.x + Math.sin(this.yaw) * 3.2, this.p.y + 2.3, this.p.z + Math.cos(this.yaw) * 3.2);
     }
     // Pull the camera in front of walls.

@@ -78,7 +78,7 @@ function tell(text?: string) {
   btn('undo').disabled = !d;
   btn('use').disabled = !base || (book.use[agent] ?? '') === skin;
   btn('drop').disabled = !base || !skin;
-  btn('lift').disabled = btn('replace').disabled = btn('download').disabled = btn('frame').disabled = !base;
+  btn('lift').disabled = btn('replace').disabled = btn('download').disabled = btn('uv').disabled = !base;
   $('saved').textContent = text ?? (d ? 'Có thay đổi chưa lưu.' : '');
 }
 /** False when the person would rather keep what is not saved. */
@@ -181,7 +181,7 @@ function give(c: HTMLCanvasElement, name: string) {
   });
 }
 btn('download').onclick = () => give(sheet, `${agent}-${skin || 'goc'}.png`);
-btn('frame').onclick = () => {
+btn('uv').onclick = () => {
   const g = kitOf(agent)?.near, c = document.createElement('canvas'), x = c.getContext('2d')!;
   if (!g) return;
   c.width = c.height = SIZE * 2;

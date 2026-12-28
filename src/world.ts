@@ -40,6 +40,8 @@ export class World {
   private cells: { mesh: THREE.Mesh; at: THREE.Vector3 }[] = [];
   readonly fog: THREE.Fog;
 
+  /** On the lowest quality everything that can be light is. */
+  get plain() { return this.q.level === 'low'; }
   constructor(private renderer: THREE.WebGLRenderer, private q: Quality) {
     this.fog = new THREE.Fog(0xffffff, 60, 300);
     this.scene.fog = this.fog;

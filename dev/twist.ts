@@ -68,11 +68,11 @@ export function test(agent: string, m: Motion): Fault[] {
       for (let i = 0; i < 60; i++) v.update(STEP, STILL);
       const w = new Watch((v as unknown as { rig: Rig }).rig, true);
       // Into the hold, then a reload, a throw and, for bolt guns, the bolt.
-      for (let i = 0; i < 330; i++) {
+      for (let i = 0; i < 370; i++) {
         const t = Math.min(1, i / 12), s = { ...STILL, ...m.view, ads: (m.view.ads ?? 0) * t, sprint: (m.view.sprint ?? 0) * t };
-        if (i === 40 && !m.cast) v.reload(1500);
-        if (i === 150) v.gesture(m.cast);
-        if (i === 200 && gun === 'sniper') v.bolt(1050);
+        if (i === 0 && !m.cast) v.reload(WEAPONS[gun].reload * 1000);
+        if (i === 250) v.gesture(m.cast);
+        if (i === 300 && gun === 'sniper') v.bolt(1050);
         v.update(STEP, s);
         w.look(false);
       }
@@ -91,8 +91,15 @@ export function test(agent: string, m: Motion): Fault[] {
       }
       // And back out of a resting pose, into the plain one.
       if (m.rest) { s.rest = ''; for (let i = 0; i < 60; i++) { s.update(STEP, { vx: 0, vz: 0, pitch, flags: 0 }); w.look(true); } }
-      s.dispose();
       found.push(...w.list);
+      // Nobody sprints while reloading.
+      if (!m.relaxed && !((m.flags ?? 0) & F.SPRINT)) {
+        const r = new Watch(rig);
+        s.startReload(WEAPONS[gun].reload * 1000);
+        for (let i = 0; i < WEAPONS[gun].reload / STEP + 3; i++) { s.update(STEP, { vx: (m.side ?? 0) * speed * dir, vz: (m.k ?? 0) * speed, pitch, flags: m.flags ?? 0 }); r.look(false); }
+        found.push(...r.list.map((f) => ({ ...f, text: `${f.text}, lúc nạp ${WEAPONS[gun].name}` })));
+      }
+      s.dispose();
     }
   }
   const best = new Map<string, Fault>();

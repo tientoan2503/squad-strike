@@ -20,11 +20,22 @@ header > :last-child { margin-left: auto; }
 header select { width: 160px; }
 header .row { gap: 4px; }
 
-#pick, #edit { display: flex; flex-direction: column; min-height: 0; }
+#pick, .side { display: flex; flex-direction: column; min-height: 0; }
 #pick { grid-area: pick; border-right: 1px solid #34454e; }
-#edit { grid-area: edit; border-left: 1px solid #34454e; }
+.side { grid-area: edit; border-left: 1px solid #34454e; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; }
 .foot { padding: 12px 14px; border-top: 1px solid #34454e; }
+#kinds { padding: 14px 14px 0; }
+.field { justify-content: space-between; margin-bottom: 16px; }
+.field select { width: 118px; }
+/* Nothing to change here, so the picture gets the room of the sliders. */
+body.viewing { grid-template-columns: 224px minmax(0, 1fr) 0; }
+body.viewing .side, body.hitting #edit, body:not(.hitting) #hits { display: none; }
+#kinds [data-id=hit] { grid-column: 1 / -1; }
+body.hitting canvas { cursor: crosshair; }
+#legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin-bottom: 16px; }
+#legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; background: var(--c); }
+#struck { margin-top: 8px; min-height: 60px; }
 .list { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 16px; }
 .list button { flex: 1 1 auto; text-align: left; }
 #casts { margin: 0; }
@@ -32,28 +43,26 @@ header .row { gap: 4px; }
 #stand label { padding: 2px 0; }
 #stand label:has(:disabled) { color: #b3bfc1; }
 #stood:not(:empty) { margin-top: 6px; }
-#twist { margin-bottom: 8px; }
 #twist.bad { color: #ff8a70; }
-#found { max-height: 32vh; overflow-y: auto; }
 #found p { margin-top: 10px; }
 #found button { display: block; width: 100%; margin-top: 6px; text-align: left; }
 #found small { display: block; color: #b3bfc1; }
 
-#edit .title { padding: 14px 14px 0; }
-#what { font-size: 16px; color: inherit; margin: 0; }
-#tabs { margin-top: 10px; }
+.side .title { padding: 14px 14px 0; }
+.title h2 { font-size: 16px; color: inherit; margin: 0; }
+.title .row { margin-top: 10px; }
 .tune { display: grid; grid-template-columns: 1fr 46px 28px; gap: 0 6px; align-items: center; padding: 4px 0; }
 .tune input { grid-column: 1 / -1; width: 100%; margin: 4px 0; }
 .tune button { padding: 0; height: 24px; }
 .tune button:disabled { opacity: .25; }
 .tune output { text-align: right; font-variant-numeric: tabular-nums; }
 .tune.moved output { color: #f0b429; }
-#saved { min-height: 20px; margin-bottom: 8px; }
+#saved, #zoneSaved { min-height: 20px; margin-bottom: 8px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .two button { padding-inline: 4px; }
-#more { margin-top: 10px; }
-#more > div { display: grid; gap: 6px; margin-top: 8px; }
-#more :is(button, select) { width: 100%; text-align: left; }
+.more { margin-top: 10px; }
+.more > div { display: grid; gap: 6px; margin-top: 8px; }
+.more :is(button, select) { width: 100%; text-align: left; }
 summary { cursor: pointer; }
 
 main { grid-area: view; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
@@ -63,6 +72,8 @@ canvas { display: block; position: absolute; inset: 0; }
 #frame { position: absolute; outline: 1px solid #ffffff80; box-shadow: 0 0 0 9999px #0006; pointer-events: none; }
 #aim { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%; background: #fff; box-shadow: 0 0 2px #000; pointer-events: none; }
 #info, #tip, #hint { position: absolute; z-index: 1; left: 14px; margin: 0; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#stepping { position: absolute; z-index: 1; left: 14px; top: 12px; }
+#stepping[hidden] { display: none; }
 #info { top: 12px; font: 12px/1.5 ui-monospace, Consolas, monospace; white-space: pre; }
 #tip, #hint { bottom: 10px; font-size: 13px; color: #dfe5e3; }
 #show { position: absolute; right: 12px; top: 12px; max-height: calc(100% - 24px); overflow-y: auto; }
@@ -80,6 +91,7 @@ body.fp .out, body:not(.fp) .in { display: none !important; }
 
 @media (max-width: 880px) {
   body { height: auto; grid: "top top" auto "view view" 60vh "pick edit" auto / 1fr 1fr; }
+  body.viewing { grid-template: "top top" auto "view view" 60vh "pick pick" auto / 1fr 1fr; }
   #pick { border: 0; }
   .scroll { overflow: visible; }
 }
@@ -103,3 +115,6 @@ body.picking #view canvas, body.picking #sheet { cursor: crosshair; }
 .whole { display: grid; grid-template-columns: 90px 1fr; align-items: center; gap: 4px 8px; margin-top: 4px; }
 input[type=text] { font: inherit; color: inherit; background: #101a1f; border: 1px solid #43565f; border-radius: 4px; padding: 5px 9px; width: 100%; min-width: 0; }
 body.drop main { outline: 3px dashed #f0b429; outline-offset: -8px; }
+
+.twin { width: 100%; margin-top: 10px; }
+.gap { margin-top: 16px; }

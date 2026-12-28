@@ -1,33 +1,46 @@
 // Where a bullet meets a body. The same shapes decide the hit on the server and the spark on the shooter's screen.
 import { F, PLAYER } from './config.js';
 import { rayBox } from './map.js';
+import data from './hitbox.json' with { type: 'json' };
 
-/** The solid parts of a body, from hip, waist and shoulder height above the feet. x is the player's right, -z where they look. */
-const shape = (eye, hip, waist, top) => ({
-  head: { at: [0, eye, 0], r: PLAYER.headR },
-  boxes: [
-    ['chest', [-0.22, waist, -0.19], [0.22, top, 0.19]],
-    ['belly', [-0.21, hip, -0.18], [0.21, waist, 0.18]],
-    ['leg', [-0.22, 0, -0.24], [0.22, hip, 0.24]],
-  ],
-  arms: [
-    ['arm', [-0.36, waist - 0.1, -0.42], [-0.22, top, 0.14]],
-    ['arm', [0.22, waist - 0.1, -0.42], [0.36, top, 0.14]],
-  ],
-});
-/** Standing and crouched. Also drawn by the dev tools. */
-export const BODY = { up: shape(PLAYER.eye, 0.82, 1.08, 1.44), low: shape(PLAYER.eyeCrouch, 0.4, 0.62, 0.96) };
+/** The solid parts of a body made from one set of numbers. x is the player's right, -z where they look. */
+const shape = (n) => {
+  const box = (name, id) => {
+    const at = [n[`${id}Side`], n[`${id}Up`], -n[`${id}Out`]], half = [n[`${id}Wide`] / 2, n[`${id}Tall`] / 2, n[`${id}Deep`] / 2];
+    return [name, at.map((v, i) => v - half[i]), at.map((v, i) => v + half[i])];
+  };
+  return {
+    head: { at: [n.headSide, n.headUp, -n.headOut], r: n.headR },
+    boxes: [box('chest', 'chest'), box('belly', 'belly'), box('leg', 'legL'), box('leg', 'legR')],
+    arms: [box('arm', 'armL'), box('arm', 'armR')],
+  };
+};
+/** Which set of numbers a player uses: up on their feet or in the air, crouched, or sliding. */
+export const stanceOf = (f) => (f & F.SLIDE ? 'slide' : f & F.CROUCH ? 'low' : 'up');
+/** The numbers of hitbox.json: `all` for everyone, `own` for the agents with zones of their own. Tuned on /dev/. */
+export const HITS = data;
+let built = {};
+/** The zones of an agent in the state given by flags `f`. The same object comes back until the numbers change. */
+export function bodyOf(agent, f) {
+  const at = stanceOf(f);
+  return (built[`${agent} ${at}`] ??= shape(HITS.own[agent]?.[at] ?? HITS.all[at]));
+}
+/** Puts other numbers into use at once. Dev tools only. */
+export function useHits(next) {
+  Object.assign(HITS, next);
+  built = {};
+}
 
 /**
  * s: {x, y, z, yaw, f}. Returns {dist, part} or null.
  * The body turns with the player, so side-on it is a narrower target. Arms only count when nothing behind them is hit.
  */
-export function rayPlayer(o, d, s) {
+export function rayPlayer(o, d, s, agent) {
   const dx = o[0] - s.x, dy = o[1] - s.y, dz = o[2] - s.z, along = -(dx * d[0] + dy * d[1] + dz * d[2]);
   // Far from the line of fire, which is almost always.
   const px = dx + d[0] * along, pz = dz + d[2] * along;
-  if (along < -1 || px * px + pz * pz > 4) return null;
-  const c = Math.cos(-(s.yaw ?? 0)), n = Math.sin(-(s.yaw ?? 0)), b = s.f & (F.CROUCH | F.SLIDE) ? BODY.low : BODY.up;
+  if (along < -2.5 || px * px + pz * pz > 6.5) return null;
+  const c = Math.cos(-(s.yaw ?? 0)), n = Math.sin(-(s.yaw ?? 0)), b = bodyOf(agent, s.f);
   const O = [dx * c + dz * n, dy, -dx * n + dz * c], D = [d[0] * c + d[2] * n, d[1], -d[0] * n + d[2] * c];
   let dist = raySphere(O, D, b.head.at, b.head.r), part = 'head';
   const box = ([name, min, max]) => { const t = rayBox(O, D, min, max); if (t < dist) { dist = t; part = name; } };

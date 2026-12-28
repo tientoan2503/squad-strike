@@ -21,7 +21,7 @@ export interface Actions {
   pick(id: string): void; rename(n: string): void; map(id: string): void;
   create(mode: string): void; join(code: string): void; practice(mode: string): void;
   send(m: Record<string, unknown> & { t: string }): void; leave(): void; resume(): void; full(): void;
-  sens(v: number): void; getSens(): number; quality(v: Level | 'auto'): void; getQuality(): Level | 'auto'; fps(on: boolean): void; getFps(): boolean;
+  sens(v: number): void; getSens(): number; quality(v: Level | 'auto'): void; getQuality(): Level | 'auto'; fps(on: boolean): void; getFps(): boolean; autoFull(on: boolean): void; getAutoFull(): boolean;
 }
 
 const HELP: [string, string][] = [
@@ -279,6 +279,9 @@ export class Ui {
     const fps = el('input', { type: 'checkbox' });
     fps.checked = this.act.getFps();
     fps.addEventListener('change', () => this.act.fps(fps.checked));
+    const wide = el('input', { type: 'checkbox' });
+    wide.checked = this.act.getAutoFull();
+    wide.addEventListener('change', () => this.act.autoFull(wide.checked));
     this.over.hidden = false;
     this.over.replaceChildren(el('div', { class: 'menu' },
       el('div', { class: 'cols' },
@@ -289,6 +292,7 @@ export class Ui {
           slider('Âm lượng', 0, 1, sound.volume, (v) => sound.setVolume(v), (v) => `${Math.round(v * 100)}%`),
           el('div', { class: 'field' }, el('span', {}, 'Hình ảnh'), looks),
           el('label', { class: 'check' }, fps, 'Hiện số khung hình mỗi giây'),
+          el('label', { class: 'check' }, wide, 'Tự vào toàn màn hình khi chơi, để Ctrl + W không đóng tab'),
           el('div', { class: 'pair' }, this.btn('Toàn màn hình', () => this.act.full()), this.btn(ends ? 'Rời và kết thúc trận của mọi người' : 'Rời trận', () => this.act.leave()))),
         el('dl', { class: 'keys' }, ...HELP.flatMap(([k, d]) => [el('dt', {}, k), el('dd', {}, d)]))),
       ...(fixed ? [el('p', { class: 'hint' }, 'Ở chế độ chọn vai, nhân vật giữ nguyên tới hết trận.'), this.brief(next)]
