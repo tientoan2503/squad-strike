@@ -1,4 +1,4 @@
-import { HALF, MAP, overlaps, moveBody } from '../shared/map.js';
+import { HALF, MAP, overlaps, moveBody, topAt } from '../shared/map.js';
 import { AGENTS, DRILL, ORB, WEAPONS, PLAYER, PROJ, QUAKE, F, TICK_MS, spare } from '../shared/config.js';
 import { steer } from './drone.js';
 import { hurting } from './mend.js';
@@ -37,7 +37,7 @@ function useGrid() {
           if (!b) break;
           lid[c] = b.min[1];
         }
-        y = b.max[1] + 1e-3;
+        y = topAt(b, x, z, 0.4) + 1e-3;
       }
     }
     prune();

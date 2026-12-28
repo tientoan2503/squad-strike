@@ -1,3 +1,4 @@
+import { solids } from '../props.js';
 import { carve } from './carve.js';
 
 const PI = Math.PI;
@@ -15,12 +16,13 @@ const PI = Math.PI;
  *   shades     [x0, z0, x1, z1, y, colour]                      cloth over a lane
  *   lamps      [x, z, power, height above the floor]
  *   props      [kind, x, z, turn, options]                      other decor on the floor
+ *   objects    things from the library in shared/props.js, in metres from the middle of the map
  *   spawns     { red, blue: [side to look at, [[x, z], ...]], none: [[side, [[x, z], ...]], ...] }
  */
-export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs, signColor = 0x7a4a34, landmarks, greens = [], strings = [], shades = [], lamps, lampColor = 0xffeed2, props = [], spawns, half, looks, wall, tops, tints, gables, flagColors, cap = 0xf6e4c4, ...rest }) {
+export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs, signColor = 0x7a4a34, landmarks, greens = [], strings = [], shades = [], lamps, lampColor = 0xffeed2, props = [], spawns, half, looks, wall, tops, tints, gables, flagColors, slopes, objects = [], cap = 0xf6e4c4, ...rest }) {
   const o = ([a, b, c, d]) => [a - ox, b - oz, c - ox, d - oz];
   const { boxes, decor, floorAt, places } = carve({
-    half, looks, wall, tops, tints, gables, areas: areas.map((a) => ({ ...a, r: a.r.map(o) })),
+    half, looks, wall, tops, tints, gables, slopes, areas: areas.map((a) => ({ ...a, r: a.r.map(o) })),
     keep: signs.map(([t, x, , z, , size]) => [x - ox, z - oz, 0.6 + size * 0.45 * t.length]),
   });
   const ground = (x, z) => floorAt(x - ox, z - oz);
@@ -35,6 +37,7 @@ export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs,
     for (const q of rails) { const [a, b, e, f] = o(q); boxes.push({ min: [a, y, b], max: [e, y + 1, f], k: 'lowwall', c: cap, on: y }); }
     places.push({ n, r: [[x0, z0, x1, z1]], y });
   }
+  boxes.push(...solids(objects));
 
   const add = (k, x, y, z, ry, extra) => decor.push({ k, p: [x - ox, y, z - oz], ry, ...extra });
   const bombs = sites.map(({ n, r, y, c }) => {
@@ -57,7 +60,7 @@ export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs,
   const stand = ([side, list]) => list.map(([x, z]) => ({ x: x - ox, y: ground(x, z), z: z - oz, yaw: side + PI }));
   const red = stand(spawns.red), blue = stand(spawns.blue);
   return {
-    half, boxes, decor, lamps: lights, places, sites: bombs, ...rest,
+    half, boxes, decor, objects, lamps: lights, places, sites: bombs, ...rest,
     spawns: { red, blue, none: [...red.slice(0, 3), ...blue.slice(0, 3), ...spawns.none.flatMap(stand)] },
   };
 }

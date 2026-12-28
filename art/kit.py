@@ -58,10 +58,10 @@ class Kit:
         C = np.empty((len(V), 4)); C[:, :3] = np.asarray(c)[:, :3] if isinstance(c, np.ndarray) else rgb(c); C[:, 3] = a
         self.parts.setdefault(mat, []).append((W, n, np.asarray(uv, float), C, F))
 
-    def flat(self, o, u, v, mat, c=0xffffff, res=1.0):
-        """Rectangle from corner o along u and v (local). Faces u x v."""
+    def flat(self, o, u, v, mat, c=0xffffff, res=1.0, uv=None, on=None):
+        """Rectangle from corner o along u and v (local). Faces u x v. uv: picture at its four corners. on: takes its light from this rectangle, which it lies on."""
         L = self.m[:3, :3]
-        self.flats.append(dict(o=L @ np.asarray(o, float) + self.m[:3, 3], u=L @ np.asarray(u, float), v=L @ np.asarray(v, float), mat=mat, c=rgb(c), res=res))
+        self.flats.append(dict(o=L @ np.asarray(o, float) + self.m[:3, 3], u=L @ np.asarray(u, float), v=L @ np.asarray(v, float), mat=mat, c=rgb(c), res=res, uv=uv, on=on)); return self.flats[-1]
     def flatbox(self, w, h, d, mat, c=0xffffff, faces='xXyYzZ', y=0, res=1.0):
         """Box standing on y, centred on x and z. Capital letter: positive side."""
         x, z = w / 2, d / 2; f = lambda *a: self.flat(*a, mat, c, res)

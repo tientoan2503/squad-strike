@@ -124,13 +124,17 @@ void main(){
   #ifdef CUT
     if (t.a < .42) discard;
   #endif
+  #ifdef PRINTED
+    if (t.a < .5) discard;
+    t.a = 1.;
+  #endif
   #ifdef MASKED
     // Grey parts of the picture take the map's colour; coloured parts keep their own.
     float hi = max(t.r, max(t.g, t.b)), own = smoothstep(.10, .24, (hi - min(t.r, min(t.g, t.b))) / max(hi, .001));
     a.rgb = mix(a.rgb, vec3(1.), own);
   #endif
   a *= t;
-  #ifdef BUMPS
+  #if defined(BUMPS) && !defined(PRINTED)
     // The same strokes again, ten times as large, so that a repeating image does not show on long walls and floors.
     a.rgb *= mix(1., clamp(lum(texture2D(map, vUv2 * .093 + .37).rgb) / max(lum(texture2D(map, vUv2, 12.).rgb), .02), .7, 1.35), .75);
   #endif
@@ -227,6 +231,8 @@ export function mapMaterial(kind: string, o: Look) {
   if (kind === 'glow') defines.GLOWS = '';
   if (kind === 'leaf') defines.CUT = '';
   if (kind === 'glass') defines.CLEAR = '';
+  // One picture with many different things on it, for maps built from blocks (art/atlas.py).
+  if (kind === 'facade') defines.PRINTED = '';
   const see = kind === 'glass' || kind === 'sign';
   const m = new THREE.ShaderMaterial({
     name: `map-${kind}`, defines, vertexShader: VERT, fragmentShader: FRAG,

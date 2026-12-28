@@ -1,5 +1,5 @@
 // Sound lab: /dev/sound.html?id=medina. Someone walks circles on a real map while you listen for distance, direction and walls.
-import { BOXES, HALF, MAP, lineOfSight, useMap } from '../shared/map.js';
+import { BOXES, HALF, MAP, lineOfSight, topAt, useMap } from '../shared/map.js';
 import { WEAPONS } from '../shared/config.js';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
 import { sound } from '../src/audio';
@@ -21,7 +21,7 @@ const dpr = () => devicePixelRatio || 1;
 /** The walker climbs onto anything up to container height, so its steps cross crates, containers and stairs. */
 const feet = (x: number, z: number) => {
   let y = 0;
-  for (const b of BOXES) if (b.max[1] <= 3 && b.max[1] > y && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2]) y = b.max[1];
+  for (const b of BOXES) if (b.max[1] <= 3 && topAt(b, x, z) > y && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2]) y = topAt(b, x, z);
   return y;
 };
 const sx = (x: number) => ox + x * scale, sy = (z: number) => oy + z * scale;
@@ -126,7 +126,8 @@ function draw(fx: number, fz: number) {
   for (const b of [...BOXES].sort((a, c) => a.max[1] - c.max[1])) {
     const x = sx(b.min[0]), y = sy(b.min[2]), w = (b.max[0] - b.min[0]) * scale, d = (b.max[2] - b.min[2]) * scale;
     if (b.min[1] > 2) { g.strokeStyle = '#ffffff22'; g.strokeRect(x, y, w, d); continue; }
-    g.fillStyle = b.max[1] > 2 ? '#c9ccd1' : COLOR[surfaceAt((b.min[0] + b.max[0]) / 2, b.max[1], (b.min[2] + b.max[2]) / 2)];
+    const mx = (b.min[0] + b.max[0]) / 2, mz = (b.min[2] + b.max[2]) / 2;
+    g.fillStyle = b.max[1] > 2 ? '#c9ccd1' : COLOR[surfaceAt(mx, topAt(b, mx, mz), mz)];
     g.fillRect(x, y, w, d);
   }
   // The walking circle, and the straight line from ear to feet: red when a wall is in the way.

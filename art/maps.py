@@ -3,17 +3,18 @@
   node art/dump.mjs <work>
   Blender -b --factory-startup -P art/maps.py -- <work> <map id> [quick] [nobake] [save]
 """
-import base64, gzip, json, math, os, subprocess, sys, time
+import base64, gzip, json, math, os, sys, time
 import bpy
 import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 from kit import Kit, at, REP, rgb
 from registry import BOX, DECOR
-import cover, landmarks, town
 PI = math.pi
 args = sys.argv[sys.argv.index('--') + 1:]; WORK, ID, FLAGS = args[0], args[1], args[2:]
 ROOT = os.path.dirname(HERE); OUT = ROOT + '/public/maps'; os.makedirs(OUT, exist_ok=True)
-M = json.load(open(f'{WORK}/{ID}.json')); L = M['light']; HX, HZ = M['half']['x'], M['half']['z']
+M = json.load(open(f'{WORK}/{ID}.json', encoding='utf-8')); L = M['light']; BLOCKS = M.get('blocks'); HX, HZ = M['half']['x'], M['half']['z']
+if BLOCKS: import blocks
+else: import cover, landmarks, town
 T0 = time.time(); say = lambda *a: print(f'[{ID} {time.time() - T0:5.1f}s]', *a, flush=True)
 QUICK = 'quick' in FLAGS; SIZE = 1024 if QUICK else 2048; RANGE = 6.0; GAMMA = 2.2
 
@@ -44,8 +45,9 @@ def buried(P, eps=.004, chunk=200000):
     lo, hi = P.min(0), P.max(0); sel = ((BMIN < hi) & (BMAX > lo)).all(1); r = np.zeros(len(P), bool)
     for a, b in zip(BMIN[sel], BMAX[sel]): r |= ((P > a + eps) & (P < b - eps)).all(1)
     return r
-FL = []
+FL, STUCK = [], [f for f in k.flats if f['on'] is not None]
 for f in k.flats:
+    if f['on'] is not None: continue
     f['n'] = np.cross(f['u'], f['v']); area = np.linalg.norm(f['n']); f['n'] /= area; f['lu'], f['lv'] = np.linalg.norm(f['u']), np.linalg.norm(f['v'])
     a, b = np.meshgrid(np.linspace(.02, .98, 9), np.linspace(.02, .98, 9)); P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .02
     if not buried(P).all(): FL.append(f)
@@ -85,7 +87,13 @@ class Bag:
 FLAT, PART = {}, {}
 QUAD = np.array([[0, 1, 2], [0, 2, 3]])
 for i, f in enumerate(FL):
-    P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(f['n'], (4, 1)), planar(P, f['n'], f['mat']), np.tile([*f['c'], .6], (4, 1)), luv(f, i, P), QUAD)
+    P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(f['n'], (4, 1)), planar(P, f['n'], f['mat']) if f['uv'] is None else np.array(f['uv'], float), np.tile([*f['c'], .6], (4, 1)), luv(f, i, P), QUAD)
+HOST = {id(f): i for i, f in enumerate(FL)}
+for f in STUCK:  # pictures on a wall share its light
+    i = HOST.get(id(f['on']))
+    if i is None: continue
+    g = FL[i]; P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); Q = g['o'] + sum(np.clip((P - g['o']) @ g[a] / g[l] ** 2, 0, 1)[:, None] * g[a] for a, l in (('u', 'lu'), ('v', 'lv')))
+    FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(g['n'], (4, 1)), planar(P, g['n'], f['mat']) if f['uv'] is None else np.array(f['uv'], float), np.tile([*f['c'], .6], (4, 1)), luv(g, i, Q), QUAD)
 FAR = {}
 for mat, ps in k.parts.items():
     for W, n, uv, C, F in ps:
@@ -97,9 +105,8 @@ say('triangles', sum(len(q[5]) for q in FLAT.values()) + sum(len(q[5]) for q in 
 # ---------- Blender scene ----------
 bpy.ops.wm.read_factory_settings(use_empty=True)
 sc = bpy.context.scene; sc.render.engine = 'CYCLES'; cy = sc.cycles
-pr = bpy.context.preferences.addons['cycles'].preferences; pr.compute_device_type = 'METAL'; pr.get_devices()
-for d in pr.devices: d.use = d.type == 'METAL'
-cy.device = 'GPU'; cy.max_bounces = 6; cy.diffuse_bounces = 5; cy.transparent_max_bounces = 12; cy.sample_clamp_indirect = 4; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = False
+from atlas import gpu, save
+gpu(cy); cy.max_bounces = 6; cy.diffuse_bounces = 5; cy.transparent_max_bounces = 12; cy.sample_clamp_indirect = 4; cy.caustics_reflective = cy.caustics_refractive = False; cy.use_adaptive_sampling = False
 B = lambda P: np.stack([P[:, 0], -P[:, 2], P[:, 1]], 1)
 lin = lambda c: np.asarray(c, float) ** GAMMA
 MEAN = {}
@@ -185,9 +192,7 @@ for i, f in enumerate(FL):
     P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .03; ok = ~buried(P).reshape(h, w); T = blur(fill(T, ok), .8)
     FINAL[y - PAD:y + h + PAD, x - PAD:x + w + PAD] = np.pad(T, ((PAD, PAD), (PAD, PAD), (0, 0)), 'edge')
 enc = lambda A: np.round(np.clip(A / RANGE, 0, 1) ** (1 / GAMMA) * 255).astype(np.uint8)
-def webp(A, path, q):
-    ppm = path + '.ppm'; open(ppm, 'wb').write(b'P6\n%d %d\n255\n' % (A.shape[1], A.shape[0]) + A[::-1].tobytes()); subprocess.run(['/opt/homebrew/bin/cwebp', '-quiet', *(['-near_lossless', '40', '-m', '6'] if q == 'exact' else ['-q', str(q), '-m', '6', '-sharp_yuv']), ppm, '-o', path], check=True); os.remove(ppm)
-webp(enc(FINAL), f'{OUT}/{ID}_light.webp', 88); say('lightmap', os.path.getsize(f'{OUT}/{ID}_light.webp') // 1024, 'KB, mean', FINAL[FINAL > 0].mean().round(3))
+save(f'{OUT}/{ID}_light.webp', enc(FINAL) / 255, 88); say('lightmap', os.path.getsize(f'{OUT}/{ID}_light.webp') // 1024, 'KB, mean', FINAL[FINAL > 0].mean().round(3))
 
 def quads(P, N):
     """One tiny square per point, each on its own pixel."""
@@ -230,6 +235,6 @@ for m, q in PART.items(): write(m, q, False)
 for m, q in FAR.items(): write(m, q, False, 64)
 probe = enc(PB); blob.extend(probe.tobytes())
 head = dict(id=ID, v=1, range=RANGE, gamma=GAMMA, size=len(blob), groups=groups, signs=k.signs, probe=dict(x=len(gx), z=len(gz), y=LV, step=2, x0=float(gx[0]), z0=float(gz[0])))
-z = base64.b64encode(gzip.compress(bytes(blob), 9)).decode(); open(f'{OUT}/{ID}.json', 'w').write('[\n' + json.dumps(head, ensure_ascii=False, separators=(',', ':')) + ',\n"' + z + '"\n]\n')
+z = base64.b64encode(gzip.compress(bytes(blob), 9)).decode(); open(f'{OUT}/{ID}.json', 'w', encoding='utf-8', newline='\n').write('[\n' + json.dumps(head, ensure_ascii=False, separators=(',', ':')) + ',\n"' + z + '"\n]\n')
 say('done', sum(g['v'] for g in groups), 'vertices', sum(g['i'] for g in groups) // 3, 'triangles', os.path.getsize(f'{OUT}/{ID}.json') // 1024, 'KB')
 if 'save' in FLAGS: bpy.ops.wm.save_as_mainfile(filepath=f'{WORK}/{ID}.blend')

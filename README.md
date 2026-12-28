@@ -57,7 +57,7 @@ Bắn theo tâm ngắm giữa màn hình: đứng yên thì viên đầu đi đ�
 
     npm run dev              # giao diện ở 5173, server riêng ở 8090 (đổi bằng GAME_PORT), tự cập nhật khi sửa mã
     npm test                 # luật chơi, kỹ năng, sát thương theo bộ phận, đường đi trên bản đồ, lệnh debug
-    npm run build:artifact   # tạo dist-artifact/: index.html cùng agents/, guns/, maps/, sfx/, tex/
+    npm run build:artifact   # tạo dist-artifact/: index.html, props.json cùng agents/, guns/, maps/, sfx/, tex/
 
 Artifact cần khả năng `room` và `ui`. Tải lên cả thư mục `dist-artifact/` và giữ nguyên đường dẫn.
 
@@ -77,10 +77,25 @@ Chỉ `npm run dev` có các công cụ này. Khi đang chạy dev, ai cùng m�
   - `core/`: kiểu dữ liệu, lưu cài đặt, phím bấm (`keys.ts`), tải file. `net/`: WebSocket và đường truyền qua artifact (`live.ts`).
   - `match/`: điều khiển và vòng lặp trận, lái cú (`drone.ts`). `ui/`: sảnh, HUD, icon, demo kỹ năng. `styles/`: CSS của từng phần.
   - `characters/`: tải nhân vật, xương, vật liệu, chuyển động; `looks.ts` là màu, cách phối mảng và độ thon của từng người, `physique.ts` nắn dáng khi tải, `fall.ts` là cách ngã, `ownbody.ts` và `trunk.ts` là thân mình thấy khi nhìn xuống. `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất, vỏ đạn, dao phóng (`blades.ts`); `finishes.ts` là màu sơn, `handling.ts` là cách từng khẩu loé lửa, `reload.ts` là động tác thay đạn. Số đo các dáng ở `src/pose.json`, `src/stands.json`, `src/skins.json`, chỉnh ở `/dev/`.
-  - `world/`: bản đồ, ánh sáng, sân khấu ở sảnh. `effects/`: `casts.ts` là hiệu ứng lúc dùng từng kỹ năng, ghép từ hoạ tiết (`marks.ts`), mảnh bay (`pieces.ts`) và khối mọc từ đất (`growths.ts`). Đồ đặt ra sân: `models.ts` là hình, `living.ts` là chuyển động, `things.ts` quản lý. `fx.ts`: hạt, đạn, đèn; `zones.ts`: vùng trên mặt đất; `aiming.ts`: đường bay và vòng rơi khi giữ phím; `beams.ts`: luồng sét của Volt; `ribbon.ts`: dải băng cả hai cùng dùng; `waves.ts`: sóng xuyên tường (Dạ triều, Chấn hồn); `sweeps.ts`: sóng âm chạy trên mặt đất và tường (vẽ trong `world/mapshader.ts`); `sound.ts`: cột âm thanh, mặt trống, đá vỡ của Tempo. `render/`: các bước dựng hình, mức chất lượng, đoạn shader dùng chung (`surface.ts`), nạp trước lên card đồ hoạ (`preload.ts`).
+  - `world/`: bản đồ, đồ vật rời (`props.ts`), ánh sáng, sân khấu ở sảnh. `effects/`: `casts.ts` là hiệu ứng lúc dùng từng kỹ năng, ghép từ hoạ tiết (`marks.ts`), mảnh bay (`pieces.ts`) và khối mọc từ đất (`growths.ts`). Đồ đặt ra sân: `models.ts` là hình, `living.ts` là chuyển động, `things.ts` quản lý. `fx.ts`: hạt, đạn, đèn; `zones.ts`: vùng trên mặt đất; `aiming.ts`: đường bay và vòng rơi khi giữ phím; `beams.ts`: luồng sét của Volt; `ribbon.ts`: dải băng cả hai cùng dùng; `waves.ts`: sóng xuyên tường (Dạ triều, Chấn hồn); `sweeps.ts`: sóng âm chạy trên mặt đất và tường (vẽ trong `world/mapshader.ts`); `sound.ts`: cột âm thanh, mặt trống, đá vỡ của Tempo. `render/`: các bước dựng hình, mức chất lượng, đoạn shader dùng chung (`surface.ts`), nạp trước lên card đồ hoạ (`preload.ts`).
   - `audio/`: âm thanh 3D. `engine.ts` lo hướng, khoảng cách, tường chặn và tiếng vang của từng bản đồ; `samples.ts` tải bản thu; `surface.ts` tìm mặt sàn dưới chân cho tiếng bước. Nghe thử ở `/dev/sound.html` khi chạy `npm run dev`.
 - `dev/`: công cụ dev, và trang xem riêng từng khẩu súng, bản đồ khi chỉnh hình. `faces.html` dựng lại chân dung ở sảnh; đổi `looks.ts` thì mở trang này, lưu ảnh vào `public/agents`.
 - `art/`: script Blender dựng hình. `paint.py` tự vẽ vật liệu bản đồ, `stylise.py` chuyển ảnh quét thành nét tranh tay, `town.py`, `cover.py`, `landmarks.py` dựng nhà cửa, chỗ nấp và công trình cao, `maps.py` nướng ánh sáng bản đồ, `agents.py` và các file `agent*.py` dựng nhân vật, `guns.py` dựng súng, `sounds.sh` tải và cắt tiếng (cần ffmpeg có libopus và bsdtar). Kết quả nằm trong `public/`.
+
+Map dựng bằng khối (`blocks: true`, hiện có `toscana_blocks`): mỗi mặt là một hình chữ nhật phẳng, cửa sổ, cửa và viền đá là ảnh in lên. `art/atlas.py` in các mẫu chi tiết thành `public/tex/facade_*` và `steps_*`, `art/blocks.py` dựng khối. `slopes: true` cho người chơi đi cầu thang như đi dốc trơn, dù nhìn vẫn là bậc. Dựng lại:
+
+```
+node art/dump.mjs <thư mục tạm>
+blender -b --factory-startup -P art/atlas.py
+blender -b --factory-startup -P art/maps.py -- <thư mục tạm> toscana_blocks
+```
+
+Đồ vật rời (thùng, xe hoa quả, ban công, đài phun nước...) không dính vào map và dùng lại được ở mọi map:
+
+- `shared/props.json`: tên, kích thước và vật nào chặn người, chặn đạn. `art/props.py` dựng hình (chạy bằng Python có numpy, không cần Blender), ghi ra `public/props.json`.
+- Đặt vật vào map: thêm vào `objects` của map một dòng `{ "id": "cart", "p": [x, y, z], "turn": 90, "s": [1, 1, 1], "c": "#c8573a" }`. `p` là giữa chân vật, tính bằng mét từ giữa map; `turn` là độ xoay, `s` là tỉ lệ, `c` là màu sơn; ba số sau bỏ trống cũng được. Vật treo tường có lưng quay về tường.
+- Danh sách của Toscana khối: `shared/maps/toscana_blocks.objects.json`. Thêm, bớt, dời vật không cần nướng lại ánh sáng. `art/objects.py` tạo danh sách này lần đầu từ map gốc; chạy lại sẽ ghi đè những chỗ đã sửa tay.
+- Cửa sổ và cửa chính được chia thành các cột đều nhau trong `spots()` của `art/blocks.py`. Sửa cách chia thì nướng lại map, rồi chạy `python art/objects.py <thư mục tạm> toscana toscana_blocks walls` để ban công, mái hiên và đèn theo kịp; các vật khác giữ nguyên.
 
 Sửa khối va chạm trong `shared/maps.js` hay `shared/maps/` thì phải chạy lại `art/maps.py` cho bản đồ đó, nếu không hình và va chạm sẽ lệch nhau.
 

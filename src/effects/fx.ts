@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOXES } from '../../shared/map.js';
+import { BOXES, topAt } from '../../shared/map.js';
 import { Growths } from './growths';
 import { Marks } from './marks';
 import { Pieces } from './pieces';
@@ -18,10 +18,14 @@ export function normalAt(p: V3, reach = 0.03): THREE.Vector3 {
   const n = new THREE.Vector3(0, 1, 0);
   let best = p[1] < reach ? p[1] : reach;
   for (const b of BOXES) for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
-    const off = Math.abs(p[i] - (s < 0 ? b.min[i] : b.max[i]));
+    const slope = i === 1 && s > 0 ? b.ramp : undefined;
+    const off = Math.abs(p[i] - (slope ? topAt(b, p[0], p[2]) : s < 0 ? b.min[i] : b.max[i]));
     if (off >= best || ![0, 1, 2].every((j) => j === i || (p[j] >= b.min[j] - 0.03 && p[j] <= b.max[j] + 0.03))) continue;
     best = off;
     n.set(0, 0, 0).setComponent(i, s);
+    if (!slope) continue;
+    const j = slope[0] === 'x' ? 0 : 2;
+    n.setComponent(j, (slope[1] - slope[2]) / (b.max[j] - b.min[j])).normalize();
   }
   return n;
 }
