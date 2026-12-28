@@ -2,6 +2,7 @@
 
 Same plan, same boxes and same places for windows and doors as art/town.py, but the pictures come from art/atlas.py.
 Rectangles get their own patch of the lightmap; pictures laid over a wall share the wall's patch.
+Crates, carts, balconies and the like are not part of a map: see art/props.py and `objects` in shared/maps.
 """
 import math
 import numpy as np
@@ -31,12 +32,6 @@ def strip(n, a, b, v=(0, 1)):
 def sticker(k, wall, n, x=0, y=0, z=.02, c=0xffffff):
     """A picture from the atlas on a wall, at the place its model would have."""
     x0, y0, x1, y1 = CELLS[n]; k.flat((x0 + x, y0 + y, z), (x1 - x0, 0, 0), (0, y1 - y0, 0), 'facade', c, uv=corners(n), on=wall)
-def picbox(k, w, h, d, n, c=0xffffff, y=0, top=None, sides='xXzZ', res=1.0):
-    """A block with the same picture on every side."""
-    x, z = w / 2, d / 2; uv = corners(n)
-    for f, o, u in (('X', (x, y, z), (0, 0, -d)), ('x', (-x, y, -z), (0, 0, d)), ('Z', (-x, y, z), (w, 0, 0)), ('z', (x, y, -z), (-w, 0, 0))):
-        if f in sides: k.flat(o, u, (0, h, 0), 'facade', c, res, uv)
-    if top: k.flat((-x, y + h, z), (w, 0, 0), (0, 0, -d), 'facade', c, res, corners(top))
 
 # ---------- house fronts ----------
 class Ghost(Kit):
@@ -89,12 +84,8 @@ def facade(k, o):
     for n, m, a, b in found:
         old = k.m; f = m.copy(); f[2, 3] = 0; k.m = old @ f
         if n == 'patch': sticker(k, wall, 'patch0' if a[2] < .44 else 'patch1', a[0], a[1], .026)
-        elif n == 'awning': awning(k, a[0], a[1])
         elif n + '_paint' in CELLS: sticker(k, wall, n, z=.036); sticker(k, wall, n + '_paint', c=a[1], z=.046)
         k.m = old
-def awning(k, w, c, y=2.75, d=1.25):
-    for i, (a, b) in enumerate(zip(np.linspace(-w / 2, w / 2, 7), np.linspace(-w / 2, w / 2, 7)[1:])):
-        col = 0xf1e6cc if i % 2 else c; k.flat((a, y, d), (b - a, 0, 0), (0, .62, -d), 'plain', col, .5); k.flat((a, y + .6, 0), (b - a, 0, 0), (0, -.62, d), 'plain', shade(col, .8), .5); k.flat((a, y - .22, d), (b - a, 0, 0), (0, .22, 0), 'plain', col, .5)
 @decor('portal')
 def portal(k, o):
     """Mouth of a covered lane: two posts and a beam, with the stones printed on."""
@@ -142,73 +133,13 @@ def bombsite(k, o):
     for s in (-1, 1): k.flat((-w / 2, .02, s * d / 2 + .08), (w, 0, 0), (0, 0, -.16), 'plain', c, .5); k.flat((s * w / 2 - .08, .02, d / 2), (.16, 0, 0), (0, 0, -d), 'plain', c, .5)
 @decor('tube')
 def tube(k, o): k.box(1.36, .06, .14, 'glow', o.get('c', 0xffffff), y=.08, b=0, seg=3)
-@decor('shade')
-def shadecloth(k, o):
-    w, d, c = o['w'], o['d'], o['c']; k.flat((-w / 2, 0, d / 2), (w, 0, 0), (0, 0, -d), 'plain', c); k.flat((-w / 2, -.02, -d / 2), (w, 0, 0), (0, 0, d), 'plain', shade(c, .9))
 
 # ---------- things to hide behind ----------
-@box('crate')
-@box('crates')
-def crate(k, w, h, d, o):
-    n = o.get('n', 1)
-    if n == 4: spots_ = [(x * w / 4, z * d / 4, w / 2, d / 2) for x in (-1, 1) for z in (-1, 1)]
-    elif n == 2 and w > d * 1.3: spots_ = [(-w / 4, 0, w / 2, d), (w / 4, 0, w / 2, d)]
-    else: spots_ = [(0, 0, w, d)]
-    tall = 2 if n == 2 and h > 1.5 else 1
-    for x, z, cw, cd in spots_:
-        for j in range(tall):
-            with at(k, x, j * h / tall, z): f = k.rng.uniform(.88, 1.08); picbox(k, cw - .02, h / tall - .01, cd - .02, 'crate' if h / tall > 1 else 'crates', (min(1, f),) * 3, top='lid')
-@box('sacks')
-def sacks(k, w, h, d, o): picbox(k, w, h, d, 'sacks', top='sacks')
-@box('tarp')
-def tarp(k, w, h, d, o): picbox(k, w, h - .1, d, 'tarp', shade(o['c'], 1.1), sides='xXzZ'); k.flatbox(w, h - .1, d, 'plain', o['c'], 'Y')
 @box('lowwall')
 def lowwall(k, w, h, d, o): c = o.get('c', STONE); k.flatbox(w, h - .12, d, 'ashlar', c, 'xXzZ'); k.flatbox(w + .08, .12, d + .08, 'sandrock', o.get('cap', STONE), 'xXzZY', y=h - .12, res=.6)
-@box('stand')
-def stand(k, w, h, d, o): k.flatbox(w - .06, h - .07, d - .06, 'oldpaint', o['c'], 'xXzZ'); k.flatbox(w, .07, d, 'plank', 0xc49a6c, 'xXzZY', y=h - .07, res=.6)
-@box('shelf')
-def shelf(k, w, h, d, o): k.flatbox(w, h, d, 'oldpaint', 0x8a5a3a, 'xXzZY')
-@box('barrels')
-def barrels(k, w, h, d, o):
-    """Casks with ten sides; staves and hoops are printed."""
-    n, m = max(1, round(w / .85)), max(1, round(d / .85)); r = min(w / n, d / m) / 2; q = 10; u0, v0, u1, v1 = cell('barrel'); a0, b0, a1, b1 = cell('lid')
-    for i in range(n):
-        for j in range(m):
-            x, z, Y = (i + .5) / n * w - w / 2, (j + .5) / m * d - d / 2, h * k.rng.uniform(.93, 1); t = np.linspace(0, 2 * PI, q + 1); c = (k.rng.uniform(.85, 1),) * 3; co, si = np.cos(t), np.sin(t)
-            for y, f, y1, f1, v, V in ((0, .84, Y / 2, 1, v0, (v0 + v1) / 2), (Y / 2, 1, Y, .84, (v0 + v1) / 2, v1)):
-                P = np.concatenate([np.stack([x + co * r * g, 0 * t + p, z + si * r * g], 1) for p, g in ((y, f), (y1, f1))]); N = np.tile(np.stack([co, 0 * t, si], 1), (2, 1)); U = np.concatenate([np.stack([u1 - (u1 - u0) * t / (2 * PI), 0 * t + p], 1) for p in (v, V)]); s = np.arange(q)
-                k.add('facade', P, N, np.concatenate([np.stack([s, s + q + 1, s + 1], 1), np.stack([s + 1, s + q + 1, s + q + 2], 1)]), c, uv=U)
-            s = np.arange(1, q - 1); k.add('facade', np.stack([x + co[:q] * r * .84, 0 * co[:q] + Y - .01, z + si[:q] * r * .84], 1), [[0, 1, 0]] * q, np.stack([0 * s, s + 1, s], 1), c, uv=np.stack([a0 + (a1 - a0) * (co[:q] * .5 + .5), b0 + (b1 - b0) * (si[:q] * .5 + .5)], 1))
 @box('pillar')
 def pillar(k, w, h, d, o):
     c = o.get('c', STONE); k.flatbox(w, .5, d, 'sandrock', c, 'xXzZY'); k.flatbox(w * .76, h - 1, d * .76, 'sandrock', c, 'xXzZ', y=.5); k.flatbox(w, .5, d, 'sandrock', c, 'xXzZy', y=h - .5)
-def basin(k, w, h, d, t=.36):
-    """A square pool."""
-    k.flatbox(w, h, d, 'sandrock', STONE, 'xXzZ'); x, z = w / 2, d / 2
-    for s in (0, PI):
-        with at(k, ry=s): k.flat((-x, h, z), (w, 0, 0), (0, 0, -t), 'sandrock', STONE); k.flat((x - t, h, z - t), (t, 0, 0), (0, 0, 2 * t - d), 'sandrock', STONE); k.flat((x - t, h - .4, t - z), (2 * t - w, 0, 0), (0, .4, 0), 'sandrock', shade(STONE, .9), .6) if s else k.flat((x - t, h - .4, t - z), (2 * t - w, 0, 0), (0, .4, 0), 'sandrock', shade(STONE, .9), .6); k.flat((t - x, h - .4, t - z), (0, 0, d - 2 * t), (0, .4, 0), 'sandrock', shade(STONE, .9), .6)
-    k.flat((t - x, h - .3, z - t), (w - 2 * t, 0, 0), (0, 0, 2 * t - d), 'plain', 0x3f9fb0)
-@box('fountain')
-def fountain(k, w, h, d, o): basin(k, w, h * .7, d); k.flatbox(.6, h + .1, .6, 'sandrock', STONE, 'xXzZ'); k.flatbox(1.7, .22, 1.7, 'sandrock', STONE, 'xXyYzZ', y=h + .1, res=.6); k.flatbox(.36, .8, .36, 'sandrock', STONE, 'xXzZY', y=h + .32, res=.6)
-@box('well')
-def well(k, w, h, d, o):
-    basin(k, w, h, d, .4)
-    for s in (-1, 1):
-        with at(k, s * (w / 2 - .2), h, 0): k.flatbox(.16, 1.5, .16, 'plank', WOOD, 'xXzZ', res=.6)
-    for s in (0, PI):
-        with at(k, 0, h + 1.45, 0, ry=s): L, D = w + .5, d / 2 + .15; k.flat((-L / 2, 0, D), (L, 0, 0), (0, .62, -D), 'tiles', 0xd58a62, .6); k.flat((-L / 2, .6, 0), (L, 0, 0), (0, -.62, D), 'plank', WOOD, .6)
-@box('car')
-def car(k, w, h, d, o):
-    """Old saloon car, front at -x: a body, a cabin and four wheels."""
-    X = w >= d; L, D = (w, d) if X else (d, w); c = o['c']
-    with at(k, ry=0 if X else PI / 2):
-        k.box(L, .58, D, 'paint', c, y=.3, b=.07, seg=2.4, a=.35); cab = [(-L * .22, .88), (L * .3, .88), (L * .22, h), (-L * .1, h)]; k.prism(cab, D - .3, 'paint', c, seg=3, a=.35)
-        for s in (-1, 1):
-            z = s * (D / 2 - .145); k.prism([(-L * .165, .93), (L * .04, .93), (L * .04, h - .12), (-L * .08, h - .12)], .01, 'plain', 0x26333a, z=z, a=.1, seg=3); k.prism([(L * .06, .93), (L * .25, .93), (L * .195, h - .12), (L * .06, h - .12)], .01, 'plain', 0x26333a, z=z, a=.1, seg=3)
-            for x in (-L * .31, L * .31): k.cyl(.34, .24, 'plain', 0x242527, x, .34, s * (D / 2 - .1) - .12, seg=12, axis='z', a=.95); k.cyl(.17, .27, 'plain', 0xb8bcc0, x, .34, s * (D / 2 - .1) - .135, seg=8, axis='z', a=.4)
-            k.box(.03, .16, .28, 'glow', 0xfff0c8, -L / 2, .56, s * (D / 2 - .3), b=0, seg=3); k.box(.03, .12, .3, 'glow', 0x9c2418, L / 2, .58, s * (D / 2 - .3), b=0, seg=3)
-        for x0, x1 in ((-L * .22, -L * .1), (L * .3, L * .22)): q = 1 if x1 < 0 else -1; z = D / 2 - .3; y0, y1 = .93, h - .1; f = lambda y: x0 + (x1 - x0) * (y - .88) / (h - .88) - q * .012; P = [(f(y0), y0, -z), (f(y0), y0, z), (f(y1), y1, z), (f(y1), y1, -z)]; n = np.array([-q, .5, 0]); k.add('plain', P, [n / np.linalg.norm(n)] * 4, [[0, 1, 2], [0, 2, 3]] if q > 0 else [[0, 2, 1], [0, 3, 2]], 0x26333a, .1)
-
 # ---------- towers ----------
 @decor('campanile')
 def campanile(k, o):

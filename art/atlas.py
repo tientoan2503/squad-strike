@@ -6,8 +6,9 @@ Writes public/tex/facade_c|_n.webp (windows, doors, stones, crates; see CELLS an
 _c is colour with the shade of nooks in it, _n is slope of the surface in red and green and roughness in blue.
 """
 import math, os, sys
-import bpy
 import numpy as np
+try: import bpy
+except ImportError: bpy = None  # only the layout is wanted
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, HERE); sys.dont_write_bytecode = True
 PI = math.pi
 PPM = 256; W, H = 2048, 4096; PAD = 8
@@ -19,9 +20,10 @@ CELLS = dict(
     tall=(-1.3, -.2, 1.3, 2.4), tall_paint=(-1.3, -.2, 1.3, 2.4), gate=(-1.05, 0, 1.05, 2.8), gate_paint=(-1.05, 0, 1.05, 2.8),
     crate=(-.68, .01, .68, 1.38), crates=(-.58, .01, .58, .88), sacks=(-1.15, .02, 1.15, .95), tarp=(-1.7, .02, 1.7, 1.74), arch=(-.75, -.05, .75, 1.95),
     patch0=(-.8, -.65, .8, .65), patch1=(-.8, -.65, .8, .65), barrel=(0, 0, 2.5, 1.1), lid=(-.45, -.45, .45, .45),
+    rail=(-1.03, .06, 1.03, .9), fruit=(-2.1, -.42, 2.1, .42), wheel=(-.42, -.42, .42, .42),
 )
 # These have no holes.
-SOLID = ('crate', 'crates', 'sacks', 'tarp', 'barrel', 'lid', 'eaves', 'rafters', 'jamb', 'ledge')
+SOLID = ('crate', 'crates', 'sacks', 'tarp', 'barrel', 'lid', 'fruit', 'eaves', 'rafters', 'jamb', 'ledge')
 # name -> height in metres; these run across the whole picture and repeat sideways.
 ROWS = dict(eaves=.5, rafters=.9, quoins=.62, jamb=.5, ledge=.125)
 
@@ -43,7 +45,7 @@ def cell(n):
 
 
 def main():
-    from kit import Kit, REP, at, shade
+    from kit import Kit, REP, at, rgb, shade
     import cover, town
     ROOT = os.path.dirname(HERE)
     STONE, WOOD = 0xf2e2c4, 0x9a6a46
@@ -108,12 +110,14 @@ def main():
     class Shut:  # closed shutters, whatever the dice say
         def random(s, *n): return np.zeros(n[0]) if n else 0.
         def __getattr__(s, n): return getattr(np.random.default_rng(1), n)
+    iron = lambda p: np.allclose(p[3][0, :3], rgb(town.IRON))
     for n in ('shutters', 'arched', 'tall', 'gate'):
         for only in (False, True):
             def fn(k, n=n):
                 if n == 'shutters': k.rng = Shut()
                 lantern = town.lantern; town.lantern = lambda *a: None
                 getattr(town, n)(k, look, 0xffffff); town.lantern = lantern
+                if n == 'tall': k.parts['plain'] = [p for p in k.parts['plain'] if not iron(p)]; k.parts['sandrock'].pop()  # the balcony is an object of its own
             draw(n + ('_paint' if only else ''), fn, only)
     draw('crate', lambda k: cover.crate(k, 1.4, 1.4, 1.4, {})); draw('crates', lambda k: cover.crate(k, 1.2, .9, 1.2, {}), seed=8)
     draw('sacks', lambda k: (k.box(2.3, 1.0, .3, 'plain', 0x8a7450, b=0), cover.sacks(k, 2.4, 1.05, 1.0, {})))
@@ -130,6 +134,24 @@ def main():
         k.dot(.9, .9, 'plank', 0x6a4a30, 0, -.45, -.1)
         for i in range(6): k.box(.9 / 6 - .012, .9, .05, 'plank', shade(0xb8804e, k.rng.uniform(.8, 1)), (i + .5) * .15 - .45, -.45, 0, b=.01, seg=3)
     draw('lid', lid)
+
+    def rail(k):
+        town.tall(k, look, 0xffffff); bars = [p for p in k.parts['plain'] if iron(p) and p[0][:, 2].min() > .6]; k.parts.clear(); k.parts['plain'] = bars
+    draw('rail', rail)
+    def fruit(k):  # trays seen from above
+        k.dot(4.4, 1, 'plank', 0x6a4a30, 0, -.5, -.2); n = 6; w = 4.2 / n
+        for i in range(n + 1): k.box(.05, 1, .3, 'plank', 0xb8895c, -2.1 + i * w, -.5, -.05, b=.01)
+        for y in (-.45, .4): k.box(4.4, .05, .3, 'plank', 0xb8895c, 0, y, -.05, b=.01)
+        for i in range(n):
+            col = (0xe08a2c, 0xc23b2a, 0x8fae3c, 0xe8c83c, 0x7a3f6a, 0xd0562c)[i]
+            for q in range(70): r = .068; k.blob(r, r, r, 'plain', shade(col, k.rng.uniform(.82, 1.12)), -2.1 + (i + .5) * w + k.rng.uniform(-.5, .5) * (w - .17), k.rng.uniform(-.34, .34), k.rng.uniform(-.08, .06), rough=.04, seg=12, a=.5)
+    draw('fruit', fruit)
+    def wheel(k):
+        for r, h, m in ((.4, .07, 'plank'), (.42, .03, 'plain')): t = np.linspace(0, 2 * PI, 41); k.tube(np.stack([np.cos(t) * (r - .03), np.sin(t) * (r - .03), 0 * t], 1), .035 if m == 'plank' else .02, m, 0xa8764c if m == 'plank' else town.IRON, 8)
+        for i in range(5):
+            with at(k, 0, 0, 0, rz=i * PI / 5): k.box(.045, .72, .04, 'plank', 0xa8764c, centre=True, b=.01)
+        k.cyl(.08, .1, 'plank', 0x8a5a3a, 0, 0, 0, seg=16, axis='z')
+    draw('wheel', wheel)
 
     # Rows are printed a little wider than they are and are the same at both ends.
     def row(n, fn):

@@ -4,12 +4,14 @@ import type { Probe } from './agentmesh';
 import { picture } from './files';
 import { loadMapData, type MapData, type Sign } from './mapdata';
 import { mapMaterial, shared } from './mapshader';
+import { contacts, placeProps, type Placed } from './props';
 import type { Quality } from './quality';
 import { leaves, letters } from './textures';
 
 export interface MapInfo {
   id: string; name: string; desc: string; size: string; half: { x: number; z: number };
   light: { sun: { dir: number[]; color: number; power: number }; sky: { horizon: number[]; mid: number[]; top: number[]; glow: number[]; clouds: number; stars: number; ambient: number }; fog: { color: number; near: number; far: number }; exposure: number; gain: number };
+  objects?: Placed[];
   shot: { from: number[]; to: number[]; fov: number };
   stage: { at: [number, number, number]; yaw: number };
 }
@@ -96,7 +98,9 @@ export class World {
   async dress(onProgress: (k: number) => void = () => {}) {
     const data = this.data;
     if (!data) return;
-    const { spec } = this.q, names = [...new Set(data.parts.map((p) => p.g.m))].filter((m) => !PLAIN.has(m) && m !== 'leaf');
+    const { spec } = this.q, own = newProbe(), range = data.head.range;
+    const things = (await placeProps(this.info.objects ?? [], (x, y, z, out) => this.probe(x, y, z, out, true), (v) => Math.min(1, v / range) ** (1 / data.head.gamma), own)).map(({ m, geo }) => ({ g: { m, flat: 0, s: 1 }, geo }));
+    const all = [...data.parts, ...things], names = [...new Set(all.map((p) => p.g.m))].filter((m) => !PLAIN.has(m) && m !== 'leaf');
     let n = 0;
     const got = new Map<string, [THREE.Texture, THREE.Texture | null]>();
     await Promise.all(names.map(async (m) => {
@@ -114,7 +118,7 @@ export class World {
     shared.range.value = data.head.range;
     const look = { moving: spec.moving > 0, soft: spec.bumps };
     const mats = new Map<string, THREE.ShaderMaterial>(), leafShade = leafDepth(this.leaf);
-    for (const { g, geo } of data.parts) {
+    for (const { g, geo } of all) {
       const t = got.get(g.m), key = g.m + g.flat;
       if (!mats.has(key)) mats.set(key, mapMaterial(g.m, { ...look, baked: !!g.flat, map: g.m === 'leaf' ? this.leaf : t?.[0], bumps: t?.[1] }));
       const mesh = new THREE.Mesh(geo, mats.get(key)!);
@@ -122,13 +126,16 @@ export class World {
       mesh.matrixAutoUpdate = false;
       mesh.updateMatrix();
       mesh.updateMatrixWorld();
-      const near = g.s === 256;
+      const near = g.s !== 64;
       mesh.castShadow = near && g.m !== 'glow' && g.m !== 'glass';
       if (g.m === 'leaf') mesh.customDepthMaterial = leafShade;
+      // Railings and wheels are pictures with holes; their shadows need the holes too.
+      if (g.m === 'facade' && !g.flat) mesh.customDepthMaterial = leafDepth(t![0]);
       if (near && g.m !== 'glass') this.cells.push({ mesh, at: geo.boundingSphere!.center.clone().divideScalar(g.s) });
       mesh.renderOrder = g.m === 'glass' ? 0 : 40;
       this.group.add(mesh);
     }
+    if (this.info.objects?.length) this.group.add(contacts(this.info.objects));
     this.group.add(this.signs(data.head.signs, look));
   }
   private strip() {
@@ -275,8 +282,8 @@ export class World {
     scene.background = bg;
   }
 
-  /** Baked light around a point, blended from the grid of samples. */
-  probe(x: number, y: number, z: number, out: Probe) {
+  /** Baked light around a point, blended from the grid of samples. raw: as baked, before it is made brighter for the eye. */
+  probe(x: number, y: number, z: number, out: Probe, raw = false) {
     const d = this.data;
     if (!d) return out;
     const g = d.head.probe, px = Math.max(0, Math.min(g.x - 1.001, (x - g.x0) / g.step)), pz = Math.max(0, Math.min(g.z - 1.001, (z - g.z0) / g.step));
@@ -287,7 +294,7 @@ export class World {
       const at = ((l * g.z + iz + j) * g.x + ix + i) * 9;
       for (let k = 0; k < 9; k++) a[k] += d.probes[at + k] * w;
     }
-    const k = gain * lift(a[3] * 0.2126 + a[4] * 0.7152 + a[5] * 0.0722);
+    const k = raw ? 1 : gain * lift(a[3] * 0.2126 + a[4] * 0.7152 + a[5] * 0.0722);
     for (let i = 0; i < 9; i++) a[i] *= k;
     out.up.setRGB(a[0], a[1], a[2]); out.side.setRGB(a[3], a[4], a[5]); out.down.setRGB(a[6], a[7], a[8]);
     return out;

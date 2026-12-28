@@ -1,3 +1,4 @@
+import OBJECTS from './toscana_blocks.objects.json' with { type: 'json' };
 import { EAST, NORTH, SOUTH, WEST, town } from './town.js';
 
 // Toscana: a hill village between a church square and a winery. Red comes in through the west gate, blue holds the castle
@@ -99,12 +100,12 @@ export const toscana = () => town(PLAN);
 
 /**
  * The same village built from plain blocks: windows, doors and stones are pictures on flat walls (art/blocks.py).
- * Stairs look like stairs but are walked as smooth slopes. Plants, pots, flags and other ornaments are left out; what gave cover there is a crate or a block.
+ * Stairs look like stairs but are walked as smooth slopes. Crates, carts, balconies and all other things that can stand
+ * anywhere are objects of their own (shared/props.js); toscana_blocks.objects.json says where they are.
  */
-const SOLID = { pots: 'crate', planter: 'lowwall' };
 export const toscanaBlocks = () => town({
-  ...PLAN, id: 'toscana_blocks', name: 'Toscana khối', desc: 'Bản thử: cùng mặt bằng với Toscana nhưng dựng bằng khối phẳng, chi tiết in trong ảnh, đi cầu thang êm như dốc.',
-  blocks: true, slopes: true, greens: [], strings: [],
-  cover: COVER.map(([k, ...o]) => [SOLID[k] ?? k, ...o]),
+  ...PLAN, id: 'toscana_blocks', name: 'Toscana khối', desc: 'Bản thử: cùng mặt bằng với Toscana nhưng dựng bằng khối phẳng, đồ vật là vật rời, đi cầu thang êm như dốc.',
+  blocks: true, slopes: true, objects: OBJECTS, greens: [], strings: [], shades: [],
+  cover: COVER.filter(([k]) => k === 'lowwall' || k === 'pillar'),
   landmarks: PLAN.landmarks.filter(([k]) => k !== 'flagpole'),
 });

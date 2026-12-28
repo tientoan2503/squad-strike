@@ -65,6 +65,12 @@ blender -b --factory-startup -P art/atlas.py
 blender -b --factory-startup -P art/maps.py -- <thư mục tạm> toscana_blocks
 ```
 
+Đồ vật rời (thùng, xe hoa quả, ban công, đài phun nước...) không dính vào map và dùng lại được ở mọi map:
+
+- `shared/props.json`: tên, kích thước và vật nào chặn người, chặn đạn. `art/props.py` dựng hình (chạy bằng Python có numpy, không cần Blender), ghi ra `public/props.json`.
+- Đặt vật vào map: thêm vào `objects` của map một dòng `{ "id": "cart", "p": [x, y, z], "turn": 90, "s": [1, 1, 1], "c": "#c8573a" }`. `p` là giữa chân vật, tính bằng mét từ giữa map; `turn` là độ xoay, `s` là tỉ lệ, `c` là màu sơn; ba số sau bỏ trống cũng được. Vật treo tường có lưng quay về tường.
+- Danh sách của Toscana khối: `shared/maps/toscana_blocks.objects.json`. Thêm, bớt, dời vật không cần nướng lại ánh sáng. `art/objects.py` tạo danh sách này lần đầu từ map gốc; chạy lại sẽ ghi đè những chỗ đã sửa tay.
+
 Sửa khối va chạm trong `shared/maps.js` thì phải chạy lại `art/maps.py` cho bản đồ đó, nếu không hình và va chạm sẽ lệch nhau.
 
 ## Nguồn

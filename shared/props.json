@@ -1,0 +1,20 @@
+{
+  "crate": { "name": "Thùng gỗ", "size": [1.2, 1.2, 1.2], "solid": true },
+  "crate_low": { "name": "Thùng gỗ thấp", "size": [1.2, 0.9, 1.2], "solid": true },
+  "barrel": { "name": "Thùng rượu", "size": [0.8, 1.1, 0.8], "solid": true },
+  "sacks": { "name": "Bao tải", "size": [2.4, 1.05, 1], "solid": true },
+  "tarp": { "name": "Hàng phủ bạt", "size": [3.6, 2.1, 2.4], "solid": true, "color": "#e0a02c" },
+  "cart": { "name": "Xe hoa quả", "size": [4.4, 0.95, 1], "solid": true, "color": "#c8573a" },
+  "car": { "name": "Ô tô", "size": [4.6, 1.9, 1.9], "solid": true, "color": "#6f97a8" },
+  "fountain": { "name": "Đài phun nước", "size": [4, 1.2, 4], "solid": true },
+  "well": { "name": "Giếng", "size": [2.6, 1.1, 2.6], "solid": true },
+  "shelf": { "name": "Tủ gỗ", "size": [3, 1.9, 0.7], "solid": true },
+  "pot": { "name": "Bình gốm", "size": [0.7, 1.1, 0.7], "solid": true, "color": "#c0643c" },
+  "planter": { "name": "Bồn cây", "size": [4, 1.1, 4], "solid": true },
+  "balcony": { "name": "Ban công", "size": [2.2, 0.87, 0.75], "solid": false },
+  "awning": { "name": "Mái hiên", "size": [2.6, 0.84, 1.25], "solid": false, "color": "#3f6f8a" },
+  "lantern": { "name": "Đèn tường", "size": [0.25, 0.45, 0.45], "solid": false },
+  "flowerbox": { "name": "Chậu hoa", "size": [1, 0.5, 0.3], "solid": false },
+  "cloth": { "name": "Bạt che ngõ", "size": [4, 0.05, 6], "solid": false, "color": "#e0a02c" },
+  "cypress": { "name": "Cây bách", "size": [2, 8, 2], "solid": false }
+}
