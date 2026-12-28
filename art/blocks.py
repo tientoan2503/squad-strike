@@ -117,12 +117,19 @@ def gable(k, w, h, d, c):
 town.gable = gable
 @decor('ramp')
 def ramp(k, o):
-    """Stairs are a slope as well: only the picture has steps."""
+    """A slope, or real steps to look at. Players walk the smooth line through the middle of the steps (`slopes` in shared/maps/carve.js)."""
     w, d, lo, hi = o['w'], o['d'], o['lo'], o['hi']; X = o['axis'] == 'x'; L, D = (w, d) if X else (d, w)
-    c0 = [(-w / 2, lo, d / 2), (w / 2, hi, d / 2), (w / 2, hi, -d / 2), (-w / 2, lo, -d / 2)] if X else [(-w / 2, hi, d / 2), (w / 2, hi, d / 2), (w / 2, lo, -d / 2), (-w / 2, lo, -d / 2)]
-    P = np.array(c0); far = L / 2 if hi > lo else -L / 2; uv = None
-    if o.get('stairs'): climb = lambda p: ((p[0] if X else p[2]) * (1 if hi > lo else -1) + L / 2) / 2; uv = [((p[2] if X else p[0]) / 4 * (1 if (hi > lo) == X else -1), climb(p)) for p in P]
-    k.flat(P[0], P[1] - P[0], P[3] - P[0], 'steps' if uv else o['m'], 0xffffff if uv else o['c'], uv=uv)
+    if not o.get('stairs'):
+        if X: k.flat((-w / 2, lo, d / 2), (w, hi - lo, 0), (0, 0, -d), o['m'], o['c'])
+        else: k.flat((-w / 2, hi, d / 2), (w, 0, 0), (0, lo - hi, -d), o['m'], o['c'])
+        return
+    up = np.array([1., 0, 0] if X else [0, 0, 1.]) * (1 if hi > lo else -1); side = np.cross(up, [0, 1, 0]); n = round(L / .5); go = L / n; rise = abs(hi - lo) / n; low = min(lo, hi)
+    at_ = lambda p, y: up * (p - L / 2) - side * D / 2 + [0, y, 0]; riser = shade(o['stone'], .8)
+    for i in range(n):
+        y = low + (i + .5) * rise; under = low if i == 0 else y - rise; u = (i // 4 * 1.7) % 4
+        k.flat(at_(i * go, under), side * D, (0, y - under, 0), 'marble', riser, .7)
+        k.flat(at_(i * go, y), side * D, up * go, 'steps', uv=[(u / 4, i % 4 / 4), ((u + D) / 4, i % 4 / 4), ((u + D) / 4, (i % 4 + .72) / 4), (u / 4, (i % 4 + .72) / 4)])
+    k.flat(at_(L, low + (n - .5) * rise), side * D, (0, rise / 2, 0), 'marble', riser, .7)
 @decor('lip')
 def lip(k, o): w = o['w']; k.flat((-w / 2, -.19, .03), (w, 0, 0), (0, .2, 0), 'sandrock', o['c'], .5); k.flat((-w / 2, .012, .03), (w, 0, 0), (0, 0, -.36), 'sandrock', o['c'], .5)
 @decor('seam')
