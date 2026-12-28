@@ -43,6 +43,8 @@ export class Casings {
     it.left = LIFE;
     it.m.visible = true;
   }
+  /** Shows them all while the graphics card is being prepared, or only those in flight. */
+  show(all: boolean) { for (const it of this.items) it.m.visible = all || it.left > 0; }
   update(dt: number) {
     for (const it of this.items) {
       if (it.left <= 0) continue;
