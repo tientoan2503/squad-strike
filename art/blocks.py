@@ -1,6 +1,6 @@
 """Towns built from plain blocks: every wall, floor, slope and crate is a flat rectangle, and its details are printed on it.
 
-Same plan, same boxes and same places for windows and doors as art/town.py, but the pictures come from art/atlas.py.
+Same plan and same boxes as art/town.py, but the pictures come from art/atlas.py, and windows and doors stand in even columns.
 Rectangles get their own patch of the lightmap; pictures laid over a wall share the wall's patch.
 Crates, carts, balconies and the like are not part of a map: see art/props.py and `objects` in shared/maps.
 """
@@ -13,7 +13,8 @@ from registry import BOX, DECOR
 
 PI = math.pi
 STONE, WOOD, IRON = 0xf4e6cc, 0x9a6a46, 0x3a3634
-FULL = dict(facade=DECOR['facade'])
+# How far each kind of window reaches from its middle; the balcony of a French window is an object, yet it needs its room.
+WIDE = {n: CELLS[n] for n in ('shutters', 'arched', 'lattice') if n in CELLS} | dict(tall=(-1.15, -.16, 1.15, CELLS['tall'][3]))
 def box(n):
     def f(fn): BOX[n] = fn; return fn
     return f
@@ -34,22 +35,57 @@ def sticker(k, wall, n, x=0, y=0, z=.02, c=0xffffff):
     x0, y0, x1, y1 = CELLS[n]; k.flat((x0 + x, y0 + y, z), (x1 - x0, 0, 0), (0, y1 - y0, 0), 'facade', c, uv=corners(n), on=wall)
 
 # ---------- house fronts ----------
-class Ghost(Kit):
-    """Runs the detailed model only to learn what goes where. It throws the same dice, so nothing moves."""
-    def add(s, mat, V, N, F, c=0xffffff, a=.6, uv=None):
-        if len(np.asarray(F).reshape(-1)) and uv is None: s.rng.random(2)
-def spots(k, o):
-    """Windows, doors, awnings and bare patches of a front: (kind, frame, arguments)."""
-    g = Ghost(); g.rng = k.rng; found = []; keep = {n: getattr(town, n) for n in ('gate', 'awning', 'patch')}; wins = dict(town.WINDOW)
-    def note(n, fn):
-        def f(q, *a, **b): found.append((n, q.m.copy(), a, b)); return fn(q, *a, **b)
-        return f
-    for n, fn in keep.items(): setattr(town, n, note(n, fn))
-    for n, fn in wins.items(): town.WINDOW[n] = note(n, fn)
-    try: FULL['facade'](g, o)
-    finally:
-        for n, fn in keep.items(): setattr(town, n, fn)
-        town.WINDOW.update(wins)
+def seeded(*v): return np.random.default_rng([int(round(q * 20)) + 100000 for q in v])
+def spots(o):
+    """Windows, doors, awnings and bare patches of a front: (kind, frame, arguments).
+
+    Every front is cut into columns of the same width, clear of corner stones and painted signs. All windows sit in the
+    middle of a column, one kind for the whole front; the door takes a middle column, with the special window above it."""
+    s, w, (fl, fr), top, found = o['s'], o['w'], o['floor'], o['top'], []
+    if o.get('inside'): return found
+    lo = min(fl, fr); (px, _, pz), ry = o['p'], o['ry']; rng = seeded(px, pz, ry, lo)
+    accent = o['trim'] if o.get('trim') is not None else s.get('accent', 0x8a6a4a); under = lambda x: fl + (fr - fl) * (x / w + .5)
+    rows = [o['row']]; full = []                              # full: what is taken, as (x0, y0, x1, y1)
+    while rows[-1] - 3.1 - lo > 2.6: rows.append(rows[-1] - 3.1)
+    def free(q, e=.06): return not any(q[0] < b[2] + e and q[2] > b[0] - e and q[1] < b[3] + e and q[3] > b[1] - e for b in full)
+    def put(n, x, y, box, *a): found.append((n, move(x, y, .02), a, {})); full.append((x + box[0], y + box[1], x + box[2], y + box[3]))
+    # Stretches of wall that can be used
+    edge = [.72 if e == 'out' and s.get('quoin') and not o.get('over') else .2 for e in o['ends']]; free_ = [(-w / 2 + edge[0], w / 2 - edge[1])]
+    for a, b in sorted(tuple(q) for q in o.get('bare', [])): free_ = [q for l, r in free_ for q in ((l, min(r, a - .1)), (max(l, b + .1), r)) if q[1] - q[0] > .1]
+    # Fronts in one line share their kind of window, however the wall is cut up.
+    line = seeded(ry, px * math.sin(ry) + pz * math.cos(ry)); wins = list(s['win']); main = wins[int(line.integers(len(wins)))]
+    if main == 'tall': main = next((q for q in wins if q != 'tall'), 'tall')
+    other = [q for q in dict.fromkeys(wins) if q != main]; special = other[int(line.integers(len(other)))] if other else main
+    narrow = 'arched' if 'arched' in WIDE else main; cols = []
+    for l, r in free_:
+        L = r - l; n = max(1, round(L / s.get('pace', 3.7)))
+        while n > 1 and L / n < 2.75: n -= 1
+        cols.append([(l + (i + .5) * L / n, L / n) for i in range(n)])
+    door = None
+    if not o.get('over') and abs(fl - fr) < .02 and w >= 4.5 and s.get('doors', 1) and rng.random() < .62:
+        big = max(cols, key=len, default=[]); mid = [big[i] for i in {(len(big) - 1) // 2, len(big) // 2}] if big else []
+        if mid and mid[0][1] >= 2.75: door = mid[int(rng.integers(len(mid)))][0]
+    if door is not None:
+        put('gate', door, lo, CELLS['gate'], s, s.get('door', accent)); full.append((door + 1.1, lo + 1.9, door + 1.45, lo + 2.5))  # and its lantern
+    for row, y in enumerate(rows):
+        for part in cols:
+            for i, (x, pitch) in enumerate(part):
+                if y - under(x) < (2.4 if row else 1.65): continue
+                kind = special if (x == door if door is not None else len(part) % 2 and len(part) > 1 and i == len(part) // 2) else main
+                for kind in dict.fromkeys((kind, main, narrow)):
+                    b = WIDE[kind]; dy = -.35 if kind == 'tall' else 0; q = (x + b[0], y + dy + b[1], x + b[2], y + dy + b[3])
+                    if b[2] - b[0] <= pitch - .1 and y + dy - under(x) > 1.2 and free(q): put(kind, x, y + dy, b, s, accent); break
+    # An awning, always where the door leaves no room for a window above it.
+    bare = door is not None and not any(n in WIDE and abs(m[0, 3] - door) < .1 for n, m, _, _ in found)
+    if door is not None and (rng.random() < s.get('cloth', .4) or bare) and free((door - 1.3, lo + 2.9, door + 1.3, lo + 3.37)): put('awning', door, lo, (-1.3, 2.53, 1.3, 3.37), 2.6, accent if rng.random() < .6 else 0xb8452f)
+    # Bare patches go where nothing else is.
+    if not o.get('over'):
+        for _ in range(int(w / 5 + rng.random())):
+            q = rng.uniform(.28, .6)
+            if rng.random() > s.get('worn', .5): continue
+            for _ in range(12):
+                x = rng.uniform(-.5, .5) * (w - 1.6 - 2 * q); y = rng.uniform(under(x) + 1.5 + q, top - .8 - q) if top - under(x) > 3.2 else top - 1.1; b = (x - 1.4 * q, y - q, x + 1.4 * q, y + q)
+                if any(l < b[0] and b[2] < r for l, r in free_) and free(b, .15): found.append(('patch', np.eye(4), (x, y, q), {})); full.append(b); break
     return found
 
 @decor('facade')
@@ -58,7 +94,7 @@ def facade(k, o):
     c = tint if s.get('painted') else shade(s.get('tint', 0xffffff), .86 + .14 * min(1, sum(tint) / 2.6))
     # Around an outer corner each layer runs on by its own thickness, so that the two sides meet.
     past = [q == 'out' for q in o['ends']]; run = lambda z: (-w / 2 - z * past[0], w + z * (past[0] + past[1]))
-    x, d = run(.012); wall = k.flat((x, lo, .012), (d, 0, 0), (0, top - lo, 0), s['wall'], c); found = spots(k, o)
+    x, d = run(.012); wall = k.flat((x, lo, .012), (d, 0, 0), (0, top - lo, 0), s['wall'], c); found = spots(o)
     def band(y, h, mat, col=0xffffff, uv=None, z=.022): x, d = run(z); t = (fr - fl) / w; k.flat((x, fl + y + t * (x + w / 2), z), (d, t * d, 0), (0, h, 0), mat, col, uv=uv, on=wall)
     if not o.get('over'):
         y = 0
