@@ -34,7 +34,7 @@ Kéo chuột trái để xoay, cuộn để phóng to, kéo chuột phải để
 
 - **Súng**, **Ngẩng, cúi**: có ở cả hai tab, xem dáng phản ứng thế nào.
 - Ở tab **Chỉ xem**, chọn **Nhìn từ** bên ngoài hay góc nhìn thứ nhất, chọn **Khi đang** làm gì, rồi bấm một nút ở **Diễn thử**.
-- **Bắn**, **Nạp đạn**: mỗi súng nạp một kiểu: rút băng rồi kéo khoá nòng, nhét từng viên, kéo bơm... Thời điểm và chỗ đặt tay của từng súng nằm ở `SCRIPTS` trong `src/reload.ts`.
+- **Bắn**, **Nạp đạn**: mỗi súng nạp một kiểu: rút băng rồi kéo khoá nòng, nhét từng viên, kéo bơm... Thời điểm và chỗ đặt tay của từng súng nằm ở `SCRIPTS` trong `src/weapons/reload.ts`.
 - **Trúng đạn, lăn ra chết**: giật theo hướng đạn, văng súng, ngã, lăn rồi nằm im. Chọn hướng ở **Bị bắn từ**. Bấm **Về dáng ban đầu** để đứng dậy. Kéo thanh thời gian để xem từng khoảnh khắc. Mỗi lần ngã khác nhau một chút: đầu quay bên nào, nằm ngửa hay sấp, súng rơi ra sao.
 - Cú ngã đi theo đà di chuyển cộng với lực đạn: tiến thì chúi tới, sấp mặt trượt đi hoặc lăn; lùi thì ngồi phịch rồi ngửa ra; đi ngang thì đổ vai rồi lăn; chạy nhanh thì đi xa hơn; trượt thì ngả lưng trôi tiếp, chân đi trước; trên không thì bay theo đà rồi rơi xuống; đứng hoặc ngồi thì gục tại chỗ, ngã theo hướng đạn.
 - **Hiển thị** (góc trên bên phải khung nhìn): vùng trúng đạn, khung xương, khung lưới, model nhìn từ xa, và các hiệu ứng viền đồng đội, viền địch, tàng hình, cường hoá, giáp, bị làm chậm.
@@ -174,10 +174,10 @@ Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng**. Q
 | Tham số | Giá trị |
 | --- | --- |
 | `try` | `loi`, `bong`, `cuvo`, `ung`, `voithep`, `role`, `hoaho`, `suong`, `sen`, `cong` |
-| `map` | `depot` (mặc định), `market`, `mill`, `citadel`, `lab` |
+| `map` | `dunes` (mặc định), `toscana`, `medina`, `lagoon`, `cloister` |
 | `bots` | 0 đến 11, mặc định 3 |
 
-Ví dụ: `/?try=sen&map=mill&bots=5`.
+Ví dụ: `/?try=sen&map=medina&bots=5`.
 
 ### Bảng debug
 
@@ -198,16 +198,16 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 ## Xem súng và bản đồ
 
 - Súng: `/dev/guns.html?guns=ar,smg&mode=views`. `mode` là `views` (nhiều góc), `fp` (góc nhìn thứ nhất) hoặc `rig` (các bước chuyển động). Thêm `ads=1` để ngắm, `agent=sen` để đổi tay.
-- Bản đồ: `/dev/maps.html?id=depot&q=mid`. `q` là `low`, `mid` hoặc `high`. Đổi góc nhìn bằng `view([x,y,z],[x,y,z],fov)` trong console.
+- Bản đồ: `/dev/maps.html?id=dunes&q=mid`. `q` là `low`, `mid` hoặc `high`. Đổi góc nhìn bằng `view([x,y,z],[x,y,z],fov)` trong console.
 
 ## Các file
 
 | File | Việc |
 | --- | --- |
 | `src/pose.json` | Số đang dùng trong game: `all` là số chung, `own` là số riêng từng nhân vật |
-| `src/soldier.ts` | Đọc số và dựng dáng |
-| `src/fall.ts` | Động tác trúng đạn, lăn ra chết. Lực đạn, ma sát ở đầu file (`JOLT`, `BRAKE`). Tư thế theo giây nằm ở `crumple` và các bảng sau nó: `TRIP`, `PRONE` (tiến), `SIT` (lùi), `LURCH` (ngang), `GLIDE` (trượt), `FLY` (trên không), `LOW` (ngồi) |
-| `src/viewmodel.ts` | Tay súng góc nhìn thứ nhất |
+| `src/characters/soldier.ts` | Đọc số và dựng dáng |
+| `src/characters/fall.ts` | Động tác trúng đạn, lăn ra chết. Lực đạn, ma sát ở đầu file (`JOLT`, `BRAKE`). Tư thế theo giây nằm ở `crumple` và các bảng sau nó: `TRIP`, `PRONE` (tiến), `SIT` (lùi), `LURCH` (ngang), `GLIDE` (trượt), `FLY` (trên không), `LOW` (ngồi) |
+| `src/weapons/viewmodel.ts` | Tay súng góc nhìn thứ nhất |
 | `dev/pose-first.json` | Số gốc, dùng cho nút về số gốc |
 | `dev/tune.ts` | Thanh trượt, khoảng kéo và tên của từng số |
 | `shared/hitbox.json` | Số của vùng trúng đạn: `all` là số chung, `own` là số riêng |
@@ -238,7 +238,7 @@ Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src
 ### Thêm một chỉ số
 
 1. Thêm số vào mọi bộ cần có nó trong `src/pose.json` (cả `all` lẫn `own`) và `dev/pose-first.json`.
-2. Dùng số đó trong `update()` của `src/soldier.ts`, hoặc `src/viewmodel.ts` nếu là góc nhìn thứ nhất.
+2. Dùng số đó trong `update()` của `src/characters/soldier.ts`, hoặc `src/weapons/viewmodel.ts` nếu là góc nhìn thứ nhất.
 3. Thêm một dòng vào `GROUPS` trong `dev/tune.ts`.
 4. Chạy `npm test`; `test/pose.test.js` báo nếu có bộ bị thiếu số.
 

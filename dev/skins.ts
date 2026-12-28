@@ -1,11 +1,11 @@
 // Skins: recolour an agent or give it another picture, keep the result under a name, and choose which one the game shows. /dev/skins.html
 import * as THREE from 'three';
-import { colorsOf, kitOf } from '../src/agentmesh';
-import { AGENTS, F } from '../src/defs';
-import { url } from '../src/files';
-import { loadGuns } from '../src/guns';
+import { colorsOf, kitOf, loadAgents } from '../src/characters/kit';
+import { AGENTS, F } from '../src/core/defs';
+import { url } from '../src/core/files';
+import { loadGuns } from '../src/weapons/guns';
 import BOOK from '../src/skins.json';
-import { Soldier, loadAgents } from '../src/soldier';
+import { Soldier } from '../src/characters/soldier';
 import { PLAIN, Recolor, type Swap } from './recolor';
 import { viewer } from './viewer';
 

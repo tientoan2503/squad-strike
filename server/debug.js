@@ -1,5 +1,6 @@
 // Test commands for the dev server (npm run dev). The normal server never loads this file, so players cannot use them.
-import { AGENTS, F, WEAPONS, nadeCount } from '../shared/config.js';
+import { AGENTS, F, ULT, WEAPONS, nadeCount } from '../shared/config.js';
+import { charge } from './charge.js';
 
 const MINE = ['god', 'ammo', 'cd'], ROOM = ['freeze', 'endless'];
 
@@ -14,7 +15,7 @@ export function command(room, p, m, now) {
   const bots = [...room.players.values()].filter((q) => q.bot && room.hostile(p, q));
   switch (m.do) {
     case 'heal': if (p.alive) room.healUp(p, AGENTS[p.agent].hp); break;
-    case 'ult': room.charge(p, 100); break;
+    case 'ult': charge(room, p, ULT.full); break;
     case 'agent':
       if (!Object.hasOwn(AGENTS, m.agent)) return;
       p.next = m.agent;
@@ -42,6 +43,6 @@ export function tend(room) {
   for (const p of room.players.values()) {
     if (!p.alive) continue;
     if (p.cheat.ammo) { p.ammo = AGENTS[p.agent].weapons.map((w) => WEAPONS[w].mag); p.nades = nadeCount(p.agent); }
-    if (p.cheat.cd) { p.ready = [0, 0, 0, 0]; room.charge(p, 100); }
+    if (p.cheat.cd) { p.ready = [0, 0, 0, 0]; charge(room, p, ULT.full); }
   }
 }

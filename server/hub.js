@@ -1,3 +1,4 @@
+import { dart, fly } from './drone.js';
 import { Room } from './room.js';
 import { AGENTS, LIMITS } from '../shared/config.js';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
@@ -53,10 +54,12 @@ export class Hub {
       room.enter();
       switch (m.t) {
         case 'st': room.move(me, m, now); break;
-        case 'shoot': room.shoot(me, m.o, m.d, m.at, now); break;
+        case 'shoot': room.shoot(me, m.o, m.d, m.at, now, !!m.all); break;
         case 'reload': room.reload(me, now); break;
         case 'nade': room.throwNade(me, m.o, m.d, now); break;
-        case 'skill': room.skill(me, m.i, m.o, m.d, now); break;
+        case 'skill': room.skill(me, m.i, m.o, m.d, now, m.k); break;
+        case 'fly': fly(room, me, m, now); break;
+        case 'dart': dart(room, me, m.d, m.at, now); break;
         case 'agent': room.setAgent(me, m.agent); break;
         case 'team': room.setTeam(me, m.team); break;
         case 'mode': if (room.host === me.id) room.setMode(m.mode); break;

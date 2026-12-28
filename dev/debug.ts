@@ -1,13 +1,13 @@
 // In-match test panel. src/main.ts loads it on the dev server only; the switches are carried out by server/debug.js.
-// /?try=loi&map=depot&bots=3 goes straight into a practice match.
+// /?try=loi&map=dunes&bots=3 goes straight into a practice match.
 import * as THREE from 'three';
 import { BOXES } from '../shared/map.js';
-import { AGENTS, WEAPONS, nadeCount } from '../src/defs';
-import { load, save } from '../src/store';
-import type { Match, Player, RoomInfo } from '../src/match';
-import type { Net } from '../src/net';
-import type { Quality } from '../src/quality';
-import type { World } from '../src/world';
+import { AGENTS, WEAPONS, nadeCount } from '../src/core/defs';
+import { load, save } from '../src/core/store';
+import type { Match, Player, RoomInfo } from '../src/match/match';
+import type { Net } from '../src/net/net';
+import type { Quality } from '../src/render/quality';
+import type { World } from '../src/world/world';
 import { boxLines, hitboxes } from './shapes';
 
 interface Game { match: Match; net: Net; world: World; players: Map<number, Player>; quality: Quality; room: () => RoomInfo; me: () => number; renderer: THREE.WebGLRenderer; MAPS: object }
@@ -96,7 +96,7 @@ export function attach(g: Game) {
   g.net.onOpen = () => {
     open();
     const map = q.get('map') ?? '';
-    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : 'depot' });
+    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : Object.keys(g.MAPS)[0] });
   };
 
   /* ---------- Every frame ---------- */

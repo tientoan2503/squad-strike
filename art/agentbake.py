@@ -238,7 +238,7 @@ def export(a, folder, size=1024, far=4600, log=print):
     write(f'{folder}/{a.id}_c', np.clip(spread(c, mask), 0, 1), 84)
     write(f'{folder}/{a.id}_n', np.clip(spread(np.dstack([px['n'][..., :2], px['r'][..., :1]]), mask), 0, 1), 82)
 
-    kind = np.array([[p.kind == 'metal', p.glow, p.team, p.kind in ('skin', 'hair', 'crop')] for p in a.parts], float)
+    kind = np.array([[p.kind == 'metal', p.glow, p.team, p.kind in ('skin', 'hair', 'crop', 'eye')] for p in a.parts], float)
     pid, vid = ints(o, 'pid'), ints(o, 'vid')
     w = np.array([W[p][i] for p, i in zip(pid, vid)])
     near = arrays(o, dict(w=w, m=kind[pid]))

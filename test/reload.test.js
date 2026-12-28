@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { clicks, handle, lean } from '../src/reload.ts';
+import { clicks, handle, lean } from '../src/weapons/reload.ts';
 import { WEAPONS } from '../shared/config.js';
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);

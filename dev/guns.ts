@@ -1,10 +1,11 @@
 // Weapon viewer. ?guns=ar,smg &mode=views (side, three-quarter, first person) | fp (one large first-person picture each) | rig (animation steps) &ads=1 &far=1 (views only: the simple meshes) &agent=loi &w=600 &h=380
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { WEAPONS } from '../src/defs';
-import { loadGuns } from '../src/guns';
-import { loadAgents, makeGun } from '../src/soldier';
-import { ViewModel } from '../src/viewmodel';
+import { WEAPONS } from '../src/core/defs';
+import { loadGuns, makeGun } from '../src/weapons/guns';
+import { loadAgents } from '../src/characters/kit';
+import { Light, relight } from '../src/characters/light';
+import { ViewModel } from '../src/weapons/viewmodel';
 
 const q = new URLSearchParams(location.search), ids = (q.get('guns') || Object.keys(WEAPONS).join()).split(','), mode = q.get('mode') ?? 'views', agent = q.get('agent') ?? 'loi', ads = +(q.get('ads') ?? 0);
 const W = +(q.get('w') ?? 600), H = +(q.get('h') ?? 380), cols = mode === 'views' ? 3 : mode === 'rig' ? 4 : +(q.get('cols') ?? 1), rows = mode === 'fp' ? Math.ceil(ids.length / cols) : ids.length;
@@ -24,10 +25,12 @@ const show = (n: number, s: THREE.Scene, c: THREE.PerspectiveCamera) => {
   r.render(s, c);
 };
 const still = { sprint: 0, speed: 0, ground: true, lookX: 0, lookY: 0, vy: 0, slide: 0 };
+/** A gun with the finish it has in the game. */
+function dressed(id: string) { const g = makeGun(id); relight(g.group, new Light(), new Map()); return g; }
 function person(g: string) {
   const v = new ViewModel(env);
   v.setAgent(agent);
-  (v as unknown as { guns: Record<string, unknown> }).guns[g] ??= makeGun(g);
+  (v as unknown as { guns: Record<string, unknown> }).guns[g] ??= dressed(g);
   v.setWeapon(g);
   v.scene.background = new THREE.Color(0x7c868e);
   return v;
@@ -35,7 +38,7 @@ function person(g: string) {
 const run = (v: ViewModel, t: number, a = ads) => { for (let k = 0; k < t / 0.02; k++) v.update(0.02, { ...still, ads: a }); };
 ids.forEach((id, row) => {
   if (mode === 'views') {
-    const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 1, 0.02, 20), g = makeGun(id), sun = new THREE.DirectionalLight(0xffe6c6, 2.6), b = new THREE.Box3().setFromObject(g.group), c = b.getCenter(new THREE.Vector3()), L = Math.max(b.max.z - b.min.z, 0.4) * 0.5;
+    const s = new THREE.Scene(), cam = new THREE.PerspectiveCamera(20, 1, 0.02, 20), g = dressed(id), sun = new THREE.DirectionalLight(0xffe6c6, 2.6), b = new THREE.Box3().setFromObject(g.group), c = b.getCenter(new THREE.Vector3()), L = Math.max(b.max.z - b.min.z, 0.4) * 0.5;
     if (q.has('far')) g.group.traverse((o) => { if (o instanceof THREE.LOD) { o.autoUpdate = false; o.levels.forEach((l, i) => { l.object.visible = i === 1; }); } });
     s.background = new THREE.Color(0x7c868e);
     s.environment = env;

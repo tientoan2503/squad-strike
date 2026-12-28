@@ -1,9 +1,9 @@
 // Finds joints that look broken: limbs spun around their own length, bones that jump within one frame, and feet that pass through each other.
 import * as THREE from 'three';
-import type { Rig } from '../src/agentmesh';
-import { AGENTS, F, WEAPONS } from '../src/defs';
-import { Soldier, type Rest } from '../src/soldier';
-import { ViewModel, type Cast, type ViewState } from '../src/viewmodel';
+import type { Rig } from '../src/characters/rig';
+import { AGENTS, F, WEAPONS } from '../src/core/defs';
+import { Soldier, type Rest } from '../src/characters/soldier';
+import { ViewModel, type Cast, type ViewState } from '../src/weapons/viewmodel';
 
 /** bone, the bone it hangs on, what to call it, and how far it may spin around the limb before the mesh wrings, in degrees. */
 const JOINTS: [string, string, string, number][] = [
@@ -81,7 +81,7 @@ export function test(agent: string, m: Motion): Fault[] {
       continue;
     }
     for (const dir of m.side ? [1, -1] : [1]) for (const pitch of [0, 0.7, -0.7]) {
-      const s = new Soldier(agent, 0, gun), rig = (s as unknown as { rig: Rig }).rig, speed = AGENTS[agent].speed, w = new Watch(rig);
+      const s = new Soldier(agent, 0, { weapon: gun }), rig = (s as unknown as { rig: Rig }).rig, speed = AGENTS[agent].speed, w = new Watch(rig);
       for (let i = 0; i < 40; i++) s.update(STEP, { vx: 0, vz: 0, pitch, flags: 0 });
       s.rest = m.rest ?? '';
       for (let i = 0; i < 110; i++) {

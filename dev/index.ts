@@ -1,18 +1,19 @@
 // Character viewer and the way in to the other dev pages. Runs on the dev server only: /dev/
 import * as THREE from 'three';
 import { MAPS } from '../shared/maps.js';
-import { kitOf, type Rig } from '../src/agentmesh';
+import { kitOf, loadAgents } from '../src/characters/kit';
+import type { Rig } from '../src/characters/rig';
 import { partDamage } from '../shared/config.js';
-import { AGENTS, F, FOE, OWN, WEAPONS } from '../src/defs';
-import { loadGuns } from '../src/guns';
-import { Soldier, loadAgents, makeGun, stands, type Stances } from '../src/soldier';
+import { AGENTS, F, FOE, OWN, WEAPONS } from '../src/core/defs';
+import { loadGuns, makeGun } from '../src/weapons/guns';
+import { Soldier, stands, type Stances } from '../src/characters/soldier';
 import { rayPlayer, stanceOf } from '../shared/hit.js';
 import { ZONES, zoner, type Zone } from './hits';
 import { dragger } from './drag';
 import { COLOR, hitboxes } from './shapes';
-import { CASTS, ViewModel, type Cast } from '../src/viewmodel';
-import { PLAYER } from '../src/defs';
-import { OwnBody } from '../src/ownbody';
+import { CASTS, ViewModel, type Cast } from '../src/weapons/viewmodel';
+import { PLAYER } from '../src/core/defs';
+import { OwnBody } from '../src/characters/ownbody';
 import { Look } from './look';
 import { Player, type Clip } from './player';
 import { tuner } from './tune';

@@ -1,8 +1,8 @@
 // Plays, pauses and winds the motions on /dev/. Every motion is a function of `at`, so any moment of it can be shown and stays put while sliders move.
-import { AGENTS, F, WEAPONS } from '../src/defs';
-import { FALL, type Fall } from '../src/fall';
-import { posesOf, type Pose, type Soldier } from '../src/soldier';
-import type { Cast, ViewModel, ViewState } from '../src/viewmodel';
+import { F, WEAPONS } from '../src/core/defs';
+import { FALL, type Fall } from '../src/characters/fall';
+import { posesOf, type Pose, type Soldier } from '../src/characters/soldier';
+import type { Cast, ViewModel, ViewState } from '../src/weapons/viewmodel';
 
 /** loop: the stance or movement itself. The others run once on top of it. */
 export type Clip = 'loop' | 'fire' | 'reload' | 'throw' | 'die';

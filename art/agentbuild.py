@@ -183,8 +183,19 @@ class Agent:
         return self.j[n] * V(s, 1, 1)
 
     # -- face
-    def morph(self, eyes=1.12, jaw=0, chin=0, nose=1.0, lips=0, cheeks=0, brow=0, ears=0, slim=0, tilt=0, lid=.05, smile=.0015):
+    def morph(self, eyes=1.12, jaw=0, chin=0, nose=1.0, lips=0, cheeks=0, brow=0, ears=0, slim=0, tilt=0, lid=.05, smile=.0015, smirk=0, low=1.0, hollow=0, bridge=0):
+        """Lengths in metres. low: length of the face below the eyes, 1 for unchanged. hollow: sunken cheeks. bridge: narrower nose.
+        smirk: how much higher the left corner of the mouth sits."""
         v, m = self.v, self.mark
+        if low != 1:
+            # The neck takes up the difference, so the collar stays where it is.
+            top, chin_z, foot = self.eye[2], m['chin'][2] - .012, self.j['neck'][2] - .03
+            def shorten(q):
+                z = q[..., 2]
+                drop = np.where(z > top, 0, np.where(z > chin_z, (z - top) * (low - 1), (chin_z - top) * (low - 1) * np.clip((z - foot) / (chin_z - foot), 0, 1)))
+                q[..., 2] = z + drop * (np.abs(q[..., 0]) < .14)
+            shorten(v)
+            for k in m: shorten(m[k])
         head = smoothstep(self.j['neck'][2] - .01, self.j['neck'][2] + .03, v[:, 2]) * (abs(v[:, 0]) < .14)
         G = lambda c, r: np.exp(-((v - c) ** 2 / np.array(r) ** 2).sum(1)) * head
         for s in (1, -1):
@@ -195,7 +206,10 @@ class Agent:
             # The upper lid rests on the iris; wide open eyes look startled.
             v[:, 2] -= (.0021 + lid * .0085) * G(e + V(0, 0, .0085), (.021, .03, .0075)) * (v[:, 2] > e[2])
             v[:, 2] += (.0004 + lid * .002) * G(e - V(0, 0, .0085), (.020, .03, .006)) * (v[:, 2] < e[2])
-            v[:, 2] += smile * G(m['corner'] * S, (.012, .03, .012))
+            v[:, 2] += (smile + (smirk if s > 0 else 0)) * G(m['corner'] * S, (.012, .03, .012))
+            v[:, 1] += hollow * G(m['cheek'] * S - V(s * .004, 0, .030), (.020, .04, .020))
+            v[:, 0] -= s * hollow * .7 * G(m['cheek'] * S - V(-s * .004, -.02, .030), (.022, .04, .022))
+            v[:, 0] -= s * bridge * G(m['nose'] * V(0, 1, 1) + V(s * .011, .012, .004), (.009, .02, .026))
             if tilt: v[:, 2] += tilt * G(e, (.03, .03, .02)) * np.clip((v[:, 0] * s - e[0] * s) / .02, -1, 1)
             v[:, 0] += s * jaw * G(m['jaw'] * S, (.03, .05, .035))
             v[:, 0] -= s * slim * G(m['jaw'] * S - V(0, 0, -.02), (.04, .07, .05))
@@ -209,8 +223,12 @@ class Agent:
         v[:, 1] -= lips * G(m['mouth'], (.026, .03, .011))
         v[:, 2] += lips * .8 * np.sign(z) * G(m['mouth'], (.024, .03, .010)) * smoothstep(0, .004, abs(z))
         # The scan's lips stand slightly apart; closed they look calm instead of startled.
+        z = v[:, 2] - m['mouth'][2] - np.clip(abs(v[:, 0]) / m['corner'][0], 0, 1.1) ** 2 * (smile + smirk * (v[:, 0] > 0))
         v[:, 2] -= z * .62 * G(m['mouth'], (.027, .03, .0075))
+        v[:, 2] -= z * .86 * G(m['mouth'], (.032, .04, .0042))
         self.v, self.eye_k = v, eyes
+        self.eye_ball = self.eye_r * (1.02 + (eyes - 1) * .30)
+        self.corner_up = (smile + smirk, smile)
 
     # -- parts
     def add(self, hi, kind, color, lo=None, bone=None, glow=0, team=0, uvk=1.0, paint=None, img=None, weights=None):

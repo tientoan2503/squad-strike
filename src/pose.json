@@ -368,9 +368,9 @@
       "toe": -0.7
     },
     "fpIdle": {
-      "viewSide": 0.155,
-      "viewDrop": 0.195,
-      "viewOut": 0.45,
+      "viewSide": 0.16,
+      "viewDrop": 0.215,
+      "viewOut": 0.5,
       "viewPitch": -0.09,
       "viewTurn": 0.1,
       "viewRoll": 0,
@@ -387,9 +387,9 @@
       "viewBob": 1
     },
     "fpSprint": {
-      "viewSide": 0.115,
-      "viewDrop": 0.245,
-      "viewOut": 0.45,
+      "viewSide": 0.12,
+      "viewDrop": 0.265,
+      "viewOut": 0.5,
       "viewPitch": 0.28,
       "viewTurn": 0.65,
       "viewRoll": 0.2,
@@ -403,9 +403,9 @@
       "armOut": 0.15
     },
     "fpSlide": {
-      "viewSide": 0.155,
-      "viewDrop": 0.195,
-      "viewOut": 0.45,
+      "viewSide": 0.16,
+      "viewDrop": 0.215,
+      "viewOut": 0.5,
       "viewPitch": 0,
       "viewTurn": 0.03,
       "viewRoll": 0.22,
@@ -756,9 +756,9 @@
         "turn": 1
       },
       "fpIdle": {
-        "viewSide": 0.155,
-        "viewDrop": 0.195,
-        "viewOut": 0.45,
+        "viewSide": 0.16,
+        "viewDrop": 0.215,
+        "viewOut": 0.5,
         "viewPitch": 0,
         "viewTurn": -0.01,
         "viewRoll": 0,
@@ -768,9 +768,9 @@
         "viewBob": 1
       },
       "fpSprint": {
-        "viewSide": 0.22,
-        "viewDrop": 0.21,
-        "viewOut": 0.36,
+        "viewSide": 0.225,
+        "viewDrop": 0.23,
+        "viewOut": 0.41,
         "viewPitch": -1.36,
         "viewTurn": 0.485,
         "viewRoll": 0.575,
@@ -1153,9 +1153,9 @@
         "turn": 1
       },
       "fpIdle": {
-        "viewSide": 0.14,
-        "viewDrop": 0.195,
-        "viewOut": 0.45,
+        "viewSide": 0.145,
+        "viewDrop": 0.215,
+        "viewOut": 0.5,
         "viewPitch": -0.09,
         "viewTurn": 0.1,
         "viewRoll": 0,
@@ -1165,9 +1165,9 @@
         "viewBob": 1
       },
       "fpSprint": {
-        "viewSide": 0.25,
-        "viewDrop": 0.125,
-        "viewOut": 0.45,
+        "viewSide": 0.255,
+        "viewDrop": 0.145,
+        "viewOut": 0.5,
         "viewPitch": -1.06,
         "viewTurn": 0.355,
         "viewRoll": -0.02,
@@ -1294,9 +1294,9 @@
         "turn": 1
       },
       "fpIdle": {
-        "viewSide": 0.125,
-        "viewDrop": 0.165,
-        "viewOut": 0.505,
+        "viewSide": 0.13,
+        "viewDrop": 0.185,
+        "viewOut": 0.555,
         "viewPitch": -0.09,
         "viewTurn": 0.1,
         "viewRoll": 0,
@@ -1593,9 +1593,9 @@
     },
     "ung": {
       "fpIdle": {
-        "viewSide": 0.09,
-        "viewDrop": 0.195,
-        "viewOut": 0.45,
+        "viewSide": 0.095,
+        "viewDrop": 0.215,
+        "viewOut": 0.5,
         "viewPitch": 0,
         "viewTurn": 0.03,
         "viewRoll": -0.06,
@@ -1752,9 +1752,9 @@
         "armOut": -0.025
       },
       "fpSprint": {
-        "viewSide": 0.28,
-        "viewDrop": 0.165,
-        "viewOut": 0.4,
+        "viewSide": 0.285,
+        "viewDrop": 0.185,
+        "viewOut": 0.45,
         "viewPitch": -1.385,
         "viewTurn": 0.04,
         "viewRoll": -0.05,

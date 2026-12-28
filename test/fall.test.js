@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { landing, momentum, planFall } from '../src/fall.ts';
+import { landing, momentum, planFall } from '../src/characters/fall.ts';
 
 const many = (hit, look, n = 200) => { for (let i = 0; i < n; i++) look(planFall(hit, 0)); };
 // Facing yaw 0 is facing -z in the world, which is +z for the bones.
