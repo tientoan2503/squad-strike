@@ -133,6 +133,8 @@ export class ViewModel {
     this.hold.add(this.guns[this.cur].group);
     this.cloak(glassy);
   }
+  /** Brings the gun up from below, as after changing guns. */
+  raise() { this.swap = 0.5; }
   /** False while the gun is being raised or changes shoulders. */
   get ready() { return this.swap >= 0.86 && !this.side.moving; }
 

@@ -283,7 +283,8 @@ export function fallPose(rig: Rig, kit: Kit, body: THREE.Object3D, gun: THREE.Ob
     const near = root === 'torso' ? (skid ? ease(t, 0.5, 0.75) : ease(t, 1.15, 1.38)) : ease(t, 0.55, 0.85);
     names.forEach((part, n) => {
       // Hands come last, as they turn too freely to be laid down while the arm still moves.
-      const loose = part === 'hand' ? (skid ? ease(t, 0.6, 0.95) : ease(t, 1.35, 1.65)) : near, me = part + i, next = n < 2 ? names[n + 1] + i : '';
+      // Feet stand on the floor from the start: as the knees give way, the ankles fold instead of the toes going through.
+      const loose = part === 'hand' ? (skid ? ease(t, 0.6, 0.95) : ease(t, 1.35, 1.65)) : part === 'foot' ? Math.max(near, ease(t, 0, 0.12)) : near, me = part + i, next = n < 2 ? names[n + 1] + i : '';
       if (n) chain(n > 1 ? names[n - 2] + i : root, n > 1 ? [names[n - 1] + i, me] : [names[0] + i, me]);
       // Fingers and toes have no bone at their end.
       if (next) AT.copy(along(me, next)); else AT.copy(part === 'hand' ? B.fromArray(rig.joints.hand[i].along).multiplyScalar(0.15) : B.fromArray(rig.joints.toe[i]).sub(rest(me))).applyQuaternion(to[me]);

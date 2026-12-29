@@ -19,7 +19,13 @@
     "headTurn": 0.12,
     "headSide": 0,
     "headDrop": 0,
-    "headOut": 0
+    "headOut": 0,
+    "hangSide": 0,
+    "hangUp": 0,
+    "hangOut": 0,
+    "hangTip": 0,
+    "hangLean": 0,
+    "hangTurn": 0
   },
   "idle": {
     "feet": 0.125,
@@ -41,7 +47,13 @@
     "headTurn": 0,
     "headSide": 0,
     "headDrop": 0,
-    "headOut": 0
+    "headOut": 0,
+    "hangSide": 0,
+    "hangUp": 0,
+    "hangOut": 0,
+    "hangTip": 0,
+    "hangLean": 0,
+    "hangTurn": 0
   },
   "ads": {
     "feet": 0.125,
@@ -63,7 +75,13 @@
     "headTurn": 0,
     "headSide": 0,
     "headDrop": 0,
-    "headOut": 0
+    "headOut": 0,
+    "hangSide": 0,
+    "hangUp": 0,
+    "hangOut": 0,
+    "hangTip": 0,
+    "hangLean": 0,
+    "hangTurn": 0
   },
   "crouch": {
     "feet": 0.175,
@@ -85,7 +103,13 @@
     "headTurn": 0,
     "headSide": 0,
     "headDrop": 0,
-    "headOut": 0
+    "headOut": 0,
+    "hangSide": 0.145,
+    "hangUp": 0.095,
+    "hangOut": -0.1,
+    "hangTip": 0.465,
+    "hangLean": 0.275,
+    "hangTurn": 0.245
   },
   "crouchAds": {
     "feet": 0.175,
@@ -107,7 +131,13 @@
     "headTurn": 0,
     "headSide": 0,
     "headDrop": 0,
-    "headOut": 0
+    "headOut": 0,
+    "hangSide": 0.145,
+    "hangUp": 0.095,
+    "hangOut": -0.1,
+    "hangTip": 0.465,
+    "hangLean": 0.275,
+    "hangTurn": 0.245
   },
   "run": {
     "feet": 0.125,
@@ -138,7 +168,13 @@
     "oneHand": 0,
     "armSwing": 1,
     "armBend": 1.5,
-    "armOut": 0.15
+    "armOut": 0.15,
+    "hangSide": 0,
+    "hangUp": 0,
+    "hangOut": 0,
+    "hangTip": 0,
+    "hangLean": 0,
+    "hangTurn": 0
   },
   "back": {
     "feet": 0.125,
@@ -169,7 +205,13 @@
     "oneHand": 0,
     "armSwing": 1,
     "armBend": 1.5,
-    "armOut": 0.15
+    "armOut": 0.15,
+    "hangSide": 0,
+    "hangUp": 0,
+    "hangOut": 0,
+    "hangTip": 0,
+    "hangLean": 0,
+    "hangTurn": 0
   },
   "side": {
     "feet": 0.125,
@@ -200,7 +242,13 @@
     "oneHand": 0,
     "armSwing": 1,
     "armBend": 1.5,
-    "armOut": 0.15
+    "armOut": 0.15,
+    "hangSide": 0,
+    "hangUp": 0,
+    "hangOut": 0,
+    "hangTip": 0,
+    "hangLean": 0,
+    "hangTurn": 0
   },
   "sprint": {
     "feet": 0.125,
@@ -231,7 +279,13 @@
     "oneHand": 0,
     "armSwing": 1,
     "armBend": 1.5,
-    "armOut": 0.15
+    "armOut": 0.15,
+    "hangSide": 0.015,
+    "hangUp": 0.04,
+    "hangOut": 0.045,
+    "hangTip": -0.1,
+    "hangLean": 0.32,
+    "hangTurn": 0.21
   },
   "aimWalk": {
     "feet": 0.125,
@@ -258,7 +312,13 @@
     "lift": 1,
     "bob": 1,
     "sway": 1,
-    "turn": 1
+    "turn": 1,
+    "hangSide": 0,
+    "hangUp": 0,
+    "hangOut": 0,
+    "hangTip": 0,
+    "hangLean": 0,
+    "hangTurn": 0
   },
   "sneak": {
     "feet": 0.175,
@@ -285,7 +345,13 @@
     "lift": 1,
     "bob": 1,
     "sway": 1,
-    "turn": 1
+    "turn": 1,
+    "hangSide": 0.16,
+    "hangUp": 0.08,
+    "hangOut": -0.11,
+    "hangTip": 0.435,
+    "hangLean": 0.37,
+    "hangTurn": -0.13
   },
   "sneakAds": {
     "feet": 0.175,
@@ -312,7 +378,13 @@
     "lift": 1,
     "bob": 1,
     "sway": 1,
-    "turn": 1
+    "turn": 1,
+    "hangSide": 0.16,
+    "hangUp": 0.08,
+    "hangOut": -0.11,
+    "hangTip": 0.435,
+    "hangLean": 0.37,
+    "hangTurn": -0.13
   },
   "air": {
     "feet": 0.13,
@@ -338,7 +410,13 @@
     "footOut": -0.08,
     "footUp": 0,
     "split": 0.08,
-    "toe": 0.5
+    "toe": 0.5,
+    "hangSide": 0.045,
+    "hangUp": 0.075,
+    "hangOut": 0.06,
+    "hangTip": 0.06,
+    "hangLean": 0.22,
+    "hangTurn": 0.125
   },
   "slide": {
     "feet": 0.13,
@@ -364,7 +442,13 @@
     "footOut": 0.51,
     "footUp": 0.12,
     "split": 0,
-    "toe": -0.7
+    "toe": -0.7,
+    "hangSide": 0.155,
+    "hangUp": 0.095,
+    "hangOut": 0.025,
+    "hangTip": 0.415,
+    "hangLean": 0.445,
+    "hangTurn": 0.07
   },
   "fpIdle": {
     "viewSide": 0.16,
@@ -592,5 +676,22 @@
     "bodyOut": -0.22,
     "bodyUp": 0.04,
     "bodyLean": 0.28
+  },
+  "change": {
+    "changeTime": 0.45,
+    "hungSide": 0.2,
+    "hungUp": -0.17,
+    "hungOut": -0.03,
+    "hungTip": -0.02,
+    "hungLean": 0.05,
+    "hungTurn": 0.12,
+    "drawSide": 0.22,
+    "drawUp": 0.02,
+    "drawOut": 0.08,
+    "drawTip": 0.285,
+    "asideOut": 0.48,
+    "asideUp": 0.14,
+    "asideFront": 0.28,
+    "asideElbow": -0.3
   }
 }

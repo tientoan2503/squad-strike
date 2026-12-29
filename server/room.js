@@ -13,6 +13,7 @@ import { conducts, exposed, felled, guarded, struck, used } from './combo.js';
 import { aftermath, arc, smoulder, strain } from './status.js';
 import { charge, charged, plantOrbs, rewarded } from './charge.js';
 import { reign, risen } from './ultimate.js';
+import { stop } from './execute.js';
 
 const MAX_REWIND = 500;
 const PROTECT_MS = 1500;
@@ -23,7 +24,7 @@ export const isVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number
 export const passive = (p) => AGENTS[p.agent].passive.id;
 
 /** Handicaps other players can see on somebody. */
-const SHOWN = [['slow', F.SLOW], ['daze', F.SLOW], ['snare', F.SLOW], ['blind', F.BLIND], ['burn', F.BURN], ['frail', F.FRAIL], ['charged', F.CHARGED], ['cold', F.COLD], ['reel', F.REEL], ['bound', F.BOUND]];
+const SHOWN = [['slow', F.SLOW], ['daze', F.SLOW | F.STUN], ['snare', F.SLOW | F.STUN], ['blind', F.BLIND], ['burn', F.BURN], ['frail', F.FRAIL], ['charged', F.CHARGED], ['cold', F.COLD], ['reel', F.REEL], ['bound', F.BOUND]];
 
 let nextId = 1;
 export const newId = () => nextId++;
@@ -114,6 +115,7 @@ export class Room {
   /** swap: someone else is about to take this seat. */
   remove(p, swap = false) {
     if (!this.players.delete(p.id)) return;
+    stop(this, p);
     if (this.host === p.id) this.host = this.humans[0]?.id ?? 0;
     for (const e of [...this.ents]) if (e.by === p.id) this.drop(e);
     this.cast({ t: 'pl', id: p.id });
@@ -246,6 +248,7 @@ export class Room {
     this.shots = [];
     this.ents = [];
     this.timers = [];
+    for (const p of this.players.values()) p.exe = null;
   }
 
   pushBoard() {
@@ -281,7 +284,7 @@ export class Room {
       x: best.x, y: best.y, z: best.z, yaw: best.yaw, pitch: 0, f: 0, w: 0, seq: p.seq + 1,
       hp: a.hp, alive: true, protectUntil: now + PROTECT_MS, hurtAt: 0,
       ammo: a.weapons.map((w) => WEAPONS[w].mag), reloadUntil: 0, nades: nadeCount(p.agent),
-      buffs: {}, fx: {}, pilot: null, wing: 0, veiled: false, mending: 0, loaded: 0, armor: 0, armorUntil: 0, freeUntil: 0, lastSt: now, budget: 2, hist: [], streak: 0,
+      buffs: {}, fx: {}, pilot: null, wing: 0, veiled: false, mending: 0, loaded: 0, armor: 0, armorUntil: 0, freeUntil: 0, lastSt: now, budget: 2, hist: [], streak: 0, exe: null, exeSafe: 0,
     });
     p.hurtBy.clear();
     if (p.brain) p.brain = newBrain();
@@ -329,7 +332,7 @@ export class Room {
 
   /** Accepts a client position when it is reachable; otherwise pulls the client back. */
   move(p, m, now) {
-    if (!p.alive || m.s !== p.seq) return;
+    if (!p.alive || p.exe || m.s !== p.seq) return;
     const { x, y, z, yaw, pitch } = m;
     if (![x, y, z, yaw, pitch].every(Number.isFinite)) return;
     // Budget covers sprint and slide; dashes and blasts open a short window of free movement.
@@ -356,7 +359,7 @@ export class Room {
   gun(p) { return WEAPONS[AGENTS[p.agent].weapons[p.w]]; }
 
   reload(p, now) {
-    if (!p.alive || this.special(p, now)) return;
+    if (!p.alive || p.exe || this.special(p, now)) return;
     this.settleReload(p, now);
     const w = this.gun(p);
     if (p.reloadUntil || p.ammo[p.w] >= w.mag) return;
@@ -420,7 +423,7 @@ export class Room {
   /** The moment of the past somebody was looking at when they fired. */
   rewind(t, now) { return Math.max(now - MAX_REWIND, Math.min(now, Number.isFinite(t) ? t : now)); }
   /** Whether p has no hands free for a gun or a grenade. */
-  busy(p, now) { return !!p.pilot || ['phase', 'heal'].some((id) => this.has(p, id, now)); }
+  busy(p, now) { return !!p.pilot || !!p.exe || ['phase', 'heal'].some((id) => this.has(p, id, now)); }
 
   /** all: throws every blade left in one go. */
   shoot(p, o, dirs, t, now, all = false) {
@@ -485,8 +488,10 @@ export class Room {
   /** part: where a bullet landed; blasts and skills have none. */
   damage(q, by, dmg, wid, head, now, part) {
     if (!q.alive || this.phase !== 'play' || dmg <= 0 || q.cheat.god || this.has(q, 'phase', now)) return;
+    // Nobody else can take away, or spoil, what is about to happen to them.
+    if (q.exe?.victim === q && wid !== 'execute') { if (WEAPONS[wid]) this.send(by, { t: 'hm', dmg: 0 }); return; }
     if (now < q.protectUntil && by !== q) { this.send(by, { t: 'hm', dmg: 0 }); return; }
-    if (by !== q) {
+    if (by !== q && wid !== 'execute') {
       const covered = this.allies(q).some((m) => m !== q && this.has(m, 'bulwark', now) && Math.hypot(m.x - q.x, m.z - q.z) < COVER.radius);
       const k = (this.under(q, 'frail', now) ? FRAIL : 1) * (covered ? COVER.k : 1) * exposed(this, by, q, wid, now);
       if (k !== 1) dmg = Math.round(dmg * k);
@@ -514,6 +519,7 @@ export class Room {
   kill(q, by, wid, head, now) {
     if (by !== q) felled(this, by, q, now);
     q.alive = false;
+    stop(this, q);
     if (q.pilot) this.drop(q.pilot, 1);
     q.deaths++;
     q.buffs = {};
@@ -556,6 +562,7 @@ export class Room {
   }
   /** Moves a player at once and tells their machine. No chain follows them there. */
   place(p, at, now) {
+    stop(this, p);
     if (this.under(p, 'bound', now)) { p.fx.bound = 0; this.send(p, { t: 'fx', k: 'bound', dur: 0 }); }
     [p.x, p.y, p.z] = at.map(r3);
     p.seq++;
@@ -673,7 +680,7 @@ export class Room {
 
   /** k: for skills that gather strength, how long the key was held, 0..1. */
   skill(p, slot, o, d, now, k = 1) {
-    if (this.phase !== 'play' || !p.alive || ![0, 1, 2, 3].includes(slot) || this.under(p, 'lock', now)) return;
+    if (this.phase !== 'play' || !p.alive || p.exe || ![0, 1, 2, 3].includes(slot) || this.under(p, 'lock', now)) return;
     const s = AGENTS[p.agent].skills[slot];
     if (!this.validEye(p, o) || !isVec(d)) return;
     const l = Math.hypot(...d) || 1, way = d.map((v) => v / l);
@@ -731,7 +738,7 @@ export class Room {
     }
     for (const p of [...this.players.values()]) {
       if (!p.alive) { if (now >= p.respawnAt) this.spawn(p, now); continue; }
-      if (p.brain) { this.settleReload(p, now); if (!this.cheat.freeze) thinkBot(this, p, now); }
+      if (p.brain) { this.settleReload(p, now); if (!this.cheat.freeze && !p.exe) thinkBot(this, p, now); }
       smoulder(this, p, now);
       if (!p.alive) continue;
       reign(this, p, now);

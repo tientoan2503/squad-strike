@@ -7,7 +7,7 @@ import { rest } from './mend.js';
 import { chest, clampX, clampZ, flat, floorAt } from './space.js';
 
 export function push(room, q, v, now) {
-  if (room.has(q, 'bulwark', now) || room.has(q, 'phase', now)) return;
+  if (q.exe || room.has(q, 'bulwark', now) || room.has(q, 'phase', now)) return;
   q.freeUntil = now + 1100;
   q.freeCap = 12;
   q.budget = Math.max(q.budget, 7);
@@ -19,7 +19,7 @@ export function push(room, q, v, now) {
 function carry(room, q, v, now) {
   for (let i = 1; i <= 8; i++) room.timers.push({ at: now + i * TICK_MS, run: () => {
     const x = clampX(q.x + v[0] * TICK_MS / 1000), z = clampZ(q.z + v[2] * TICK_MS / 1000);
-    if (!q.alive || overlaps(x, q.y + 0.3, z, PLAYER.h - 0.3)) return;
+    if (!q.alive || q.exe || overlaps(x, q.y + 0.3, z, PLAYER.h - 0.3)) return;
     Object.assign(q, { x, z, y: Math.max(q.y, floorAt(x, q.y + 0.4, z)) });
   } });
 }

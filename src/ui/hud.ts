@@ -5,7 +5,7 @@ import { css, el } from '../core/dom';
 import { icon } from './icons';
 import { MapView } from './minimap';
 
-export const causeName = (w: string) => WEAPONS[w]?.name ?? (w === 'nade' ? 'Lựu đạn' : skillName(w));
+export const causeName = (w: string) => WEAPONS[w]?.name ?? ({ nade: 'Lựu đạn', execute: 'Kết liễu' }[w] ?? skillName(w));
 /** What the player suffers from right now, in words. */
 const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Tối mắt', lock: 'Súng bị khoá', burn: 'Đang cháy', snare: 'Bị giữ chân', bound: 'Bị trói', frail: 'Dễ tổn thương', reel: 'Chao đảo', charged: 'Nhiễm điện', cold: 'Nhiễm lạnh' };
 
@@ -28,6 +28,7 @@ export class Hud {
   private banner = el('div', { class: 'banner', role: 'status' });
   private toast = el('div', { class: 'toast', role: 'status' });
   private aim = el('div', { class: 'aiming', hidden: true }, el('b'), el('span'));
+  private close = el('div', { class: 'close', hidden: true });
   private call = el('div', { class: 'herald', role: 'status' });
   private hurt = el('div', { class: 'hurt' });
   private veil = el('div', { class: 'veil' });
@@ -60,7 +61,7 @@ export class Hud {
     this.root.append(
       this.veil, this.edge, this.hurt, this.scope, this.lens, this.tags, this.arcs, this.cross, this.stop, this.jam, this.mark, this.pops, this.map.radar, this.map.place,
       el('div', { class: 'score' }, this.left, this.clock, this.right),
-      this.feed, this.call, this.banner, this.toast, this.aim, this.soak,
+      this.feed, this.call, this.banner, this.toast, this.aim, this.close, this.soak,
       el('div', { class: 'vitals' }, el('div', { class: 'num' }, this.hp, this.hpMax, this.ar), el('div', { class: 'bar' }, this.hpBar, this.arBar)),
       el('div', { class: 'kitbar' }, this.states, el('div', { class: 'skills' }, ...this.skills.map((s) => s.box))),
       el('div', { class: 'arms' }, el('div', { class: 'num' }, this.ammo, this.mag), this.gun, this.nades),
@@ -190,6 +191,8 @@ export class Hud {
     this.put('aim', what, (v) => { this.aim.hidden = !v; this.aim.firstChild!.textContent = v; });
     this.put('use', button + does, () => (this.aim.lastChild as HTMLElement).replaceChildren(el('kbd', {}, button), ` ${does}`, el('kbd', {}, 'Chuột phải'), ' cất đi'));
   }
+  /** Somebody can be finished off by hand right now. */
+  closeIn(on: boolean) { this.put('close', on ? label('execute') : '', (v) => { this.close.hidden = !v; if (v) this.close.replaceChildren(el('kbd', {}, v), 'Kết liễu'); }); }
   inHand(i: number) { this.put('hand', String(i), () => this.skills.forEach((s, k) => s.box.classList.toggle('held', k === i))); }
   note(text: string) { this.toast.textContent = text; this.toast.classList.add('on'); this.toastT = 1.8; }
   kill(k: Who | undefined, v: Who | undefined, w: string, head: boolean, me: number) {

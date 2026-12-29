@@ -305,7 +305,7 @@ export const AGENTS = {
 export const nadeCount = (agent) => (AGENTS[agent].passive.id === 'bandolier' ? 2 : 1);
 
 // Bit flags carried in each player snapshot. CLOAK and everything from SLOW on are set by the server.
-export const F = { MOVING: 1, CROUCH: 2, ADS: 4, CLOAK: 8, AIR: 16, SPRINT: 32, SLIDE: 64, SLOW: 128, BLIND: 256, POWER: 512, ARMOR: 1024, BURN: 2048, FRAIL: 4096, WARD: 8192, CHARGED: 16384, COLD: 32768, REEL: 65536, CONJURED: 131072, BOUND: 262144, AWAY: 524288, /** Gun at the left shoulder. Like the first seven, set by the player. */ LEFT: 1048576 };
+export const F = { MOVING: 1, CROUCH: 2, ADS: 4, CLOAK: 8, AIR: 16, SPRINT: 32, SLIDE: 64, SLOW: 128, BLIND: 256, POWER: 512, ARMOR: 1024, BURN: 2048, FRAIL: 4096, WARD: 8192, CHARGED: 16384, COLD: 32768, REEL: 65536, CONJURED: 131072, BOUND: 262144, AWAY: 524288, /** Gun at the left shoulder. Like the first seven, set by the player. */ LEFT: 1048576, /** Dazed or held fast, so that they can be finished off from any side. */ STUN: 2097152 };
 
 export const MOVE = { sprint: 1.38, crouch: 0.5, aimed: 0.6, slide: 9.2, slideTime: 0.65, jump: 7, grav: 20, slow: 0.5, glide: 2.4 };
 
