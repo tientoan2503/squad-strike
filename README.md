@@ -1,6 +1,6 @@
 # Squad Strike
 
-Game bắn súng 3D nhiều người chơi trên trình duyệt: 10 nhân vật chia 5 vai, 5 bản đồ, 3 chế độ, có bot.
+Game bắn súng 3D nhiều người chơi trên trình duyệt: 10 nhân vật chia 5 vai, 6 bản đồ, 3 chế độ, có bot.
 
 ## Chơi cùng nhau
 
@@ -26,6 +26,14 @@ Gói miễn phí cho Durable Object 100.000 request mỗi ngày. Cứ 20 tin ng�
 - **Đấu đội:** ai thích nhân vật nào thì chọn, đội hạ đủ 40 địch trước thì thắng.
 - **Chọn vai 5v5:** mỗi đội 5 người, mỗi người giữ một vai khác nhau. Ghế trống do bot ngồi. Thắng khi đủ 50.
 - **Hỗn chiến:** một mình chống tất cả.
+
+## Thung Lũng Rồng
+
+Hai nhà ở hai góc, ba đường nối nhau; đường giữa chạy thẳng qua cầu vòm, sông chảy bên dưới, lội và chui qua gầm cầu được. Trời đêm tông xanh tím, tường đất. Hang Rồng và hang Mãng Xà sát mép nước (điểm A, B, chỗ mọc ngọc), trên nóc hang là đất cao.
+
+- **Sảnh hồi sinh** là phế tích mở, nền màu của đội: hai cột La Mã còn đứng, một cột gãy, hai cột đổ. Chúng che hết đường ngắm từ ngoài nhà vào điểm hồi sinh. Địch bước vào mất 25 máu mỗi 0,4 giây.
+- **Bụi cỏ** cao ngang ngực, đi xuyên qua được. Ngồi trong bụi thì bot cách hơn 4 m không thấy, đứng thì phải cách hơn 14 m.
+- Bot rời nhà thì chọn một trong ba đường mà đi.
 
 ## Chiêu cuối
 
@@ -73,8 +81,8 @@ Chỉ `npm run dev` có các công cụ này. Khi đang chạy dev, ai cùng m�
 ### Mã nguồn
 
 - `shared/config.js`: chỉ số súng, nhân vật, kỹ năng, luật thắng. `shared/hitbox.json`: vùng trúng đạn trên người, chỉnh ở `/dev/`; `shared/hit.js` tính viên đạn trúng chỗ nào.
-- `shared/maps.js`: danh sách bản đồ. Mỗi file trong `shared/maps/` là mặt bằng của một bản đồ, chỉ có dữ liệu: `dunes.js` (Đồi Cát), `toscana.js` (Toscana), `medina.js` (Phố Xanh), `lagoon.js` (Thành Phố Nổi), `cloister.js` (Tu Viện Mây). `town.js` biến mặt bằng thành bản đồ, `carve.js` khoét đường và phòng ra khỏi khối nhà. `shared/map.js`: va chạm và tia ngắm; `shared/aim.js`: chỗ rơi của đồ ném và đồ đặt. Cả hai dùng chung cho server và client, nên chỗ ngắm thấy là chỗ rơi thật.
-- `server/hub.js`: phòng và người chơi, dùng chung cho LAN, artifact và Cloudflare. `server/room.js`: luật trận. `server/skills.js`: dùng kỹ năng; `server/field.js`: vật kỹ năng để lại trên sân (ụ súng, đĩa xung, vùng lửa…); `server/charge.js`: thanh chiêu cuối và ngọc năng lượng; `server/ultimate.js`: phần chạy tiếp của chiêu cuối sau khi bấm; `server/drone.js`: lái cú máy; `server/hawk.js`: chim ưng của Falcon; `server/mend.js`: truyền máu; `server/status.js`: trạng thái gây lên người (chậm, cháy, trói…); `server/combo.js`: cách các kỹ năng của một nhân vật nối với nhau; `server/space.js`: phép đo vị trí. `server/bots.js`: bot. `server/debug.js`: lệnh của bảng debug, chỉ chạy với `npm run dev`.
+- `shared/maps.js`: danh sách bản đồ. Mỗi file trong `shared/maps/` là mặt bằng của một bản đồ, chỉ có dữ liệu: `dunes.js` (Đồi Cát), `toscana.js` (Toscana), `medina.js` (Phố Xanh), `lagoon.js` (Thành Phố Nổi), `cloister.js` (Tu Viện Mây), `rift.js` (Thung Lũng Rồng). `town.js` biến mặt bằng thành bản đồ, `carve.js` khoét đường và phòng ra khỏi khối nhà; `terrain.js` làm việc đó cho map ngoài trời có vách và dốc chạy chéo. `shared/map.js`: va chạm và tia ngắm; `shared/aim.js`: chỗ rơi của đồ ném và đồ đặt. Cả hai dùng chung cho server và client, nên chỗ ngắm thấy là chỗ rơi thật.
+- `server/hub.js`: phòng và người chơi, dùng chung cho LAN, artifact và Cloudflare. `server/room.js`: luật trận. `server/skills.js`: dùng kỹ năng; `server/field.js`: vật kỹ năng để lại trên sân (ụ súng, đĩa xung, vùng lửa…); `server/charge.js`: thanh chiêu cuối và ngọc năng lượng; `server/ultimate.js`: phần chạy tiếp của chiêu cuối sau khi bấm; `server/drone.js`: lái cú máy; `server/hawk.js`: chim ưng của Falcon; `server/mend.js`: truyền máu; `server/status.js`: trạng thái gây lên người (chậm, cháy, trói…); `server/fountain.js`: sảnh hồi sinh đốt địch; `server/combo.js`: cách các kỹ năng của một nhân vật nối với nhau; `server/space.js`: phép đo vị trí. `server/bots.js`: bot. `server/debug.js`: lệnh của bảng debug, chỉ chạy với `npm run dev`.
 - `server/execute.js`: luật kết liễu bằng dao (phím V). `shared/execute.js` có tầm, góc, phần thưởng (`EXECUTE`); thời gian từng đoạn ở `shared/execute.json`, chỉnh ở `/dev/`. `src/match/takedown.ts` cho hai nhân vật diễn trong trận.
 - `worker/index.js`: server khi chạy trên Cloudflare, bọc `Hub` trong một Durable Object.
 - `src/`: phần chạy trong trình duyệt, chia theo chức năng:
@@ -93,6 +101,8 @@ node art/dump.mjs <thư mục tạm>
 blender -b --factory-startup -P art/atlas.py
 blender -b --factory-startup -P art/maps.py -- <thư mục tạm> toscana_blocks
 ```
+
+Map ngoài trời (`shared/maps/terrain.js`, hiện có `rift`) cũng dựng như vậy, chỉ khác là vách và dốc chạy chéo 45 độ được: mặt bằng chỉ gồm các ô thẳng và dải chéo, cây và đá là vật rời. Nướng bằng `art/maps.py` như trên với tên `rift`. Cách làm một map mới từng bước: [.claude/skills/lam-map/SKILL.md](.claude/skills/lam-map/SKILL.md).
 
 Đồ vật rời (thùng, xe hoa quả, ban công, đài phun nước...) không dính vào map và dùng lại được ở mọi map:
 

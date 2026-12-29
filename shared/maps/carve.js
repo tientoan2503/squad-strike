@@ -1,3 +1,5 @@
+import { inArea } from './terrain.js';
+
 // Builds a map the way tactical maps are drawn: solid town everywhere, with lanes and rooms cut out of it.
 // Works on a half-metre grid, so every edge of an area should fall on a multiple of 0.5.
 // Boxes are what players collide with; decor (fronts, floors, trims) is modelled by art/town.py.
@@ -144,6 +146,6 @@ export function carve({ half, areas, looks, wall, tops, tints, gables, slopes, k
 /** Name of the place at a point, for the HUD and for calling out positions. */
 export function placeAt(map, x, y, z) {
   let name = '';
-  for (const p of map.places ?? []) if (y > p.y - 0.6 && p.r.some(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d)) name = p.n;
+  for (const p of map.places ?? []) if (y > p.y - 0.6 && (p.o ? inArea(p, x, z) : p.r.some(([a, b, c, d]) => x >= a && x <= c && z >= b && z <= d))) name = p.n;
   return name;
 }

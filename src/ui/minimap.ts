@@ -7,7 +7,7 @@ import { css, el } from '../core/dom';
 export interface Blip { x: number; z: number; foe: boolean; yaw?: number; name?: string }
 interface Me { x: number; y: number; z: number; yaw: number }
 interface Rect { min: number[]; max: number[]; k: string; on?: number; deck?: number }
-interface Plan { name: string; half: { x: number; z: number }; boxes: Rect[]; places: { n: string; r: number[][]; y: number }[]; sites: { n: string; r: number[] }[] }
+interface Plan { name: string; half: { x: number; z: number }; boxes: Rect[]; places: { n: string; r: number[][]; y: number; wet?: number; shape?: number[][][] }[]; bushes?: Rect[]; sites: { n: string; r: number[] }[] }
 
 const SIZE = 200, ZOOM = 3.1, RIM = SIZE / 2 / ZOOM - 2.8;
 /** Pixels per metre of the picture that the radar turns around. */
@@ -55,12 +55,21 @@ export class MapView {
     g.translate(half.x, half.z);
     const line = named ? 0.35 : 0.6;
     g.fillStyle = '#eef0ea';
-    for (const p of places) for (const [a, b, c, d] of p.r) g.fillRect(a - line, b - line, c - a + line * 2, d - b + line * 2);
+    /** Slanted ground comes as outlines, streets as rectangles. */
+    const trace = (list: number[][][]) => { g.beginPath(); for (const s of list) { s.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z))); g.closePath(); } };
+    g.strokeStyle = g.fillStyle;
+    g.lineWidth = line * 2;
+    g.lineJoin = 'round';
+    for (const p of places) {
+      if (p.shape) { trace(p.shape); g.stroke(); } else for (const [a, b, c, d] of p.r) g.fillRect(a - line, b - line, c - a + line * 2, d - b + line * 2);
+    }
     const top = Math.max(1, ...places.map((p) => p.y));
     for (const p of places) {
-      g.fillStyle = `hsl(196 12% ${27 + (20 * p.y) / top}%)`;
-      for (const [a, b, c, d] of p.r) g.fillRect(a, b, c - a, d - b);
+      g.fillStyle = p.wet ? '#2f6f8f' : `hsl(196 12% ${27 + (20 * p.y) / top}%)`;
+      if (p.shape) for (const s of p.shape) { trace([s]); g.fill(); } else for (const [a, b, c, d] of p.r) g.fillRect(a, b, c - a, d - b);
     }
+    g.fillStyle = '#4f7a45';
+    for (const { min, max } of this.info.bushes ?? []) g.fillRect(min[0], min[2], max[0] - min[0], max[2] - min[2]);
     for (const s of sites) {
       const [a, b, c, d] = s.r;
       g.fillStyle = 'rgba(255,214,102,.30)';

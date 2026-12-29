@@ -190,7 +190,7 @@ Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng** ho
 | Tham số | Giá trị |
 | --- | --- |
 | `try` | `loi`, `bong`, `cuvo`, `ung`, `voithep`, `role`, `hoaho`, `suong`, `sen`, `cong` |
-| `map` | `dunes`, `toscana`, `toscana_blocks` (mặc định), `medina`, `lagoon`, `cloister` |
+| `map` | `dunes`, `toscana`, `toscana_blocks` (mặc định), `medina`, `lagoon`, `cloister`, `rift` |
 | `bots` | 0 đến 11, mặc định 3 |
 
 Ví dụ: `/?try=sen&map=medina&bots=5`. Không ghi `map` thì vào Toscana khối (`toscana_blocks`).

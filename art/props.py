@@ -141,6 +141,111 @@ def cloth(k, w, h, d):
     for a, b in zip(e, e[1:]): k.flat((-w / 2, f(b), b * d), (w, 0, 0), (0, f(a) - f(b), (a - b) * d), 'plain', PAINT); k.flat((-w / 2, f(a) - .02, a * d), (w, 0, 0), (0, f(b) - f(a), (b - a) * d), 'plain', shade(PAINT, .85))
 
 
+# ---------- valley (shared/maps/rift.js) ----------
+# Its things are blue to violet, like the night they stand in.
+MOSS, BARK, PALE = 0x6088e8, 0x6c5c70, 0xaca2b8
+def lump(k, w, h, d, c=0x948ca6, y=0, seed=1, seg=14, moss=True):
+    """A boulder: a rounded block with dents. It nearly fills its box, so that shots stop where it is seen."""
+    r = np.random.default_rng(seed); u, v = np.meshgrid(np.linspace(0, 2 * PI, seg + 1), np.linspace(0, PI / 2 + .25, seg // 2), indexing='ij')
+    D = np.stack([np.cos(u) * np.sin(v), np.cos(v), np.sin(u) * np.sin(v)], -1); q = (np.abs(D) ** 5).sum(-1) ** -.2; n = np.ones(u.shape)
+    for f in (2.3, 4.6): a = r.normal(size=3) * f; n += .05 * (np.sin(D @ a + r.random() * 6) - 1)
+    P = D * (q * n)[..., None] * [w / 2, h, d / 2]; N = np.cross(np.gradient(P, axis=1), np.gradient(P, axis=0)); N *= np.sign((N * D).sum(-1))[..., None]; N[-1] = N[0]; N[:, 0] = [0, 1, 0]; I = np.arange(u.size).reshape(u.shape)
+    F = np.stack([I[:-1, :-1], I[1:, :-1], I[1:, 1:], I[:-1, 1:]], -1).reshape(-1, 4); F = np.concatenate([F[:, [0, 1, 2]], F[:, [0, 2, 3]]])
+    P = P.reshape(-1, 3) + [0, y, 0]; N = N.reshape(-1, 3) / np.maximum(np.linalg.norm(N.reshape(-1, 3), axis=1, keepdims=True), 1e-9)
+    if np.cross(P[F[40, 1]] - P[F[40, 0]], P[F[40, 2]] - P[F[40, 0]]) @ N[F[40, 0]] < 0: F = F[:, ::-1]
+    up = moss & (N[F][:, :, 1].min(1) > .55); k.add('soil', P, N, F[~up], c, .9)
+    if up.any(): k.add('grass', P, N, F[up], MOSS, .9)
+def gem(k, r, h, c, y=0, x=0, z=0, lean=0, seg=6):
+    """A crystal: a six-sided spindle that glows a little."""
+    with at(k, x, y, z, rz=lean): k.lathe([(r * .55, 0), (r, h * .3), (r * .8, h * .68), (.01, h)], 'plain', c, 0, 0, 0, seg, a=.12, crease=5)
+@prop('tower')
+def tower(k, w, h, d):
+    """What is left standing of a lane's guard: foot, shaft, head and the stone that glowed on it."""
+    k.flatbox(w, .8, d, 'mudwall', PALE, 'xXzZY'); k.flatbox(w - .3, .2, d - .3, 'soil', PALE, 'xXzZY', y=.8); s = 1.9
+    k.flatbox(s, 3.2, s, 'mudwall', 0xa4909c, 'xXzZ', y=1)
+    for y in (1.7, 3.3): k.flatbox(s + .08, .3, s + .08, 'plain', PAINT, 'xXzZY', y=y)
+    k.flatbox(2.5, .8, 2.5, 'soil', PALE, 'xXyzZY', y=4.2)
+    for a in range(4):
+        with at(k, ry=a * PI / 2): k.box(.34, .5, .34, 'mudwall', PALE, 1.05, 5, 1.05, b=0, seg=3)
+    gem(k, .42, 1.6, PAINT, 5)
+@prop('nexus')
+def nexus(k, w, h, d):
+    k.flatbox(w, .7, d, 'mudwall', PALE, 'xXzZY'); k.flatbox(3.8, .7, 3.8, 'soil', PALE, 'xXzZY', y=.7); k.flatbox(3.84, .16, 3.84, 'plain', PAINT, 'xXzZ', y=1.05)
+    gem(k, .95, 3.2, PAINT, 1.4)
+    for a in range(4):
+        with at(k, ry=a * PI / 2 + PI / 4): gem(k, .22, 1.1, shade(PAINT, .85), 1.4, 1.75)
+@prop('cairn')
+def cairn(k, w, h, d): lump(k, w, 1.3, d, 0x948ca6); lump(k, 2.4, 1.75, 1.8, 0xa098b2, y=1.25, seed=4)
+@prop('rock')
+def rock(k, w, h, d): lump(k, w, h, d, seed=2)
+@prop('boulder')
+def boulder(k, w, h, d): lump(k, w, h, d, 0x8a849e, seed=3)
+@prop('log')
+def log(k, w, h, d):
+    r = h / 2; k.cyl(r, w, 'plank', BARK, -w / 2, r, 0, seg=9, axis='x', caps=False)
+    for s in (-1, 1): k.cyl(r * .98, .02, 'plank', 0xb09ac0, s * w / 2 - .01, r, 0, seg=9, axis='x', a=.9)
+    k.flat((-w * .32, h + .005, r * .5), (w * .5, 0, 0), (0, 0, -r), 'grass', MOSS)
+@prop('stump')
+def stump(k, w, h, d): r = w / 2; k.lathe([(r, 0), (r * .84, h * .3), (r * .8, h)], 'plank', BARK, 0, 0, 0, 9); k.cyl(r * .8, .01, 'plank', 0xb09ac0, 0, h - .01, 0, seg=9, a=.9)
+@prop('oak')
+def oak(k, w, h, d):
+    k.tube([(0, 0, 0), (.05, 2.4, 0), (-.05, 5.2, .05)], [.5, .36, .22], 'plank', BARK, 7, a=.95); r = k.rng
+    for x, y, z in ((1.3, 5, .3), (-1.2, 5.2, -.5), (.1, 5.4, -1.2)): k.tube([(0, 3.7, 0), (x, y, z)], [.16, .07], 'plank', BARK, 5, a=.95)
+    n = 60; P = r.normal(0, 1, (n, 3)); P /= np.linalg.norm(P, axis=1)[:, None]; k.cards(P * [2.3, 1.25, 2.3] * r.uniform(.6, 1, (n, 1)) + [0, 5.7, 0], .85, 0x8a7cc4, 0, .5)
+@prop('pine')
+def pine(k, w, h, d):
+    k.cyl(.2, 1.4, 'plain', BARK, seg=5, caps=False, a=.95)
+    for y, r, t, c in ((.9, 1.5, 2.3, 0x2e4058), (2.3, 1.15, 1.9, 0x3a4e68), (3.6, .8, 2, 0x485e78)): k.lathe([(r, y), (.02, y + t)], 'plain', c, 0, 0, 0, 7, a=.95, crease=5); k.lathe([(.1, y + .12), (r, y)], 'plain', shade(c, .6), 0, 0, 0, 7, a=.95)
+@prop('bush')
+def bush(k, w, h, d):
+    """Tall grass one can walk into and hide in."""
+    r = k.rng; n = 22; X = np.stack([r.uniform(-.5, .5, n) * (w - .5), r.uniform(.3, h - .4, n), r.uniform(-.5, .5, n) * (d - .4)], 1); k.cards(X, .46, 0x2f5068, 0, .4)
+    n = 40; X = np.stack([r.uniform(-.5, .5, n) * (w - .4), 0 * r.random(n) + .6, r.uniform(-.5, .5, n) * (d - .3)], 1); k.cards(X[:30], .6, 0x3f6a7c, 1, .12); k.cards(X[30:], .6, 0x64589c, 1, .12)
+@prop('crystal')
+def crystal(k, w, h, d):
+    lump(k, w, .4, d, 0x7a70a4, moss=False, seg=10); gem(k, .42, h, PAINT)
+    for i, (x, z) in enumerate(((.45, .2), (-.4, .35), (-.2, -.5), (.35, -.42))): gem(k, .24, .95 + .12 * i, shade(PAINT, .8), 0, x, z, -.25 * (1 if x > 0 else -1))
+MARBLE = 0xd6cede
+def drum(k, r, h, y=0, r1=None, jag=0, seed=1, c=MARBLE, n=14):
+    """A piece of a fluted shaft. jag: how far its broken upper end goes up and down."""
+    r1 = r1 or r; a = np.arange(2 * n) * PI / n; f = np.where(np.arange(2 * n) % 2, .9, 1.); g = np.random.default_rng(seed)
+    top = y + h - jag * np.clip(.5 + .5 * np.sin(a + g.random() * 6) + g.uniform(-.25, .25, 2 * n), 0, 1)
+    A = np.stack([np.cos(a) * r * f, 0 * a + y, np.sin(a) * r * f], 1); B = np.stack([np.cos(a) * r1 * f, top, np.sin(a) * r1 * f], 1)
+    A2, B2 = np.roll(A, -1, 0), np.roll(B, -1, 0); V = np.stack([A, B, B2, A2], 1); m = V.mean(1); N = np.cross(B - A, A2 - A); N *= np.sign((N * (m * [1, 0, 1])).sum(1))[:, None]; N /= np.linalg.norm(N, axis=1)[:, None]
+    I = np.arange(len(a))[:, None] * 4; k.add('soil', V.reshape(-1, 3), np.repeat(N, 4, 0), np.concatenate([I + [0, 1, 2], I + [0, 2, 3]]), c, .9)
+    for P, up, d in ((B, 1, -.3 * jag), (A, -1, 0)):
+        V = np.concatenate([P, [P.mean(0) + [0, d, 0]]]); i = np.arange(len(a)); j = (i + 1) % len(a); F = np.stack([i, j, 0 * i + len(a)], 1); k.add('soil', V, [[0, up, 0]] * len(V), F[:, ::-1] if up > 0 else F, shade(c, .92), .9)
+def foot(k): k.lathe([(.95, 0), (.95, .2), (.84, .24), (.9, .34), (.76, .45)], 'soil', MARBLE, 0, 0, 0, 20, a=.9, crease=20)
+def head(k, y): k.lathe([(.68, 0), (.74, .08), (.7, .12), (.92, .3), (.95, .32), (.95, .5), (.01, .5)], 'soil', MARBLE, 0, y, 0, 20, a=.9, crease=20)
+def rubble(k, spots, seed=5):
+    for i, (x, z, s) in enumerate(spots):
+        with at(k, x, 0, z, ry=i * 1.9): lump(k, s, s * .5, s * .8, MARBLE, seed=seed + i, seg=8, moss=False)
+@prop('column')
+def column(k, w, h, d): foot(k); drum(k, .74, 2.1, .45, .71, seed=2); drum(k, .71, 2.16, 2.55, .66, seed=3, c=shade(MARBLE, .95)); head(k, 4.7)
+@prop('column_stub')
+def column_stub(k, w, h, d): foot(k); drum(k, .74, 1.95, .45, .71, jag=.75, seed=8); rubble(k, ((1.15, .3, .5), (-.6, 1.2, .38), (-1.05, -.7, .3)))
+@prop('column_fallen')
+def column_fallen(k, w, h, d):
+    """It broke into three pieces when it fell; the head is still on the last."""
+    for x, l, r, dy, t, s in ((3, 2.3, .75, 0, .05, 1), (.62, 1.75, .74, -.02, -.07, 2), (-1.2, 1.3, .72, -.03, .04, 3)):
+        with at(k, x, .74 + dy, 0, ry=t, rz=PI / 2): drum(k, r, l, 0, r - .02, jag=.28, seed=s, c=shade(MARBLE, 1 - .03 * s))
+    with at(k, -2.45, .75, 0, ry=.04, rz=PI / 2): k.lathe([(.01, 0), (.66, 0), (.7, .12), (.74, .3), (.75, .5), (.01, .5)], 'soil', MARBLE, 0, 0, 0, 20, a=.9, crease=20)
+    rubble(k, ((.75, .85, .4), (-1.3, -.85, .45), (2.2, -.8, .3)), 9)
+BONE = 0xc6c0d4
+@prop('skull')
+def skull(k, w, h, d):
+    k.box(1.4, 1.05, 1.5, 'plain', BONE, .6, .35, 0, b=.28, seg=9, a=.8); k.box(1.35, .5, 1, 'plain', BONE, -.65, .35, 0, b=.16, seg=9, a=.8); k.box(1.5, .24, .9, 'plain', shade(BONE, .85), -.5, 0, 0, b=.08, seg=9, a=.8)
+    for s in (-1, 1):
+        k.box(.34, .3, .08, 'plain', 0x1c1830, .22, .85, s * .72, b=0, a=.9); k.tube([(1, 1.2, s * .5), (1.5, 1.6, s * .75), (2.1, 1.7, s * .8)], [.15, .1, .02], 'plain', shade(BONE, .8), 6, a=.8)
+        for i in range(5): k.lathe([(.05, 0), (.005, -.2)], 'plain', 0xfffaea, -1.2 + i * .24, .4, s * .42, 4)
+@prop('ribs')
+def ribs(k, w, h, d):
+    k.tube([(-w / 2, 2.1, 0), (0, 2.18, 0), (w / 2, 2.1, 0)], [.1, .15, .1], 'plain', BONE, 6, a=.8)
+    for i in range(5):
+        x = -2.2 + i * 1.1; k.box(.16, .24, .16, 'plain', BONE, x, 2.1, 0, b=0, seg=3, a=.8)
+        for s in (-1, 1): k.tube([(x, 2.1, 0), (x, 1.98, s * .6), (x, 1.5, s * 1.08), (x, .8, s * 1.2), (x, 0, s * 1.1)], [.1, .1, .09, .08, .06], 'plain', BONE, 5, a=.8)
+
+
 SCALE = 1024
 def octa(n):
     n = n / np.maximum(np.abs(n).sum(1, keepdims=True), 1e-9); s = np.where(n >= 0, 1, -1); return np.round(np.where(n[:, 1:2] < 0, (1 - np.abs(n[:, [2, 0]])) * s[:, [0, 2]], n[:, [0, 2]]) * 127).astype(np.int8)

@@ -23,10 +23,10 @@ k = Kit(); stats = {}
 def count(): return sum(len(p[0]) for ps in k.parts.values() for p in ps)
 def track(name, fn):
     n = count(); fn(); stats[name] = stats.get(name, 0) + count() - n
-k.flat((-HX - 1, -.02, HZ + 1), (2 * HX + 2, 0, 0), (0, 0, -2 * HZ - 2), M['ground'], 0xffffff, .1)
+k.flat((-HX - 1, -.02, HZ + 1), (2 * HX + 2, 0, 0), (0, 0, -2 * HZ - 2), M['ground'], M.get('groundc', 0xffffff), .1)
 far = 260
 for x0, z0, w, d in ((-far, -far, 2 * far, far - HZ - 1), (-far, HZ + 1, 2 * far, far - HZ - 1), (-far, -HZ - 1, far - HX - 1, 2 * HZ + 2), (HX + 1, -HZ - 1, far - HX - 1, 2 * HZ + 2)):
-    k.flat((x0, -.04, z0 + d), (w, 0, 0), (0, 0, -d), M['outside'], 0xffffff, .03)
+    k.flat((x0, -.04, z0 + d), (w, 0, 0), (0, 0, -d), M['outside'], M.get('outsidec', 0xffffff), .03)
 for i, b in enumerate(M['boxes'] + M.get('models', [])):
     if not b['k']: continue
     k.rng = np.random.default_rng(i * 7 + 3); (x0, y0, z0), (x1, y1, z1) = b['min'], b['max']; o = dict(b, y=y0); fn = BOX[b['k']]
@@ -38,18 +38,23 @@ for i, d in enumerate(M['decor']):
 say('vertices', count(), 'flats', len(k.flats), sorted(stats.items(), key=lambda q: -q[1])[:16])
 
 # Drop rectangles completely buried in boxes.
-OPAQUE = [b for b in M['boxes'] if b['k'] in ('block', 'ground', 'lowwall', 'crate', 'crates', 'tarp', 'door')]
+OPAQUE = [b for b in M['boxes'] if b['k'] in ('block', 'ground', 'earth', 'lowwall', 'crate', 'crates', 'tarp', 'door')]
 BMIN = np.array([b['min'] for b in OPAQUE]); BMAX = np.array([b['max'] for b in OPAQUE])
 def buried(P, eps=.004, chunk=200000):
     """Which points lie inside a solid box."""
     lo, hi = P.min(0), P.max(0); sel = ((BMIN < hi) & (BMAX > lo)).all(1); r = np.zeros(len(P), bool)
-    for a, b in zip(BMIN[sel], BMAX[sel]): r |= ((P > a + eps) & (P < b - eps)).all(1)
+    for i in np.nonzero(sel)[0]:
+        q = ((P > BMIN[i] + eps) & (P < BMAX[i] - eps)).all(1); b = OPAQUE[i]
+        if q.any():
+            for x, z, c in b.get('cuts') or (): q &= x * P[:, 0] + z * P[:, 2] < c - eps
+            if (b.get('ramp') or ' ')[0] == 'd': _, l, h, x, z, s, t = b['ramp']; q &= P[:, 1] < l + (h - l) * np.clip((x * P[:, 0] + z * P[:, 2] - s) / (t - s), 0, 1) - eps
+        r |= q
     return r
 FL, STUCK = [], [f for f in k.flats if f['on'] is not None]
 for f in k.flats:
     if f['on'] is not None: continue
     f['n'] = np.cross(f['u'], f['v']); area = np.linalg.norm(f['n']); f['n'] /= area; f['lu'], f['lv'] = np.linalg.norm(f['u']), np.linalg.norm(f['v'])
-    a, b = np.meshgrid(np.linspace(.02, .98, 9), np.linspace(.02, .98, 9)); P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .02
+    a, b = np.meshgrid(np.linspace(.02, .98, 9), np.linspace(.02, .98, 9)); b = b * (1 - a) if f['tri'] else b; P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .02
     if not buried(P).all(): FL.append(f)
 say('kept flats', len(FL))
 
@@ -72,9 +77,13 @@ for _ in range(14):
     if pack(mid): lo = mid
     else: hi = mid
 SPOT = pack(lo); say('texels per metre', round(lo, 2))
+def along(f, P):
+    """How far points lie along the two sides of a flat, which need not be square to each other."""
+    u, v = f['u'], f['v']; q = P - f['o']; uu, vv, uv = u @ u, v @ v, u @ v; qu, qv = q @ u, q @ v; det = uu * vv - uv * uv; return (qu * vv - qv * uv) / det, (qv * uu - qu * uv) / det
+def ends(f): return np.array([f['o'], f['o'] + f['u'], f['o'] + f['v']] if f['tri'] else [f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']])
 def luv(f, i, P):
     """Lightmap coordinates of world points on a rectangle."""
-    x, y, w, h, rot = SPOT[i]; q = P - f['o']; a = q @ f['u'] / f['lu'] ** 2; b = q @ f['v'] / f['lv'] ** 2
+    x, y, w, h, rot = SPOT[i]; a, b = along(f, P)
     if rot: a, b = b, a
     return np.stack([(x + a * w) / SIZE, (y + b * h) / SIZE], -1)
 
@@ -87,12 +96,12 @@ class Bag:
 FLAT, PART = {}, {}
 QUAD = np.array([[0, 1, 2], [0, 2, 3]])
 for i, f in enumerate(FL):
-    P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(f['n'], (4, 1)), planar(P, f['n'], f['mat']) if f['uv'] is None else np.array(f['uv'], float), np.tile([*f['c'], .6], (4, 1)), luv(f, i, P), QUAD)
+    P = ends(f); n = len(P); FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(f['n'], (n, 1)), planar(P, f['n'], f['mat']) if f['uv'] is None else np.array(f['uv'], float), np.tile([*f['c'], .6], (n, 1)), luv(f, i, P), QUAD[:n - 2])
 HOST = {id(f): i for i, f in enumerate(FL)}
 for f in STUCK:  # pictures on a wall share its light
     i = HOST.get(id(f['on']))
     if i is None: continue
-    g = FL[i]; P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); Q = g['o'] + sum(np.clip((P - g['o']) @ g[a] / g[l] ** 2, 0, 1)[:, None] * g[a] for a, l in (('u', 'lu'), ('v', 'lv')))
+    g = FL[i]; P = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); Q = g['o'] + sum(np.clip(t, 0, 1)[:, None] * g[a] for a, t in zip('uv', along(g, P)))
     FLAT.setdefault(f['mat'], Bag()).put(P, np.tile(g['n'], (4, 1)), planar(P, g['n'], f['mat']) if f['uv'] is None else np.array(f['uv'], float), np.tile([*f['c'], .6], (4, 1)), luv(g, i, Q), QUAD)
 FAR = {}
 for mat, ps in k.parts.items():
@@ -128,7 +137,7 @@ def mesh(name, P, F, col, mat, uv=None):
 albedo = lambda m, c: lin(c[:, :3]) * MEAN.get(m, 1)
 P, F, C, U = [], [], [], []; n = 0
 for i, f in enumerate(FL):
-    p = np.array([f['o'], f['o'] + f['u'], f['o'] + f['u'] + f['v'], f['o'] + f['v']]); P.append(p); U.append(luv(f, i, p)); F.append(np.arange(4)[None] + n); n += 4; C.append(np.tile(lin(f['c']) * MEAN.get(f['mat'], 1), (4, 1)))
+    p = ends(f); P.append(p); U.append(luv(f, i, p)); F.append(QUAD[:len(p) - 2] + n); n += len(p); C.append(np.tile(lin(f['c']) * MEAN.get(f['mat'], 1), (len(p), 1)))
 flats = mesh('flats', np.concatenate(P), np.concatenate(F), np.concatenate(C), SOLID, np.concatenate(U))
 for m, q in [*PART.items(), *FAR.items()]:
     if m == 'glass': continue
@@ -189,7 +198,7 @@ FINAL = np.zeros((SIZE, SIZE, 3), np.float32)
 for i, f in enumerate(FL):
     x, y, w, h, rot = SPOT[i]; T = LM[y:y + h, x:x + w]; a, b = np.meshgrid((np.arange(w) + .5) / w, (np.arange(h) + .5) / h)
     if rot: a, b = b, a
-    P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .03; ok = ~buried(P).reshape(h, w); T = blur(fill(T, ok), .8)
+    P = f['o'] + a.reshape(-1, 1) * f['u'] + b.reshape(-1, 1) * f['v'] + f['n'] * .03; ok = (~buried(P) & (not f['tri'] or a.ravel() + b.ravel() < 1)).reshape(h, w); T = blur(fill(T, ok), .8)
     FINAL[y - PAD:y + h + PAD, x - PAD:x + w + PAD] = np.pad(T, ((PAD, PAD), (PAD, PAD), (0, 0)), 'edge')
 enc = lambda A: np.round(np.clip(A / RANGE, 0, 1) ** (1 / GAMMA) * 255).astype(np.uint8)
 save(f'{OUT}/{ID}_light.webp', enc(FINAL) / 255, 88); say('lightmap', os.path.getsize(f'{OUT}/{ID}_light.webp') // 1024, 'KB, mean', FINAL[FINAL > 0].mean().round(3))
@@ -200,7 +209,8 @@ def quads(P, N):
     V = np.stack([P - X * r - Y * r, P + X * r - Y * r, P + X * r + Y * r, P - X * r + Y * r], 1).reshape(-1, 3); px = np.stack([np.arange(n) % w, np.arange(n) // w], 1); U = np.stack([px + [0, 0], px + [1, 0], px + [1, 1], px + [0, 1]], 1).reshape(-1, 2) / [w, h]
     ob = mesh('quads', V, np.arange(4 * n).reshape(-1, 4), np.full((4 * n, 3), .8), SOLID, U); ob.visible_diffuse = ob.visible_shadow = ob.visible_camera = ob.visible_glossy = ob.visible_transmission = False
     A = bake(ob, w, h, 96 if QUICK else 512).reshape(-1, 3)[:n]; bpy.data.objects.remove(ob); return A
-ALL = [q for d in (PART, FAR) for m, q in d.items() if m != 'glow']; P = np.concatenate([q[0] + q[1] * .025 for q in ALL]); N = np.concatenate([q[1] for q in ALL]); A = quads(P, N); bad = buried(P, .01); i = 0
+ALL = [q for d in (PART, FAR) for m, q in d.items() if m != 'glow']; i = 0
+if ALL: P = np.concatenate([q[0] + q[1] * .025 for q in ALL]); N = np.concatenate([q[1] for q in ALL]); A = quads(P, N); bad = buried(P, .01)
 for q in ALL:
     n = len(q[0]); a = A[i:i + n].astype(float); b = bad[i:i + n] | (a.max(1) < 1e-4); F = q[5]
     for _ in range(3):  # hidden corners borrow from their neighbours

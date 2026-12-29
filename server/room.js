@@ -10,6 +10,7 @@ import { newBrain, thinkBot } from './bots.js';
 import { broken, stepEnt } from './field.js';
 import { againSkill, landed, startSkill } from './skills.js';
 import { conducts, exposed, felled, guarded, struck, used } from './combo.js';
+import { scald } from './fountain.js';
 import { aftermath, arc, smoulder, strain } from './status.js';
 import { charge, charged, plantOrbs, rewarded } from './charge.js';
 import { reign, risen } from './ultimate.js';
@@ -740,6 +741,7 @@ export class Room {
       if (!p.alive) { if (now >= p.respawnAt) this.spawn(p, now); continue; }
       if (p.brain) { this.settleReload(p, now); if (!this.cheat.freeze && !p.exe) thinkBot(this, p, now); }
       smoulder(this, p, now);
+      if (p.alive) scald(this, p, now);
       if (!p.alive) continue;
       reign(this, p, now);
       this.regen(p, now);

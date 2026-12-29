@@ -5,7 +5,7 @@ import { css, el } from '../core/dom';
 import { icon } from './icons';
 import { MapView } from './minimap';
 
-export const causeName = (w: string) => WEAPONS[w]?.name ?? ({ nade: 'Lựu đạn', execute: 'Kết liễu' }[w] ?? skillName(w));
+export const causeName = (w: string) => WEAPONS[w]?.name ?? ({ nade: 'Lựu đạn', execute: 'Kết liễu', fountain: 'Suối nhà địch' }[w] ?? skillName(w));
 /** What the player suffers from right now, in words. */
 const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Tối mắt', lock: 'Súng bị khoá', burn: 'Đang cháy', snare: 'Bị giữ chân', bound: 'Bị trói', frail: 'Dễ tổn thương', reel: 'Chao đảo', charged: 'Nhiễm điện', cold: 'Nhiễm lạnh' };
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BOXES, topAt } from '../../shared/map.js';
+import { BOXES, bottomAt, clear, topAt, type Box } from '../../shared/map.js';
 import { Growths } from './growths';
 import { Marks } from './marks';
 import { Pieces } from './pieces';
@@ -17,17 +17,33 @@ interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: n
 export function normalAt(p: V3, reach = 0.03): THREE.Vector3 {
   const n = new THREE.Vector3(0, 1, 0);
   let best = p[1] < reach ? p[1] : reach;
-  for (const b of BOXES) for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
-    const slope = i === 1 && s > 0 ? b.ramp : undefined;
-    const off = Math.abs(p[i] - (slope ? topAt(b, p[0], p[2]) : s < 0 ? b.min[i] : b.max[i]));
-    if (off >= best || ![0, 1, 2].every((j) => j === i || (p[j] >= b.min[j] - 0.03 && p[j] <= b.max[j] + 0.03))) continue;
-    best = off;
-    n.set(0, 0, 0).setComponent(i, s);
-    if (!slope) continue;
-    const j = slope[0] === 'x' ? 0 : 2;
-    n.setComponent(j, (slope[1] - slope[2]) / (b.max[j] - b.min[j])).normalize();
+  for (const b of BOXES) {
+    if (b.cuts || b.ramp?.[0] === 'd') { best = slanted(b, p, best, n); continue; }
+    for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
+      const slope = i === 1 && s > 0 ? b.ramp : undefined;
+      const off = Math.abs(p[i] - (slope ? topAt(b, p[0], p[2]) : s < 0 ? b.min[i] : b.max[i]));
+      if (off >= best || ![0, 1, 2].every((j) => j === i || (p[j] >= b.min[j] - 0.03 && p[j] <= b.max[j] + 0.03))) continue;
+      best = off;
+      n.set(0, 0, 0).setComponent(i, s);
+      if (!slope) continue;
+      const j = slope[0] === 'x' ? 0 : 2;
+      n.setComponent(j, (slope[1] - slope[2]) / (b.max[j] - b.min[j])).normalize();
+    }
   }
   return n;
+}
+/** The same for a box with slanting sides or a slanting slope; writes to n and returns how far the face is. */
+function slanted(b: Box, p: V3, best: number, n: THREE.Vector3) {
+  const under = bottomAt(b, p[0], p[2]), v = b.vault, j = v ? (v[1] - v[0]) / (v[5] - v[4]) : 0;
+  if (clear(b, p[0], p[2], 0.03) || p[1] < under - 0.03 || p[1] > topAt(b, p[0], p[2]) + 0.03) return best;
+  const face = (off: number, x: number, y: number, z: number) => { if (Math.abs(off) < best) { best = Math.abs(off); n.set(x, y, z).normalize(); } };
+  const [, lo, hi, a, c, from, to] = (b.ramp ?? []) as number[], k = b.ramp ? (lo - hi) / (to - from) : 0;
+  face(p[1] - topAt(b, p[0], p[2]), k ? a * k : 0, 1, k ? c * k : 0);
+  face(p[1] - under, v ? v[2] * j : 0, -1, v ? v[3] * j : 0);
+  face(p[0] - b.min[0], -1, 0, 0); face(p[0] - b.max[0], 1, 0, 0);
+  face(p[2] - b.min[2], 0, 0, -1); face(p[2] - b.max[2], 0, 0, 1);
+  for (const [x, z, d] of b.cuts ?? []) face(x * p[0] + z * p[2] - d, x, 0, z);
+  return best;
 }
 
 export class Fx {

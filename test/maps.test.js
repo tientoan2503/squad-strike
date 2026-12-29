@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../shared/maps.js';
-import { overlaps, useMap } from '../shared/map.js';
+import { overlaps, raySolid, useMap } from '../shared/map.js';
 import { placeAt } from '../shared/maps/carve.js';
+import { inArea } from '../shared/maps/terrain.js';
 import { coverage, findPath } from '../server/bots.js';
 
 for (const map of Object.values(MAPS)) test(`${map.id}: nobody spawns inside something or in mid-air`, () => {
@@ -25,10 +26,17 @@ for (const map of Object.values(MAPS)) {
     useMap(map.id);
     const spots = coverage();
     for (const p of map.places.filter((q) => !q.hop)) for (const r of p.r) {
-      assert.ok(spots.some((s) => s.x >= r[0] && s.x <= r[2] && s.z >= r[1] && s.z <= r[3] && s.y > p.y - 0.1), `${p.n} ${r}`);
+      assert.ok(spots.some((s) => (!p.o || inArea(p, s.x, s.z)) && s.x >= r[0] && s.x <= r[2] && s.z >= r[1] && s.z <= r[3] && s.y > p.y - 0.1), `${p.n} ${r}`);
     }
   });
-  test(`${map.id}: red needs 70 to 140 m to a site, blue is there first`, () => {
+  if (map.even) test(`${map.id}: either team is as far from its den as the other from theirs`, () => {
+    useMap(map.id);
+    const least = (team, { r, y }) => Math.min(...map.spawns[team].map((s) => walk(s, { x: (r[0] + r[2]) / 2, y, z: (r[1] + r[3]) / 2 }))), [a, b] = map.sites;
+    const near = [least('red', a), least('blue', b)], far = [least('red', b), least('blue', a)];
+    assert.ok(Math.abs(near[0] - near[1]) < 4 && Math.abs(far[0] - far[1]) < 4, `${near} and ${far}`);
+    assert.ok(near[0] > 40 && far[0] < 150, `${near[0]} to ${far[0]} m`);
+  });
+  else test(`${map.id}: red needs 70 to 140 m to a site, blue is there first`, () => {
     useMap(map.id);
     for (const { n, r, y } of map.sites) {
       const site = { x: (r[0] + r[2]) / 2, y, z: (r[1] + r[3]) / 2 };
@@ -41,15 +49,8 @@ for (const map of Object.values(MAPS)) {
 
 /** Whether a straight line between two points misses every box. */
 function sees(map, a, b) {
-  const from = [a.x, a.y + 1.6, a.z], step = [b.x - a.x, b.y - a.y, b.z - a.z];
-  return !map.boxes.some(({ min, max }) => {
-    let near = 0, far = 1;
-    for (let i = 0; i < 3; i++) {
-      const p = (min[i] - from[i]) / step[i], q = (max[i] - from[i]) / step[i];
-      if (step[i] === 0) { if (from[i] < min[i] || from[i] > max[i]) return false; } else { near = Math.max(near, Math.min(p, q)); far = Math.min(far, Math.max(p, q)); }
-    }
-    return near < far;
-  });
+  const from = [a.x, a.y + 1.6, a.z], step = [b.x - a.x, b.y - a.y, b.z - a.z], far = Math.hypot(...step), d = step.map((v) => v / far);
+  return !map.boxes.some((q) => raySolid(from, d, q) < far);
 }
 
 for (const map of Object.values(MAPS)) test(`${map.id}: the two bases do not see each other`, () => {

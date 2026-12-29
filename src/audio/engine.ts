@@ -13,7 +13,7 @@ export interface Reach { ref: number; range: number; late?: boolean; wet?: numbe
 const SPEED_OF_SOUND = 343;
 /** Per map: how long its echo lasts (s), how dark the echo's tail turns (Hz), how loud the echo is. */
 const ROOMS: Record<string, [number, number, number]> = {
-  dunes: [1.1, 3400, 0.42], toscana: [1.4, 3000, 0.5], medina: [1.4, 3200, 0.52], lagoon: [1.3, 3600, 0.48], cloister: [1.8, 2800, 0.55],
+  dunes: [1.1, 3400, 0.42], toscana: [1.4, 3000, 0.5], medina: [1.4, 3200, 0.52], lagoon: [1.3, 3600, 0.48], cloister: [1.8, 2800, 0.55], rift: [1.2, 3000, 0.42],
 };
 export const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 
