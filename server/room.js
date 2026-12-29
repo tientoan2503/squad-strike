@@ -349,7 +349,7 @@ export class Room {
     p.budget -= dist;
     p.x = x; p.y = y; p.z = z;
     p.yaw = yaw; p.pitch = Math.max(-1.55, Math.min(1.55, pitch));
-    p.f = m.f & (F.MOVING | F.CROUCH | F.ADS | F.AIR | F.SPRINT | F.SLIDE);
+    p.f = m.f & (F.MOVING | F.CROUCH | F.ADS | F.AIR | F.SPRINT | F.SLIDE | F.LEFT);
     if ((m.w === 0 || m.w === 1) && m.w !== p.w) { p.w = m.w; p.reloadUntil = 0; }
   }
 
@@ -749,7 +749,7 @@ export class Room {
     for (const p of this.players.values()) {
       if (!p.alive) continue;
       const power = ['storm', 'pierce', 'feather', 'warcry', 'bulwark'].some((k) => this.has(p, k, now));
-      p.f = (p.f & 127 & ~F.CLOAK) | (this.has(p, 'phase', now) ? F.CLOAK : 0) | (p.pilot ? F.AWAY : 0) | (this.conjured(p, now) ? F.CONJURED : 0) | (this.has(p, 'ward', now) ? F.WARD : 0) | (power ? F.POWER : 0) | (p.armor > 0 && now < p.armorUntil ? F.ARMOR : 0)
+      p.f = (p.f & (127 | F.LEFT) & ~F.CLOAK) | (this.has(p, 'phase', now) ? F.CLOAK : 0) | (p.pilot ? F.AWAY : 0) | (this.conjured(p, now) ? F.CONJURED : 0) | (this.has(p, 'ward', now) ? F.WARD : 0) | (power ? F.POWER : 0) | (p.armor > 0 && now < p.armorUntil ? F.ARMOR : 0)
         | SHOWN.reduce((f, [k, bit]) => (this.under(p, k, now) ? f | bit : f), 0);
       p.hist.push({ t: now, x: p.x, y: p.y, z: p.z, yaw: p.yaw, f: p.f });
       if (p.hist.length > 20) p.hist.shift();

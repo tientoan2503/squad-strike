@@ -1,5 +1,6 @@
 // Outlines shared by the character viewer and the in-match debug panel.
 import * as THREE from 'three';
+import { F } from '../shared/config.js';
 import { bodyOf } from '../shared/hit.js';
 
 export const COLOR: Record<string, number> = { head: 0xff4a3d, chest: 0xf0b429, belly: 0xffe08a, arm: 0x3ec1ff, leg: 0x5fe08a };
@@ -28,6 +29,7 @@ export function hitboxes() {
   /** Shows the zones of an agent in the state given by flags `f`. */
   const pose = (agent: string, f: number) => {
     const b = bodyOf(agent, f);
+    group.scale.x = f & F.LEFT ? -1 : 1;
     if (b === shown) return;
     shown = b;
     group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) { o.geometry.dispose(); o.material.dispose(); } });

@@ -38,15 +38,17 @@ Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc)
 | Phím | Việc |
 | --- | --- |
 | W A S D, chuột | Di chuyển, ngắm |
-| Shift, Space | Chạy nhanh, nhảy |
-| Ctrl hoặc Z | Ngồi, bấm lúc đang chạy nhanh thì trượt |
-| Chuột trái, chuột phải | Bắn; giữ để ngắm, thả ra để thôi. Súng nào cũng ngắm được, riêng súng chính của Strix và Falcon có ống ngắm phóng to |
+| Shift, Space | Chạy nhanh (lúc chạy nhanh không bắn được, thả Shift, ngắm hoặc trượt thì bắn được), nhảy |
+| Ctrl hoặc Z | Ngồi, bấm lúc đang chạy nhanh thì trượt, vừa trượt vừa bắn được |
+| Chuột trái, chuột phải | Bắn; giữ để ngắm, thả ra để thôi. Súng nào cũng ngắm được và vẫn ngắm trong lúc nạp đạn (trừ súng có ống ngắm, hạ xuống rồi tự đưa lên lại). Riêng súng chính của Strix và Falcon có ống ngắm phóng to |
 | R, 1, 2, con lăn | Nạp đạn, đổi súng |
 | C, Q, E | Ba kỹ năng, E là kỹ năng đặc trưng |
 | X | Chiêu cuối, khi thanh nạp đầy |
 | G | Lựu đạn |
 | Chuột trái, chuột phải khi đang cầm kỹ năng hay lựu đạn | Dùng, cất đi. Với thứ ném hoặc đặt ra xa, game hiện đường bay và vòng rơi; bấm lại phím kỹ năng cũng cất đi |
 | M | Mở, đóng bản đồ: tên khu vực, đồng đội, điểm A và B |
+| P | Đổi giữa góc nhìn thứ nhất và thứ ba (sau vai), game nhớ cho lần sau. Đạn và kỹ năng đi tới chỗ tâm ngắm chỉ; dấu X đỏ là chỗ đạn bị vật gần chắn lại. Ngắm bằng ống ngắm thì tự vào góc nhìn thứ nhất. Khi xem đồng đội luôn là góc nhìn thứ ba |
+| Caps Lock | Chuyển súng sang vai trái, vai phải (góc nhìn thứ nhất và thứ ba); mất nửa giây, lúc đó chưa bắn được |
 | Tab, Esc | Bảng điểm, tạm dừng |
 
 Trong phòng, game chặn các phím tắt của trình duyệt như Ctrl + R (tải lại), Ctrl + S. Riêng Ctrl + W (đóng tab), Ctrl + T, Ctrl + N thì trình duyệt chỉ nhường khi chơi toàn màn hình trên Chrome hoặc Edge: tick **Tự vào toàn màn hình khi chơi** ở màn hình tạm dừng, hoặc dùng Z để ngồi.

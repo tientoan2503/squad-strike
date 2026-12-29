@@ -19,8 +19,11 @@
     <h2>Tư thế</h2><div class="list" id="stances"></div>
     <div id="stand" role="group" aria-labelledby="standOf"><p id="standOf" class="quiet"></p><div id="ways"></div><p id="stood" class="quiet" role="status"></p></div>
     <h2>Động tác</h2><div class="list" id="moves"></div>
+  </div>
+  <div class="scroll" id="toEyes" role="tabpanel" aria-label="Góc nhìn">
     <h2>Góc nhìn thứ nhất</h2><div class="list" id="views"></div>
-    <h2>Tung skill</h2><div class="list" id="casts"></div>
+    <h2>Góc nhìn thứ nhất, tung skill</h2><div class="list" id="casts"></div>
+    <h2>Góc nhìn thứ ba</h2><div class="list" id="thirds"></div>
   </div>
   <div class="scroll" id="toView" role="tabpanel" aria-label="Chỉ xem">
     <h2>Nhìn từ</h2><div class="list" id="from"></div>
@@ -47,6 +50,7 @@
     <label id="stepping" class="in field" hidden>Khi đang <select id="doing"></select></label>
     <p id="hint" class="in">Kéo để xoay, cuộn để phóng to, chuột phải để dời</p>
     <div id="frame" class="in"><span id="aim"></span></div>
+    <span id="dot" aria-hidden="true"></span>
     <details id="show" class="out"><summary class="go">Hiển thị</summary><div><div id="shows"></div><div id="looks"></div></div></details>
   </div>
   <div id="play">
@@ -54,6 +58,7 @@
     <label>Tốc độ phát <input id="rate" type="range" min="0.05" max="1.5" step="0.05" value="1"></label>
     <label class="in">Phóng to <input id="zoom" type="range" min="-1.5" max="2.5" step="0.01" value="0"></label>
     <button id="whole" class="in">Về góc trong game</button>
+    <button id="swap" aria-pressed="false">Vai trái (Caps Lock)</button>
     <label class="out">Ngẩng, cúi <input id="pitch" type="range" min="-1.4" max="1.4" step="0.01" value="0"></label>
   </div>
 </main>
@@ -65,6 +70,16 @@
     <h2>Lưu vào game</h2>
     <div class="two"><button id="mine"></button><button id="everyone">Áp dụng cho tất cả</button></div>
     <details class="more"><summary>Chép số, quay lại số cũ</summary><div><select id="copy" aria-label="Chép số từ chỗ khác"></select><button id="undo"></button><button id="first"></button><button id="common">Dùng lại số chung</button></div></details>
+  </div>
+</section>
+<section id="seats" class="side" aria-labelledby="seatWhat">
+  <div class="title"><h2 id="seatWhat"></h2><p class="quiet">Dùng chung cho mọi nhân vật, tính bằng mét từ mắt.</p></div>
+  <div class="scroll"><div id="seatTune"></div><p id="seatNote" class="quiet"></p></div>
+  <div class="foot">
+    <p id="seatSaved" class="quiet" role="status"></p>
+    <h2>Lưu vào game</h2>
+    <button id="seatSave">Lưu cả ba góc</button>
+    <details class="more"><summary>Quay lại số cũ</summary><div><button id="seatUndo">Bỏ mọi thay đổi ở đây</button><button id="seatFirst">Đưa tất cả về số gốc</button></div></details>
   </div>
 </section>
 <section id="hits" class="side" aria-labelledby="zoneWhat">

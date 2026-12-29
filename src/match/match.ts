@@ -4,7 +4,7 @@ import { rayPlayer, rayWire } from '../../shared/hit.js';
 import { sound } from '../audio';
 import { SKILLS, actionOf, label, type Action } from '../core/keys';
 import { AGENTS, BLIZZARD, COMBO, CONJURED, DRUM, F, FOE, MOVE, ORB, OWN, PLAYER, PROJ, QUAKE, SHIELD, SLAM, STRIKE, TARGETS, THORNS, ULT, WEAPONS, boost, nadeCount, skillName, spare, stock } from '../core/defs';
-import { load } from '../core/store';
+import { load, save } from '../core/store';
 import { AURAS, appear, arc, beat, bond, burst, cast, dart, drift, heard, lunge, mend, pulse, raise, rally, reborn, saved, settle, sprawl, swap, taken, tremble } from '../effects/casts';
 import { Fx } from '../effects/fx';
 import type { Hud, Tag } from '../ui/hud';
@@ -19,6 +19,7 @@ import { recoilOf, spreadOf } from '../weapons/gunplay';
 import { CASTS, ViewModel } from '../weapons/viewmodel';
 import { newProbe, type World } from '../world/world';
 import { Drone } from './drone';
+import { FOV, SEATS, WATCHING, seat, type Place } from './shoulder';
 
 export interface Player { id: number; name: string; agent: string; next: string; team: string; bot: boolean; alive: boolean; locked: boolean; k: number; d: number; a: number;
   /** 1 while the ultimate is ready. */
@@ -28,7 +29,6 @@ export interface RoomInfo { code: string; mode: string; map: string; phase: stri
 
 /** Others are drawn slightly in the past. The delay grows when updates arrive late. */
 const INTERP = { min: 100, max: 350 };
-const FOV = 74;
 /** Good effects shown above the skills. */
 const GOOD = ['adrenaline', 'edge', 'storm', 'warcry', 'pierce', 'bulwark', 'phase', 'feather', 'drum', 'echo', 'heal', 'ward'];
 const BAD = ['blind', 'lock', 'snare', 'bound', 'daze', 'dark', 'frail', 'reel', 'charged', 'burn', 'cold', 'slow'];
@@ -88,7 +88,7 @@ export class Match {
   /** How far the camera still trails behind a step the feet have taken. */
   private stepLag = 0;
   private ads = 0; private sprint = 0; private crouched = false; private ground = true;
-  private slideT = 0; private dashT = 0;
+  private slideT = 0; private dashT = 0; private sprinting = false;
   /** Falcon: until when the second press works, and whether he is shooting along. */
   private wing = 0; private soaring = false;
   private pull: { to: THREE.Vector3; until: number; stuck: number } | null = null;
@@ -112,6 +112,16 @@ export class Match {
   /** Who a dead player is looking at: 0 for nobody. */
   private watched = 0; private respawnAt = 0; private diedAt = 0;
   private lookX = 0; private lookY = 0;
+  /** Whether the player looks over their own shoulder, and the figure they then see. */
+  private third = load('ss.view') === '3'; private figure: Soldier | null = null;
+  /** How far the camera is behind and beside whoever it follows; walls push it in at once, and it comes back slowly. */
+  private arm = { back: 0, side: 0, up: 0 };
+  /** The shoulder the player wants the gun at, and with it the camera: 1 right, -1 left. */
+  private hand = 1;
+  /** Whether a dead player looks over the other shoulder than the one the team mate has the gun at. */
+  private across = 1;
+  /** The team mate being watched as the camera sees them: the same way, without the shaking of their hands. */
+  private seen = { id: 0, p: V(), yaw: 0, pitch: 0 };
   private time = 0; private gloom = 0; private shade = 0;
   /** How blind somebody else's snow storm makes the player, 0..1. */
   private snowed = 0;
@@ -151,7 +161,41 @@ export class Match {
   private eyePos() { return V(this.p.x, this.p.y + this.eye, this.p.z); }
   private get aimPitch() { return Math.max(-1.52, Math.min(1.52, this.pitch + this.rec.y)); }
   private get aimYaw() { return this.yaw + this.rec.x; }
-  private forward() { return V(0, 0, -1).applyEuler(new THREE.Euler(this.aimPitch, this.aimYaw, 0, 'YXZ')); }
+  private get outside() { return this.third && this.alive && !this.drone; }
+  /** The way shots and skills go: along the view, or from the eyes to what the crosshair of the camera behind the shoulder is on. */
+  private forward() {
+    const d = V(0, 0, -1).applyEuler(new THREE.Euler(this.aimPitch, this.aimYaw, 0, 'YXZ'));
+    if (!this.outside || this.arm.back < 0.05) return d;
+    const eye = this.eyePos(), cam = this.shoulder();
+    // What is beside or behind the player does not count.
+    const from = cam.addScaledVector(d, Math.max(0, eye.clone().sub(cam).dot(d))), [x, y, z] = this.trace(from, arr(d));
+    const to = V(x, y, z).sub(from), far = Math.max(1.5, to.length());
+    return from.addScaledVector(d, far).sub(eye).normalize();
+  }
+  /** Where the camera behind the shoulder is. */
+  private shoulder() { return this.seat(this.eyePos().setY(this.p.y + this.eye - this.stepLag), this.aimYaw, this.aimPitch); }
+  private seat(at: THREE.Vector3, yaw: number, pitch: number) { return seat(this.arm, at, yaw, pitch); }
+  /** Moves the camera out to its place, as far as the walls let it. */
+  private reachOut(at: THREE.Vector3, yaw: number, pitch: number, { back, side, up }: Place, dt: number) {
+    const o = arr(at), c = Math.cos(yaw), s = Math.sin(yaw), h = Math.cos(pitch), ease = 1 - Math.exp(-7 * dt), { arm } = this;
+    arm.side += (side - arm.side) * ease;
+    // Changing shoulders the camera passes behind the head, so the wall that counts is the one on the side where it is.
+    const w = Math.sign(arm.side) || 1, free = Math.max(0, rayWorld(o, [c * w, 0, -s * w], Math.abs(arm.side) + 0.3) - 0.25);
+    if (arm.side * w > free) arm.side = free * w;
+    arm.up = Math.min(arm.up + (up - arm.up) * ease, Math.max(0, rayWorld(o, [0, 1, 0], 2) - 0.25));
+    let most = back;
+    // Four corners, so that no wall cuts into the picture.
+    for (const [u, v] of [[-0.16, -0.1], [0.16, -0.1], [-0.16, 0.14], [0.16, 0.14]]) most = Math.min(most, rayWorld([o[0] + c * (arm.side + u), o[1] + arm.up + v, o[2] - s * (arm.side + u)], [s * h, -Math.sin(pitch), c * h], back + 0.3) - 0.2);
+    arm.back = Math.min(Math.max(0, most), arm.back + (back - arm.back) * ease);
+  }
+  private over(p: Place, k: number): Place { return { ...p, side: p.side * k }; }
+  private turnView() {
+    this.third = !this.third;
+    save('ss.view', this.third ? '3' : '');
+    this.arm = { back: 0, side: 0, up: 0 };
+    this.hud.note(`Góc nhìn thứ ${this.third ? 'ba' : 'nhất'}, bấm ${label('view')} để đổi`);
+  }
+  private muzzle() { return this.outside && this.figure?.root.visible ? this.figure.muzzleWorld(V()) : this.vm.muzzleWorld(this.camera); }
 
   start() {
     this.stop();
@@ -168,6 +212,7 @@ export class Match {
     for (const r of this.remotes.values()) r.s.dispose();
     this.remotes.clear();
     this.dropCorpse();
+    this.dropFigure();
     this.back();
     this.letGo();
     this.snaps = [];
@@ -183,6 +228,7 @@ export class Match {
     this.pull = null;
     if (this.world.info) this.weather(null);
   }
+  private dropFigure() { this.figure?.dispose(); this.figure = null; }
   private dropCorpse() { this.corpse?.dispose(); this.corpse = null; }
   forget(id: number) { this.remotes.get(id)?.s.dispose(); this.remotes.delete(id); }
 
@@ -197,7 +243,9 @@ export class Match {
       if (a || e.ctrlKey || ['F1', 'Quote', 'Slash', 'AltLeft'].includes(e.code)) e.preventDefault();
       if (a && !e.repeat) this.act(a);
     });
-    addEventListener('keyup', (e) => this.rest(actionOf(e.code)));
+    // Macs report every second press of Caps Lock only as a key coming up.
+    const mac = /mac/i.test(navigator.platform);
+    addEventListener('keyup', (e) => { const a = actionOf(e.code); if (a && mac && e.code === 'CapsLock' && this.active && !this.paused) this.act(a); this.rest(a); });
     addEventListener('blur', () => { this.keys.clear(); this.fireHeld = this.aimHeld = false; this.letGo(); });
     canvas.addEventListener('mousedown', (e) => {
       if (!this.active || this.paused) return;
@@ -231,7 +279,9 @@ export class Match {
   private act(a: Action) {
     this.keys.add(a);
     if (a === 'map') this.hud.map.toggle();
-    if (!this.alive) return;
+    if (!this.alive) { if (a === 'shoulder') this.across = -this.across; return; }
+    if (a === 'shoulder' && !this.drone) { this.hand = -this.hand; sound.click(null, 1100); }
+    if (a === 'view' && !this.drone) this.turnView();
     const skill = SKILLS.indexOf(a as (typeof SKILLS)[number]);
     if (skill >= 0) this.press(skill);
     if (this.drone) return;
@@ -280,6 +330,7 @@ export class Match {
     this.sync(true);
     this.net.send({ t: 'reload' });
     this.vm.reload(ms);
+    this.figure?.startReload(ms);
     sound.reload(null, ms, this.wid);
   }
   private locked() {
@@ -638,6 +689,7 @@ export class Match {
     if (m.v === me) {
       this.alive = false;
       this.watched = 0;
+      this.across = 1;
       this.diedAt = performance.now();
       this.respawnAt = this.diedAt + m.respawn;
       this.buffs.clear();
@@ -725,7 +777,7 @@ export class Match {
   }
 
   /** hands: where the weapon of `by` is from now on, for lightning that stays tied to it. */
-  private impact(from: THREE.Vector3, e: number[], color?: number, w = '', by = this.me(), hands: () => V3 = () => arr(this.vm.muzzleWorld(this.camera))) {
+  private impact(from: THREE.Vector3, e: number[], color?: number, w = '', by = this.me(), hands: () => V3 = () => arr(this.muzzle())) {
     const p: V3 = [e[0], e[1], e[2]];
     if (w === 'beam') this.things.beam(by, hands, p); else if (w === 'blade') this.things.blade(arr(from), p); else this.fx.tracer(from, p, color);
     if (e[3] === 0) this.fx.impact(p, from);
@@ -757,6 +809,8 @@ export class Match {
   private shades() {
     const list = [];
     for (const r of this.remotes.values()) if (!r.dead && r.seen && !(r.f & F.CLOAK) && r.s.root.visible) list.push({ x: r.x, y: r.y, z: r.z, g: r.ground });
+    const { figure } = this;
+    if (figure?.root.visible && this.outside && !this.has('phase')) { const { x, y, z } = this.p; list.push({ x, y, z, g: y + 0.3 - rayWorld([x, y + 0.3, z], [0, -1, 0], 20) }); }
     this.fx.shade(list);
   }
 
@@ -783,10 +837,11 @@ export class Match {
     else if (this.crouched && !overlaps(this.p.x, this.p.y + 0.01, this.p.z, PLAYER.h)) this.crouched = false;
 
     const gun = WEAPONS[this.wid];
-    // Reloading, working the bolt or changing guns takes the sight off the eye only until that is done.
-    const aiming = this.aimHeld && !!(gun.scope || gun.sight) && !this.busy && !reloading && t >= this.boltAt && this.vm.ready && this.dashT <= 0 && !this.pull;
+    // Working the bolt or changing guns takes the sight off the eye only until that is done. So does reloading a gun with a scope, which would hide it all.
+    const aiming = this.aimHeld && !!(gun.scope || gun.sight) && !this.busy && !(reloading && gun.scope) && t >= this.boltAt && this.vm.ready && this.dashT <= 0 && !this.pull;
     this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-(gun.scope ? 11 : 16) * dt));
-    const sprinting = keys.has('sprint') && forward && moving && !slowed && !aiming && !this.crouched && !this.fireHeld && !reloading;
+    // The trigger does not end a sprint: whoever wants to shoot lets go of the key, aims or slides. Only a skill in the hand does.
+    const sprinting = this.sprinting = keys.has('sprint') && forward && moving && !slowed && !aiming && !this.crouched && !(this.fireHeld && this.held) && !reloading;
     this.sprint += ((sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-12 * dt));
 
     if (this.pull) this.reel(dt);
@@ -854,7 +909,7 @@ export class Match {
 
   private flags() {
     const moving = Math.hypot(this.v.x, this.v.z) > 0.4;
-    return (moving ? F.MOVING : 0) | (this.crouched && this.slideT <= 0 ? F.CROUCH : 0) | (this.ads > 0.5 || performance.now() - this.firedAt < READY ? F.ADS : 0) | (this.ground ? 0 : F.AIR) | (this.sprint > 0.5 ? F.SPRINT : 0) | (this.slideT > 0 ? F.SLIDE : 0);
+    return (moving ? F.MOVING : 0) | (this.vm.side.to < 0 ? F.LEFT : 0) | (this.crouched && this.slideT <= 0 ? F.CROUCH : 0) | (this.ads > 0.5 || performance.now() - this.firedAt < READY ? F.ADS : 0) | (this.ground ? 0 : F.AIR) | (this.sprint > 0.5 ? F.SPRINT : 0) | (this.slideT > 0 ? F.SLIDE : 0);
   }
   private sync(force: boolean) {
     const t = performance.now();
@@ -905,9 +960,10 @@ export class Match {
     this.net.send({ t: 'shoot', o: brief(arr(eye)), d: dirs.map(brief), at: Math.round(this.net.now() - this.interp), all: 1 });
     this.loaded = 0;
     this.vm.fire();
+    this.figure?.fire();
     sound.shot('blade', null);
     this.fx.shake = Math.max(this.fx.shake, 0.3);
-    const from = this.vm.muzzleWorld(this.camera);
+    const from = this.muzzle();
     for (const d of dirs) this.impact(from, this.trace(eye, d), undefined, 'blade');
   }
 
@@ -955,7 +1011,9 @@ export class Match {
     // A click that comes while the gun is still on its way up from sprinting counts once it is there.
     if (this.firePressed) this.pulledAt = t;
     const want = (w.auto && this.fireHeld) || t - this.pulledAt < 160;
-    if (!want || this.reloadAt || !this.vm.ready || this.dashT > 0 || this.pull || t < this.nextShot || t < this.boltAt || this.sprint > 0.55) return;
+    if (!want || this.reloadAt || !this.vm.ready || this.dashT > 0 || this.pull || t < this.nextShot || t < this.boltAt) return;
+    // No shots while sprinting, nor until the gun is up again after it. A slide is the exception, from its first moment.
+    if (this.slideT <= 0 && (this.sprinting || this.sprint > 0.55)) return;
     if (this.ill('lock')) { if (this.firePressed) this.locked(); return; }
     if (this.has('phase') || this.busy) { if (this.firePressed) this.away(); return; }
     if (special) { if (this.loaded <= 0) return; } else if (!conjured && this.ammo[this.slot] <= 0) { if (this.firePressed) sound.click(null, 3000); this.reload(); return; }
@@ -974,6 +1032,7 @@ export class Match {
     this.net.send({ t: 'shoot', o: brief(arr(eye)), d: dirs.map(brief), at: Math.round(this.net.now() - this.interp) });
 
     this.vm.fire();
+    this.figure?.fire();
     sound.shot(this.wid, null);
     this.firedAt = t;
     this.pulledAt = 0;
@@ -985,8 +1044,9 @@ export class Match {
       setTimeout(() => { if (this.alive && WEAPONS[this.wid]?.bolt && !this.reloadAt) { this.vm.bolt(ms); sound.bolt(null, ms); } }, 130);
     }
 
-    const muzzle = this.ads > 0.7 ? eye.clone().addScaledVector(fwd, 0.6).addScaledVector(up, -0.06) : this.vm.muzzleWorld(this.camera);
-    if (handling(this.wid).flash) { this.fx.light(arr(muzzle), 0xffb060, 12, 26); this.fx.wisp(muzzle, fwd); }
+    const muzzle = this.ads > 0.7 && !this.outside ? eye.clone().addScaledVector(fwd, 0.6).addScaledVector(up, -0.06) : this.muzzle();
+    if (this.outside && handling(this.wid).flash) this.fx.muzzle(muzzle, handling(this.wid).flash * 2);
+    else if (handling(this.wid).flash) { this.fx.light(arr(muzzle), 0xffb060, 12, 26); this.fx.wisp(muzzle, fwd); }
     for (const d of dirs) this.impact(muzzle, this.trace(eye, d, pierce), pierce ? 0x9f7bff : undefined, this.wid);
     if (!conjured && this.ammo[this.slot] === 0) setTimeout(() => { if (this.alive && this.ammo[this.slot] === 0) this.reload(); }, 250);
   }
@@ -1085,12 +1145,24 @@ export class Match {
       this.world.probe(this.p.x, this.p.y + 1.2, this.p.z, this.mine);
       this.mine.sun = this.sunny * Math.min(1.1, power / 4.4);
       this.vm.setLight(this.mine);
-      this.vm.update(dt, { ads: this.ads, sprint: this.sprint, speed: Math.hypot(this.v.x, this.v.z), ground: this.ground, lookX: this.lookX, lookY: this.lookY, vy: this.v.y, slide: this.slideT > 0 ? 1 : 0, stowed: !!this.held });
+      this.vm.update(dt, { ads: this.ads, sprint: this.sprint, speed: Math.hypot(this.v.x, this.v.z), ground: this.ground, lookX: this.lookX, lookY: this.lookY, vy: this.v.y, slide: this.slideT > 0 ? 1 : 0, stowed: !!this.held, left: this.hand < 0 });
       const { x, z } = this.v, sin = Math.sin(this.aimYaw), cos = Math.cos(this.aimYaw);
       const flags = this.flags() | (['storm', 'pierce', 'feather', 'warcry', 'bulwark'].some((k) => this.has(k)) ? F.POWER : 0) | (this.armor > 0 ? F.ARMOR : 0) | (this.ill('slow') ? F.SLOW : 0);
       this.own.look(this.mine, this.world.plain, this.has('phase'));
       this.own.update(dt, cam.position, this.p.y, this.aimYaw, this.aimPitch, { vz: -x * sin - z * cos, vx: -x * cos + z * sin, flags });
       if (scoped || this.drone) this.own.root.visible = false;
+      if (this.outside) {
+        // Through a scope one looks from the eyes, so the camera moves in while it comes up.
+        const { hip, aim } = SEATS, to = w.scope ? { back: 0, side: 0, up: 0 } : aim, mix = (n: keyof Place) => hip[n] + (to[n] - hip[n]) * this.ads;
+        const place = { back: mix('back'), side: mix('side'), up: mix('up') };
+        this.reachOut(cam.position, this.aimYaw, this.aimPitch, this.over(place, this.vm.side.to), dt);
+        if (scoped) this.arm = { back: 0, side: 0, up: 0 };
+        this.seat(cam.position, this.aimYaw, this.aimPitch);
+        this.own.root.visible = false;
+        this.pose(dt, { vz: -x * sin - z * cos, vx: -x * cos + z * sin, flags }, scoped || this.arm.back < Math.min(0.75, place.back * 0.65));
+        // With a wall at the back there is no room for the figure, but the gun is still to be seen.
+        this.vm.visible = !scoped && !this.figure!.root.visible;
+      } else if (this.figure) this.dropFigure();
       if (this.drone) {
         cam.position.copy(this.drone.eye());
         cam.rotation.set(this.pitch, this.yaw, this.drone.roll, 'YXZ');
@@ -1099,8 +1171,9 @@ export class Match {
     } else {
       this.vm.visible = false;
       this.own.root.visible = false;
-      this.deathCam();
-      fov = 58;
+      this.dropFigure();
+      this.deathCam(dt);
+      fov = WATCHING;
     }
     this.hud.scoped(scoped);
     const snap = scoped || cam.fov < 32;
@@ -1116,9 +1189,23 @@ export class Match {
     sound.listen(cam.position, cam.getWorldDirection(V()));
   }
 
+  /** The player's own figure, as the camera behind the shoulder sees it. away: too close to be anything but in the way. */
+  private pose(dt: number, how: { vx: number; vz: number; flags: number }, away: boolean) {
+    if (this.figure && this.figure.agent !== this.self.agent) this.dropFigure();
+    if (!this.figure) { this.figure = new Soldier(this.self.agent, OWN, { weapon: this.wid }); this.world.scene.add(this.figure.root); }
+    const f = this.figure;
+    f.root.position.set(this.p.x, this.p.y - this.stepLag, this.p.z);
+    f.root.rotation.y = this.aimYaw;
+    f.root.visible = !away;
+    f.setWeapon(this.wid);
+    f.setCloak(this.has('phase') ? 2 : 0);
+    f.setLight(this.world.probe(this.p.x, this.p.y + 1.1, this.p.z, this.light));
+    f.update(dt, { ...how, pitch: this.aimPitch });
+  }
+
   /** Fog and overlays: the map's own haze, plus smoke, snow, darkness and flashes around this player. */
   private weather(at: THREE.Vector3 | null) {
-    const { fog, info, scene } = this.world, f = info.light.fog, smoke = at ? this.things.smokeAt(at) : 0, storm = at ? this.things.snowAt(at) : { k: 0, mine: true }, snow = storm.k, dark = at ? this.gloom : 0, away = at ? this.shade : 0;
+    const { fog, info, scene } = this.world, f = info.light.fog, smoke = at ? Math.max(this.things.smokeAt(at), this.outside ? this.things.smokeAt(this.eyePos()) : 0) : 0, storm = at ? this.things.snowAt(at) : { k: 0, mine: true }, snow = storm.k, dark = at ? this.gloom : 0, away = at ? this.shade : 0;
     fog.color.setHex(f.color);
     fog.near = f.near;
     fog.far = f.far;
@@ -1140,17 +1227,25 @@ export class Match {
   private watchNext() { const list = this.mates(); this.watched = list[(list.indexOf(this.watched) + 1) % list.length] ?? 0; }
 
   /** Shows the body falling, then looks over the shoulder of a team mate. Never at an enemy. */
-  private deathCam() {
+  private deathCam(dt: number) {
     const cam = this.camera;
     let r = this.remotes.get(this.watched);
     if ((!r || r.dead) && performance.now() - this.diedAt > 2000) { this.watchNext(); r = this.remotes.get(this.watched); }
     let at: THREE.Vector3, from: THREE.Vector3;
     if (r && !r.dead) {
-      const way = V(0, 0, -1).applyEuler(new THREE.Euler(r.pitch * 0.7, r.yaw, 0, 'YXZ'));
-      at = V(r.x, r.y + (r.f & F.CROUCH ? 1.25 : 1.7), r.z);
-      from = at.clone().addScaledVector(way, -2.3).add(V(Math.cos(r.yaw) * 0.8, 0.15, -Math.sin(r.yaw) * 0.8));
-      cam.lookAt(cam.position.clone().add(way));
+      // The camera follows calmly: aim comes from the network in steps, and hands are never quite still.
+      const { seen } = this, shoulder = this.over(SEATS.watch, (r.f & F.LEFT ? -1 : 1) * this.across), k = (v: number) => 1 - Math.exp(-v * dt), to = V(r.x, r.y + (r.f & (F.CROUCH | F.SLIDE) ? 1.25 : 1.7), r.z);
+      if (seen.id !== this.watched || seen.p.distanceTo(to) > 4) { Object.assign(seen, { id: this.watched, yaw: r.yaw, pitch: r.pitch }); seen.p.copy(to); this.arm = shoulder; }
+      seen.p.set(seen.p.x + (to.x - seen.p.x) * k(16), seen.p.y + (to.y - seen.p.y) * k(9), seen.p.z + (to.z - seen.p.z) * k(16));
+      seen.yaw = lerpAngle(seen.yaw, r.yaw, k(6));
+      seen.pitch += (r.pitch * 0.7 - seen.pitch) * k(5);
+      this.reachOut(seen.p, seen.yaw, seen.pitch, shoulder, dt);
+      cam.position.copy(seen.p);
+      this.seat(cam.position, seen.yaw, seen.pitch);
+      cam.rotation.set(seen.pitch, seen.yaw, 0, 'YXZ');
+      return;
     } else {
+      this.seen.id = 0;
       at = this.corpse ? this.corpse.middle(V()) : V(this.p.x, this.p.y, this.p.z);
       at.y = Math.max(at.y, this.p.y) * 0.5 + (this.p.y + 0.7) * 0.5;
       from = V(this.p.x + Math.sin(this.yaw) * 3.2, this.p.y + 2.3, this.p.z + Math.cos(this.yaw) * 3.2);
@@ -1160,7 +1255,14 @@ export class Match {
     d.divideScalar(l);
     from.copy(at).addScaledVector(d, Math.max(0.6, Math.min(l, rayWorld(arr(at), arr(d), l) - 0.25)));
     cam.position.copy(from);
-    if (!r || r.dead) cam.lookAt(at);
+    cam.lookAt(at);
+  }
+
+  /** Where on the screen a wall right in front of the player stops the bullet that the crosshair promises further on. */
+  private shielded() {
+    if (this.arm.back < 0.05) return null;
+    const eye = this.eyePos(), hit = V(...(this.trace(eye, arr(this.forward())).slice(0, 3) as V3)), cam = this.camera, s = hit.clone().project(cam), x = s.x * innerWidth / 2, y = -s.y * innerHeight / 2;
+    return s.z < 1 && Math.hypot(x, y) > 14 ? { x, y } : null;
   }
 
   /** Standing by an orb takes it in; the server decides when it is done, this only shows how far it has got. */
@@ -1217,7 +1319,10 @@ export class Match {
     hud.labels(this.alive ? tags : []);
     if (this.drone) hud.flight(Math.max(0, this.drone.until - now) / 1000, this.drone.dart);
     // Aiming, the gun's own sight shows the way. A rifle that has to be worked by hand has nothing else.
-    hud.crosshair(this.alive && this.ads < 0.6 && !(WEAPONS[this.wid].bolt && !this.drone), on, locked);
+    // Over the shoulder there is only the crosshair, up to the moment a scope is at the eye.
+    const gun = WEAPONS[this.wid], cross = this.outside ? !(gun.scope && this.ads > 0.86) : this.ads < 0.6 && !(gun.bolt && !this.drone);
+    hud.crosshair(this.alive && cross, on, locked);
+    hud.blocked(this.outside && cross ? this.shielded() : null);
 
     /* Radar */
     const blips: Blip[] = [];

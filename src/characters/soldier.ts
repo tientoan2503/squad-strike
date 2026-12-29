@@ -8,6 +8,7 @@ import { kitOf, whenKit, type Kit } from './kit';
 import { Light, own, relight, type Probe } from './light';
 import { Mood, bodyMaterial, liningMaterial, outlineMaterial } from './materials';
 import { Rig, basis, skin } from './rig';
+import { Side } from './side';
 import { trunkOf } from './trunk';
 /** One full set of numbers per stance and per movement, in metres and radians. `all` is for everyone; `own` holds the sets some agents do their own way. Tuned with the sliders on /dev/. */
 import POSES from '../pose.json';
@@ -93,6 +94,8 @@ export class Soldier {
   /** Seconds since the last shot. */
   private shot = 9;
   private reload = { t: 0, d: 0 };
+  /** Which shoulder the gun is at. */
+  private side = new Side();
   /** Seconds since dying, or -1. */
   private dead = -1;
   private fall: Fall | null = null;
@@ -286,6 +289,11 @@ export class Soldier {
       if (speed > 0.3) { c.dx += (s.vx / speed - c.dx) * k(10); c.dz += (s.vz / speed - c.dz) * k(10); }
     }
     this.kick = Math.max(0, this.kick - dt * 9);
+    const sd = this.side;
+    // The dead let go of the gun where it is.
+    if (!down) sd.step(dt, !!(f & F.LEFT), this.reload.d > 0);
+    // Every number that points sideways is meant for the right shoulder and is multiplied by this.
+    const h = sd.k, flip = sd.flip, arc = sd.arc;
     this.phase += dt * (2.6 + c.speed * 1.75) * (c.speed > 0.2 && !down ? 1 : 0);
 
     /* Effects: armour is a faint shell, power a warm rim, slow a cold tint. */
@@ -326,7 +334,7 @@ export class Soldier {
     const drop = -st.dip + breathe - 0.02 * moving + Math.abs(Math.sin(this.phase)) * 0.035 * step.bob * moving;
     const hipZ = -st.hipBack;
     const lean = st.lean + (this.self ? 0 : c.dz * moving * 0.05);
-    const twist = -st.twist, sway = Math.sin(this.phase) * 0.06 * step.sway * moving;
+    const twist = -st.twist * h, sway = Math.sin(this.phase) * 0.06 * step.sway * moving;
 
     /* Going sideways, the legs turn toward the way they run instead of crossing through each other; going backwards they turn the other way. */
     const ahead = Math.min(1, Math.max(0, (c.dz + 0.5) / 0.4)), legs = c.dx * (ahead * ahead * (3 - 2 * ahead) * 1.7 - 0.7) * step.turn * moving * (1 - c.crouch * 0.35) * (1 - c.air) * (1 - c.slide);
@@ -341,10 +349,10 @@ export class Soldier {
     const onTorso = (p: readonly number[], out: THREE.Vector3) => out.set(p[0] - j.waist[0], p[1] - j.waist[1], p[2] - j.waist[2]).applyMatrix4(torso.matrix);
     onTorso(j.neck, head.position);
     // The body faces +z, so its right is -x.
-    head.position.x -= st.headSide;
+    head.position.x -= st.headSide * h;
     head.position.y -= st.headDrop;
     head.position.z += st.headOut;
-    head.rotation.set(-this.pitch * 0.85 + st.headNod, -st.headTurn, st.headTilt, 'YXZ');
+    head.rotation.set(-this.pitch * 0.85 + st.headNod, -st.headTurn * h, st.headTilt * h, 'YXZ');
     this.head.set(0, 0.13, 0.02).applyQuaternion(head.quaternion).add(head.position);
 
     /* Gun: held in a frame at shoulder height that follows the aim, not the torso twist. */
@@ -353,11 +361,11 @@ export class Soldier {
     if (r.d) { r.t += dt; if (r.t >= r.d) r.d = 0; }
     // For a reload the gun comes in and up, turned so that the left hand can get at it, and the eyes follow.
     const rl = leaning(this.weapon, r.d ? r.t / r.d : 1);
-    if (rl.busy) head.rotation.set(head.rotation.x + rl.busy * 0.28, head.rotation.y + rl.busy * 0.1, head.rotation.z, 'YXZ');
+    if (rl.busy) head.rotation.set(head.rotation.x + rl.busy * 0.28, head.rotation.y + rl.busy * 0.1 * h, head.rotation.z, 'YXZ');
     const off = T2.set(
-      -st.gunSide + (pistol ? 0.05 : 0),
-      -st.gunDrop + (pistol ? -0.05 : 0.015) * rl.busy + rl.hit * 0.018,
-      st.gunOut + (pistol ? 0.16 : 0) - this.kick * 0.045 - (pistol ? 0.1 : 0.02) * rl.busy - rl.back * 0.012 + rl.shut * 0.012,
+      (-st.gunSide + (pistol ? 0.05 : 0)) * h,
+      -st.gunDrop + (pistol ? -0.05 : 0.015) * rl.busy + rl.hit * 0.018 - 0.07 * arc,
+      st.gunOut + (pistol ? 0.16 : 0) - this.kick * 0.045 - (pistol ? 0.1 : 0.02) * rl.busy - rl.back * 0.012 + rl.shut * 0.012 + 0.09 * arc,
     );
     // Turning the gun up takes a moment, too. For a reload or a shot it comes down level.
     c.tip += (Math.min(0, st.gunPitch - TIP) - c.tip) * k(8);
@@ -367,7 +375,8 @@ export class Soldier {
     // Upright in both hands it is carried lower, or the left one would reach above the head.
     off.y += 0.24 * Math.max(-1, tip) * (1 - ease(c.loose, 0, 1));
     g.position.copy(mid).add(off);
-    g.rotation.set(-aim - tip + rl.up + rl.hit * 0.05 - rl.shut * 0.03, Math.PI + st.gunTurn, st.gunRoll + rl.roll, 'YXZ');
+    g.rotation.set(-aim - tip + rl.up + rl.hit * 0.05 - rl.shut * 0.03 + 0.55 * arc, Math.PI + st.gunTurn * h, (st.gunRoll + rl.roll) * h, 'YXZ');
+    g.scale.x = g.scale.y * flip;
     g.updateMatrix();
     HELD.copy(g.matrix);
     // Over the right shoulder.
@@ -389,22 +398,22 @@ export class Soldier {
       g.quaternion.slerp(UPRIGHT, k).slerp(Q4, k);
     }
     g.updateMatrix();
-    // Fresh magazines sit on the belt, at the front of the left hip.
-    const belt = R1.set(j.waist[0] + 0.17, j.waist[1] - 0.02, j.waist[2] + 0.15);
+    // Fresh magazines sit on the belt, at the front of the hip away from the gun.
+    const belt = R1.set(j.waist[0] + 0.17 * flip, j.waist[1] - 0.02, j.waist[2] + 0.15);
     onTorso([belt.x, belt.y, belt.z], belt).applyMatrix4(INV.copy(g.matrix).invert());
-    const hands = handle(this.weapon, this.gun, r.t, r.d, belt, [gripOf(0, this.weapon), gripOf(1, this.weapon)]);
+    const hands = sd.cross(handle(this.weapon, this.gun, r.t, r.d, belt, [gripOf(0, this.weapon), gripOf(1, this.weapon)]));
 
     /* Arms */
     // Letting go takes a moment longer than the step into a run. A reload has its own clock.
     c.loose += (arm.oneHand * moving * (1 - c.alert) * (1 - c.ads) * (1 - c.crouch) * (1 - c.air) * (1 - c.slide) * (1 - this.relaxed) - c.loose) * k(7);
-    const loose = ease(c.loose, 0, 1) * (1 - rl.busy);
+    const loose = ease(c.loose, 0, 1) * (1 - rl.busy) * (1 - arc);
     for (const i of [0, 1]) {
-      const side = i ? 1 : -1, grip = hands[i].at;
-      const from = onTorso(j.shoulder[i], T1), pole = T3.set(side * (i ? st.elbowLeft : st.elbowRight), -1, -0.25).normalize();
-      if (hands[i].way.lift) pole.lerp(R2.set(side, -0.1, -0.15), hands[i].way.lift!).normalize();
+      const side = i ? 1 : -1, role = sd.role(i), { at: grip, way: hold } = hands[role], cross = sd.crossing(role), elbow = mix(st.elbowRight, st.elbowLeft, role ? 1 - cross : cross);
+      const from = onTorso(j.shoulder[i], T1), pole = T3.set(side * elbow, -1, -0.25).normalize();
+      if (hold.lift) pole.lerp(R2.set(side, -0.1, -0.15), hold.lift).normalize();
       // A hand on its way to hang free leaves from where the gun was held; following the gun behind the back would break the arm.
       const free = at && way && way[i] === 'free';
-      holdArm(rig, i, from, grip, free ? HELD : g.matrix, pole, hands[i].way);
+      holdArm(rig, i, from, grip, free ? HELD : g.matrix, pole, hold);
       if (at && way && way[i] !== 'grip') {
         // The left hand lets go first; the right one brings the gun to its place.
         const k = i ? ease(at, 0, 0.6) : ease(at, free ? 0 : 0.45, 1), who = i ? 'left' : 'right', hand = b['hand' + i];
@@ -415,16 +424,16 @@ export class Soldier {
         hand.quaternion.slerp(Q3, k);
         reach(rig, i, from, pole);
       }
-      if (i && loose > 0.001) {
-        // Off the gun it swings like any runner's: forward with the right leg, the elbow bent.
-        const swing = Math.cos(this.phase) * arm.armSwing * moving, a = swing * 0.6 - 0.15, e = a + Math.max(0.35, arm.armBend - a * 0.4), hand = b.hand1;
+      if (role && loose > 0.001) {
+        // Off the gun it swings like any runner's: forward with the leg of the other side, the elbow bent.
+        const swing = side * Math.cos(this.phase) * arm.armSwing * moving, a = swing * 0.6 - 0.15, e = a + Math.max(0.35, arm.armBend - a * 0.4), hand = b['hand' + i];
         // The whole arm moves in one plane, tilted outwards.
-        const so = Math.sin(arm.armOut), co = Math.cos(arm.armOut), el = R1.set(so * Math.cos(a), -co * Math.cos(a), Math.sin(a)).multiplyScalar(rig.len.upper).add(from), way = R2.set(so * Math.cos(e), -co * Math.cos(e), Math.sin(e));
+        const so = Math.sin(arm.armOut), co = Math.cos(arm.armOut), el = R1.set(side * so * Math.cos(a), -co * Math.cos(a), Math.sin(a)).multiplyScalar(rig.len.upper).add(from), way = R2.set(side * so * Math.cos(e), -co * Math.cos(e), Math.sin(e));
         hand.position.lerp(R3.copy(way).multiplyScalar(rig.len.fore).add(el), loose);
-        hand.quaternion.slerp(basis(way, R4.set(co, so, 0), Q3), loose);
+        hand.quaternion.slerp(basis(way, R4.set(side * co, so, 0), Q3), loose);
         // The elbow points back, square to the arm.
         const m = (a + e) / 2;
-        reach(rig, 1, from, pole.lerp(R1.set(so * Math.sin(m), -co * Math.sin(m), -Math.cos(m)), loose).normalize());
+        reach(rig, i, from, pole.lerp(R1.set(side * so * Math.sin(m), -co * Math.sin(m), -Math.cos(m)), loose).normalize());
       }
       if (this.self) {
         // Out of sight behind the back; the arms the player sees are drawn with the gun.
@@ -441,13 +450,15 @@ export class Soldier {
     const turned = (v: THREE.Vector3) => v.set(v.x * cos + v.z * sin, v.y, v.z * cos - v.x * sin);
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, ph = this.phase + (i ? Math.PI : 0);
+      // One foot after the other trades places with its neighbour.
+      const moved = sd.moving ? ease(sd.t, i ? 0.45 : 0, i ? 1 : 0.55) : 1, front = sd.to * (2 * moved - 1), hop = Math.sin(moved * Math.PI) * 0.05 * (1 - moving);
       const hip = T1.set(j.hip[i][0] - j.waist[0], j.hip[i][1] - j.waist[1], j.hip[i][2] - j.waist[2]).applyQuaternion(hips.quaternion).add(hips.position);
-      const swing = Math.cos(ph) * stride, up = Math.max(0, -Math.sin(ph)) * lift, stance = side * st.stagger;
+      const swing = Math.cos(ph) * stride, up = Math.max(0, -Math.sin(ph)) * lift, stance = side * st.stagger * front;
       // Sideways steps stay short enough for the feet to pass without touching.
       const wide = Math.max(0, Math.abs(st.feet) - 0.07), reach = Math.min(1, wide / Math.max(1e-4, Math.abs(across) * stride));
-      const foot = turned(T2.set(side * st.feet + across * reach * swing, sole + up, stance + along * swing - 0.02));
-      foot.lerp(T3.set(side * air.feet, hips.position.y - 0.74 + air.footUp + side * air.split, side * air.stagger + air.footOut), c.air * 0.8);
-      foot.lerp(T3.set(side * slide.feet, slide.footUp + side * slide.split, side * slide.stagger + slide.footOut), c.slide);
+      const foot = turned(T2.set(side * st.feet + across * reach * swing, sole + up + hop, stance + along * swing - 0.02));
+      foot.lerp(T3.set(side * air.feet, hips.position.y - 0.74 + air.footUp + side * front * air.split, side * front * air.stagger + air.footOut), c.air * 0.8);
+      foot.lerp(T3.set(side * slide.feet, slide.footUp + side * front * slide.split, side * front * slide.stagger + slide.footOut), c.slide);
       const pole = turned(T3.set(side * 0.22, 0, 1)), knee = bend(hip, foot, rig.len.thigh, rig.len.shin, pole, T4);
       // An ankle only folds so far: past that the heel comes up and the foot stands on its toes.
       const tilt = Math.atan2((knee.x - foot.x) * sin + (knee.z - foot.z) * cos, knee.y - foot.y), heel = Math.min(1.1, Math.max(0, tilt - 0.6)) * ground;
@@ -462,7 +473,7 @@ export class Soldier {
       rig.limb('shin' + i, knee, foot, T5.subVectors(foot, knee).cross(HINGE).negate());
       const ft = b['foot' + i];
       ft.position.copy(foot);
-      ft.rotation.set(up * 2.2 + heel + c.air * air.toe + c.slide * slide.toe, side * 0.16 + (i ? 0.05 : -0.15) + legs, 0, 'YXZ');
+      ft.rotation.set(up * 2.2 + heel + c.air * air.toe + c.slide * slide.toe, side * 0.26 - 0.05 * front + legs, 0, 'YXZ');
     }
     rig.settle();
 

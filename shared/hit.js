@@ -33,6 +33,7 @@ export function useHits(next) {
 
 /**
  * s: {x, y, z, yaw, f}. Returns {dist, part} or null.
+ * With the gun at the left shoulder everything is the mirror image.
  * The body turns with the player, so side-on it is a narrower target. Arms only count when nothing behind them is hit.
  */
 export function rayPlayer(o, d, s, agent) {
@@ -42,6 +43,7 @@ export function rayPlayer(o, d, s, agent) {
   if (along < -2.5 || px * px + pz * pz > 6.5) return null;
   const c = Math.cos(-(s.yaw ?? 0)), n = Math.sin(-(s.yaw ?? 0)), b = bodyOf(agent, s.f);
   const O = [dx * c + dz * n, dy, -dx * n + dz * c], D = [d[0] * c + d[2] * n, d[1], -d[0] * n + d[2] * c];
+  if (s.f & F.LEFT) { O[0] = -O[0]; D[0] = -D[0]; }
   let dist = raySphere(O, D, b.head.at, b.head.r), part = 'head';
   const box = ([name, min, max]) => { const t = rayBox(O, D, min, max); if (t < dist) { dist = t; part = name; } };
   b.boxes.forEach(box);

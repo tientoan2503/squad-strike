@@ -22,8 +22,9 @@ Sửa code giao diện thì trang tự cập nhật. Sửa `server/` hoặc các
 ## Bố cục trang Dáng
 
 - **Trên cùng:** đổi trang, nhân vật, súng, vào phòng tập, trang súng và bản đồ.
-- **Bên trái:** ba tab, dưới cùng là dòng báo khớp có bị vặn không.
-  - **Chỉnh dáng:** những thứ có số để chỉnh: tư thế, động tác, góc nhìn thứ nhất, tung skill. Thanh kéo và **Lưu vào game** ở bên phải.
+- **Bên trái:** bốn tab, dưới cùng là dòng báo khớp có bị vặn không.
+  - **Chỉnh dáng:** những thứ có số để chỉnh: tư thế, động tác. Thanh kéo và **Lưu vào game** ở bên phải.
+  - **Góc nhìn:** những gì người chơi thấy: góc nhìn thứ nhất, tung skill, rồi góc nhìn thứ ba.
   - **Chỉ xem:** những thứ viết bằng code, không có thanh kéo: nạp đạn, bắn, trúng đạn. Cả phần **Tìm khớp bị vặn**.
   - **Chỉnh vùng trúng đạn:** chỗ nào trên người thì đạn ăn. Thanh kéo ở bên phải.
 - **Giữa:** nhân vật, dưới là thanh thời gian, tốc độ phát, ngẩng cúi.
@@ -39,11 +40,11 @@ Kéo chuột trái để xoay, cuộn để phóng to, kéo chuột phải để
 - Cú ngã đi theo đà di chuyển cộng với lực đạn: tiến thì chúi tới, sấp mặt trượt đi hoặc lăn; lùi thì ngồi phịch rồi ngửa ra; đi ngang thì đổ vai rồi lăn; chạy nhanh thì đi xa hơn; trượt thì ngả lưng trôi tiếp, chân đi trước; trên không thì bay theo đà rồi rơi xuống; đứng hoặc ngồi thì gục tại chỗ, ngã theo hướng đạn.
 - **Hiển thị** (góc trên bên phải khung nhìn): vùng trúng đạn, khung xương, khung lưới, model nhìn từ xa, và các hiệu ứng viền đồng đội, viền địch, tàng hình, cường hoá, giáp, bị làm chậm.
 
-Địa chỉ trang nhớ nhân vật và dáng đang xem, ví dụ `/dev/?agent=cuvo&move=ads`. Thêm `&tab=view` để mở tab **Chỉ xem**, `&tab=hit` để mở **Chỉnh vùng trúng đạn**.
+Địa chỉ trang nhớ nhân vật và dáng đang xem, ví dụ `/dev/?agent=cuvo&move=ads`. Thêm `&tab=view` để mở tab **Chỉ xem**, `&tab=hit` để mở **Vùng trúng đạn**.
 
 ## Chỉnh dáng
 
-1. Mở tab **Chỉnh dáng**, chọn nhân vật.
+1. Mở tab **Chỉnh dáng** hoặc **Góc nhìn**, chọn nhân vật.
 2. Chọn một tư thế, một động tác hoặc một góc nhìn thứ nhất.
 3. Chọn bộ phận ở bên phải rồi kéo thanh trượt. Nhân vật đổi theo ngay.
 4. Bấm **Chỉ [nhân vật]** hoặc **Áp dụng cho tất cả** để lưu.
@@ -58,6 +59,8 @@ Mỗi cái có bộ số riêng, sửa cái này không đổi cái kia.
   Bốn dáng đầu là lúc đứng ở menu, phòng chờ và bục thắng; nhân vật tự đổi qua lại sau mỗi 8 tới 15 giây. Muốn một nhân vật chỉ dùng vài dáng thì tick ở mục **Dáng … dùng ở menu, phòng chờ** ngay dưới danh sách; tick là lưu luôn. Chỉ tick một dáng thì nó đứng yên dáng đó. Trong trận, người đứng yên luôn dùng **Đứng thủ**. Súng ngắn hơn 0,8 m (SMG, PDW) không chống xuống đất trong game vì tay không với tới nòng.
 - **Góc nhìn thứ nhất:** Cầm súng, Đưa lên ngắm, Cầm súng chạy nhanh, Cầm súng trượt. Đây là tay súng của chính người chơi, dùng chung cho mọi khẩu; súng lục tự lệch đi một chút. Chấm trắng là tâm màn hình.
   **Nhìn xuống bụng, chân** và **Bụng, chân khi trượt** là thân của chính người chơi, thấy khi cúi xuống hoặc trượt. Kéo lên, xuống trong khung hình để ngẩng, cúi; ô **Khi đang** chọn chân đang đứng, chạy, ngồi hay nhảy. Dáng chân lấy từ động tác tương ứng, nên sửa **Tiến** thì chân ở đây cũng đổi.
+- **Vai trái (Caps Lock):** nút ở thanh dưới hình, chuyển súng sang vai bên kia ở mọi tư thế, cả góc nhìn thứ nhất. Dáng vai trái là ảnh gương của vai phải nên chỉ phải chỉnh một lần. Lúc chuyển viết ở `src/characters/side.ts`.
+- **Góc nhìn thứ ba:** Khi thả ngắm, Khi ngắm, Xem đồng đội (`/dev/?cam=hip`, `aim`, `watch`). Kéo gần xa, trái phải, cao thấp; giữ chuột phải trên hình để ngắm thử, kéo chuột để xoay, Bấm **Lưu cả ba góc** để ghi `src/camera.json`, dùng chung cho mọi nhân vật.
 - **Tung skill:** tay trái khi dùng Q, E, C, X và ném lựu đạn (G), nhìn từ góc thứ nhất. Mỗi nút một bộ số. Người chơi khác chưa thấy động tác này.
 
 | Nhóm | Có ở | Chỉnh |
@@ -119,12 +122,12 @@ Các nút cho cả tư thế, cùng **Chép số từ chỗ khác**, nằm trong
 ### Cần biết
 
 - Tư thế và động tác là dáng người khác nhìn thấy, không ảnh hưởng tay súng của chính bạn; phần đó chỉnh ở **Góc nhìn thứ nhất**.
-- Đổi dáng không đổi vùng trúng đạn. Sửa dáng nhiều thì sang tab **Chỉnh vùng trúng đạn** xem người có lệch ra ngoài không.
+- Đổi dáng không đổi vùng trúng đạn. Sửa dáng nhiều thì sang tab **Vùng trúng đạn** xem người có lệch ra ngoài không.
 - Chỉ lưu được từ trình duyệt trên chính máy đang chạy dev.
 
 ## Chỉnh vùng trúng đạn
 
-Ở tab **Chỉnh vùng trúng đạn**, các khung màu là chỗ đạn ăn: đầu là hình cầu; ngực, bụng, chân, tay là hình hộp.
+Ở tab **Vùng trúng đạn**, các khung màu là chỗ đạn ăn: đầu là hình cầu; ngực, bụng, chân, tay là hình hộp.
 
 1. Chọn nhân vật, rồi chọn **Vùng của tư thế**: đứng (dùng cho cả đi, chạy, nhảy), ngồi, hoặc trượt. Mỗi tư thế một bộ số riêng.
 2. Chọn **Xem khi đang** để xem từng động tác có lòi ra ngoài vùng không. Bấm **Dừng** để giữ nhân vật đứng im.
@@ -165,7 +168,7 @@ Dòng dưới cùng bên trái báo ngay nếu dáng đang xem có khớp bị x
 - xương xoay giật trong 1 khung hình,
 - hai bàn chân xuyên nhau.
 
-Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng**. Quét cũng tính cả số chưa lưu, nên hãy quét lại sau khi kéo mạnh tay. Giới hạn của từng khớp nằm ở đầu `dev/twist.ts`. Công cụ không phát hiện được súng hay áo xuyên vào người.
+Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng** hoặc **Góc nhìn**. Quét cũng tính cả số chưa lưu, nên hãy quét lại sau khi kéo mạnh tay. Giới hạn của từng khớp nằm ở đầu `dev/twist.ts`. Công cụ không phát hiện được súng hay áo xuyên vào người.
 
 ## Phòng tập
 
@@ -229,6 +232,8 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 | `dev/saveskin.mjs` | Kiểm tra và ghi skin |
 | `dev/local.mjs` | Chỉ cho máy đang chạy dev được ghi, rồi build lại bản chơi |
 | `dev/debug.ts` | Bảng debug trong trận |
+| `src/camera.json` | Chỗ đứng của camera góc nhìn thứ ba, tính bằng mét từ mắt nhân vật |
+| `dev/camera.ts`, `dev/camrange.js`, `dev/savecamera.mjs` | Thanh kéo camera; khoảng kéo và số gốc; kiểm tra và ghi `src/camera.json` |
 | `dev/shapes.ts` | Vẽ vùng trúng đạn và khối va chạm |
 | `dev/start.mjs` | Lệnh `npm run dev` |
 | `server/debug.js` | Lệnh debug phía server |

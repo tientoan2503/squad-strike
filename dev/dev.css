@@ -30,15 +30,18 @@ header .row { gap: 4px; }
 .field select { width: 118px; }
 /* Nothing to change here, so the picture gets the room of the sliders. */
 body.viewing { grid-template-columns: 224px minmax(0, 1fr) 0; }
-body.viewing .side, body.hitting #edit, body:not(.hitting) #hits { display: none; }
-#kinds [data-id=hit] { grid-column: 1 / -1; }
+body.viewing .side, body.hitting #edit, body:not(.hitting) #hits, body.third #edit, body:not(.third) #seats, body:not(.third) #dot, body.third #show { display: none; }
+#seatSave { width: 100%; }
+body.hitting #swap { display: none; }
+#seatNote { margin-top: 12px; }
+#dot { position: absolute; left: calc(50% - 8px); top: calc(50% - 8px); width: 16px; height: 16px; pointer-events: none; filter: drop-shadow(0 0 1px #000); background: linear-gradient(#fff, #fff) 50% 0 / 2px 5px, linear-gradient(#fff, #fff) 50% 100% / 2px 5px, linear-gradient(#fff, #fff) 0 50% / 5px 2px, linear-gradient(#fff, #fff) 100% 50% / 5px 2px; background-repeat: no-repeat; }
 body.hitting canvas { cursor: crosshair; }
 #legend { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 8px; margin-bottom: 16px; }
 #legend span::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 2px; background: var(--c); }
 #struck { margin-top: 8px; min-height: 60px; }
 .list { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 16px; }
 .list button { flex: 1 1 auto; text-align: left; }
-#casts { margin: 0; }
+#thirds { margin: 0; }
 #stand { margin-bottom: 16px; }
 #stand label { padding: 2px 0; }
 #stand label:has(:disabled) { color: #b3bfc1; }

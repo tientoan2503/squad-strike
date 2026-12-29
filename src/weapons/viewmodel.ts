@@ -6,6 +6,7 @@ import { kitOf, whenKit, type Kit } from '../characters/kit';
 import { Light, own, relight, type Probe } from '../characters/light';
 import { Mood, bodyMaterial } from '../characters/materials';
 import { Rig, skin } from '../characters/rig';
+import { Side } from '../characters/side';
 import { cloakAlly, posesOf, type Stances } from '../characters/soldier';
 import { Casings } from './casings';
 import { handling } from './handling';
@@ -24,9 +25,9 @@ type Hold = Stances['fpIdle'];
 /** What the left hand can throw: the four skills in order, and a grenade. Each has numbers of its own in pose.json. */
 export const CASTS = ['fpC', 'fpQ', 'fpE', 'fpX', 'fpG'] as const;
 export type Cast = (typeof CASTS)[number];
-const HAND = { along: v(), back: v(), wrist: v() }, SPIN = new THREE.Euler(), INV = new THREE.Quaternion();
+const HAND = { along: v(), back: v(), wrist: v() }, SPIN = new THREE.Euler(), INV = new THREE.Matrix4();
 
-export interface ViewState { ads: number; sprint: number; speed: number; ground: boolean; lookX: number; lookY: number; vy: number; slide: number; stowed?: boolean }
+export interface ViewState { ads: number; sprint: number; speed: number; ground: boolean; lookX: number; lookY: number; vy: number; slide: number; stowed?: boolean; /** The gun belongs at the left shoulder. */ left?: boolean }
 
 /** The player's own gun and arms, drawn in a separate scene on top of the world. */
 export class ViewModel {
@@ -41,6 +42,8 @@ export class ViewModel {
   private cur = '';
   private next = '';
   private swap = 1;
+  /** Which shoulder the gun is at. */
+  side = new Side();
   private hold = new THREE.Group();
   private kick = 0;
   private kickR = 0;
@@ -130,8 +133,8 @@ export class ViewModel {
     this.hold.add(this.guns[this.cur].group);
     this.cloak(glassy);
   }
-  /** False while the gun is being raised. */
-  get ready() { return this.swap >= 0.86; }
+  /** False while the gun is being raised or changes shoulders. */
+  get ready() { return this.swap >= 0.86 && !this.side.moving; }
 
   fire() {
     const w = WEAPONS[this.cur], { flash } = handling(this.cur);
@@ -184,6 +187,10 @@ export class ViewModel {
       this.swap = Math.min(1, this.swap + dt * 3.2);
       if (this.swap >= 0.5 && this.cur !== this.next) this.mount();
     }
+    const sd = this.side;
+    sd.step(dt, !!s.left, this.r.d > 0 || this.b.d > 0 || this.act > 0 || this.swap < 1);
+    // All numbers are meant for the right shoulder: h turns what points sideways around, and from halfway on the gun and what the hands do on it are mirrored.
+    const h = sd.k, flip = sd.flip, arc = sd.arc, there = (x: number, y: number, z: number) => v(x * flip, y, z);
     this.stowed += ((s.stowed ? 1 : 0) - this.stowed) * k(14);
     const down = Math.sin(Math.min(1, this.swap) * Math.PI) ** 0.8 * (this.swap < 1 ? 1 : 0) + this.stowed * 0.42;
     this.kick *= Math.exp(-13 * dt);
@@ -205,6 +212,11 @@ export class ViewModel {
     for (const n of ['viewElbowRight', 'viewElbowLeft', 'viewShoulder', 'viewBob'] as const) w[n] = mix(w[n], fpAds[n], a);
     if (this.r.d) { this.r.t += dt; if (this.r.t >= this.r.d) this.r.d = 0; }
     const rl = lean(this.cur, this.r.d ? this.r.t / this.r.d : 1), rk = rl.busy;
+    // Reloading with the sight at the eye, the gun stays level and only turns a little, about the sight, so that the aim is not lost.
+    rl.high *= hip;
+    rl.up *= hip;
+    rl.roll *= 1 - a * 0.55;
+    const turned = rl.roll * a;
 
     if (this.b.d) { this.b.t += dt; if (this.b.t >= this.b.d) this.b.d = 0; }
     const bt = this.b.d ? this.b.t / this.b.d : 0, ramp = (from: number, to: number) => THREE.MathUtils.smoothstep(bt, from, to);
@@ -212,37 +224,43 @@ export class ViewModel {
 
     const pos = v(w.viewSide - (pistol ? 0.03 : 0), -w.viewDrop + (pistol ? 0.045 : 0), -w.viewOut + (pistol ? 0.02 : 0)).multiplyScalar(hip)
       .add(v(-g.sight.x, -g.sight.y, -fpAds.viewOut - (pistol ? 0.17 : 0) - g.sight.z).multiplyScalar(a));
-    pos.x += Math.cos(this.bob) * 0.011 * amp * w.viewBob + this.sway.x * 0.5 * hip;
-    pos.y += -Math.abs(Math.sin(this.bob)) * 0.013 * amp * w.viewBob + this.sway.y * 0.4 * hip - down * 0.3 - this.dip * 0.05 + rl.high * (pistol ? 0.075 : 0.1) + rl.hit * 0.014;
+    pos.y += -Math.abs(Math.sin(this.bob)) * 0.013 * amp * w.viewBob + this.sway.y * 0.4 * hip - down * 0.3 - this.dip * 0.05 + rl.high * (pistol ? 0.075 : 0.1) + rl.hit * 0.014 * (1 - a * 0.7);
     pos.z += this.kick * (0.03 + a * -0.008) - rk * 0.03 + rl.back * 0.012 - rl.shut * 0.01;
     if (how.thrown) { pos.z -= this.kick * 0.19; pos.y += this.kick * 0.035; pos.x -= this.kick * 0.05; }
+    pos.x += Math.sin(turned) * g.sight.y + (1 - Math.cos(turned)) * g.sight.x;
+    pos.y += (1 - Math.cos(turned)) * g.sight.y - Math.sin(turned) * g.sight.x;
+    pos.x = pos.x * h + Math.cos(this.bob) * 0.011 * amp * w.viewBob + this.sway.x * 0.5 * hip;
+    pos.y -= 0.08 * arc;
+    pos.z -= 0.09 * arc;
     pos.y -= onBolt * 0.012;
     pos.z += pulled * 0.016;
     pos.y -= c.castGunDrop * act;
     this.hold.position.copy(pos);
     this.hold.rotation.set(
-      (how.thrown ? this.kick * -0.55 : this.kick * (0.045 * hip + 0.008)) + this.sway.y * 1.1 * hip - (w.viewPitch < 0 ? w.viewPitch * (1 - rk) : w.viewPitch) * hip - down * 0.7 + rl.up + rl.hit * 0.05 - rl.shut * 0.03 + onBolt * 0.05 + pulled * 0.03 - c.castGunPitch * act,
-      this.sway.x * 1.3 * hip + w.viewTurn * hip - rk * 0.12 + c.castGunTurn * act,
-      this.sway.x * -1.6 * hip + this.kickR * this.kick * 0.03 * hip + w.viewRoll * hip + rl.roll + onBolt * 0.2 + lifted * 0.05 + c.castGunRoll * act,
+      (how.thrown ? this.kick * -0.55 : this.kick * (0.045 * hip + 0.008)) + this.sway.y * 1.1 * hip - (w.viewPitch < 0 ? w.viewPitch * (1 - rk) : w.viewPitch) * hip - down * 0.7 + rl.up + (rl.hit * 0.05 - rl.shut * 0.03) * (1 - a * 0.8) + onBolt * 0.05 + pulled * 0.03 - c.castGunPitch * act + 0.5 * arc,
+      this.sway.x * 1.3 * hip + (w.viewTurn * hip - rk * 0.12 * hip + c.castGunTurn * act) * h,
+      this.sway.x * -1.6 * hip + this.kickR * this.kick * 0.03 * hip + (w.viewRoll * hip + rl.roll + onBolt * 0.2 + lifted * 0.05 + c.castGunRoll * act) * h,
       'YXZ',
     );
+    this.hold.scale.x = flip;
     this.hold.updateMatrixWorld(true);
-    const hands = handle(this.cur, g, this.r.t, this.r.d, this.hold.worldToLocal(BELT.clone()), [gripOf(0, this.cur), how.thrown ? GRIP.left : gripOf(1, this.cur)]);
+    const hands = sd.cross(handle(this.cur, g, this.r.t, this.r.d, this.hold.worldToLocal(there(BELT.x, BELT.y, BELT.z)), [gripOf(0, this.cur), how.thrown ? GRIP.left : gripOf(1, this.cur)]));
     const grabbed = v(0.066, 0.048, 0.03);
     if (!this.r.d) {
       g.bolt.position.z = this.cur === 'shotgun' ? Math.max(0, this.kick - 0.15) * 0.07 : Math.min(how.travel, this.kick * 0.028);
       if (this.b.d) { turnBolt(g, lifted * 0.95, pulled * 0.085); carried(grabbed, lifted * 0.95, pulled * 0.085); }
     }
 
-    // Sprinting with one hand on the gun, the left one comes up at the edge of the picture with every other step.
-    const loose = fpSprint.oneHand * THREE.MathUtils.smoothstep(s.sprint, 0.1, 1) * hip * (1 - this.slid) * (1 - rk) * (1 - act) * (1 - onBolt), swing = Math.cos(this.bob) * fpSprint.armSwing;
+    // Sprinting with one hand on the gun, the other one comes up at the edge of the picture with every other step.
+    const loose = fpSprint.oneHand * THREE.MathUtils.smoothstep(s.sprint, 0.1, 1) * hip * (1 - this.slid) * (1 - rk) * (1 - act) * (1 - onBolt) * (1 - arc), swing = Math.cos(this.bob) * fpSprint.armSwing;
 
     /* Arms reach from below the camera to the grips. */
     if (this.rig) {
+      // i: 0 at the trigger, 1 in front. On the right shoulder those are the right and the left arm.
       for (const i of [0, 1]) {
-        const side = i ? -1 : 1, grip = hands[i].at.clone();
+        const arm = sd.role(i), side = arm ? -1 : 1, grip = hands[i].at.clone(), cross = sd.crossing(i), front = i ? 1 - cross : cross;
         if (i) {
-          if (act > 0) grip.lerp(this.hold.worldToLocal(v(c.castSide, c.castUp, -c.castOut)), act * c.castReach);
+          if (act > 0) grip.lerp(this.hold.worldToLocal(there(c.castSide, c.castUp, -c.castOut)), act * c.castReach);
         } else if (onBolt > 0) grip.lerp(grabbed.add(v(-0.004, -0.018, 0.012)), onBolt);
         // Guns are held further out than an arm is long; the shoulder is out of sight, so it follows.
         let way = i && act > 0 && !this.r.d && !how.thrown ? leaving(this.cur, act * 1.5) : hands[i].way;
@@ -252,17 +270,17 @@ export class ViewModel {
           way = HAND;
         }
         if (i && loose > 0.001) {
-          const e = 0.55 + swing * 0.45, back = INV.copy(this.hold.quaternion).invert();
-          const free = { along: v(0.12, Math.sin(e), -Math.cos(e)), back: v(-1, 0.1, 0), wrist: v() };
-          for (const n of ['along', 'back', 'wrist'] as const) HAND[n].copy(way[n]).lerp(free[n].applyQuaternion(back), loose);
-          grip.lerp(this.hold.worldToLocal(v(-0.2 - fpSprint.armOut * 0.3, -0.27 + fpSprint.armUp + swing * 0.09, -0.36 - swing * 0.1)), loose);
+          const e = 0.55 + swing * 0.45, back = INV.copy(this.hold.matrixWorld).invert();
+          const free = { along: there(0.12, Math.sin(e), -Math.cos(e)), back: there(-1, 0.1, 0), wrist: v() };
+          for (const n of ['along', 'back', 'wrist'] as const) HAND[n].copy(way[n]).lerp(free[n].transformDirection(back), loose);
+          grip.lerp(this.hold.worldToLocal(there(-0.2 - fpSprint.armOut * 0.3, -0.27 + fpSprint.armUp + swing * 0.09, -0.36 - swing * 0.1)), loose);
           way = HAND;
         }
-        const from = v(side * 0.24, -w.viewShoulder, i ? -0.06 : 0.06), to = grip.clone().add(way.wrist).applyMatrix4(this.hold.matrixWorld), reach = (this.rig.len.upper + this.rig.len.fore) * 0.93;
+        const from = v(side * 0.24, -w.viewShoulder - 0.3 * arc, 0.06 - 0.12 * front), to = grip.clone().add(way.wrist).applyMatrix4(this.hold.matrixWorld), reach = (this.rig.len.upper + this.rig.len.fore) * 0.93;
         const gap = to.distanceTo(from) - reach;
         if (gap > 0) from.addScaledVector(to.sub(from).normalize(), gap);
-        holdArm(this.rig, i, from, grip, this.hold.matrixWorld, v(side * (i ? mix(w.viewElbowLeft, c.castElbow, act) : w.viewElbowRight), -1, 0.2).normalize().lerp(v(side, -0.35, 0.2), this.r.d ? hands[i].way.lift ?? 0 : 0).normalize(), way);
-        this.rig.share(i);
+        holdArm(this.rig, arm, from, grip, this.hold.matrixWorld, v(side * mix(w.viewElbowRight, mix(w.viewElbowLeft, c.castElbow, act), front), -1, 0.2).normalize().lerp(v(side, -0.35, 0.2), this.r.d ? hands[i].way.lift ?? 0 : 0).normalize(), way);
+        this.rig.share(arm);
       }
       this.rig.settle(/^(elbow|wrist)/);
     }
