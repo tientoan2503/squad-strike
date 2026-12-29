@@ -59,8 +59,10 @@ Mỗi cái có bộ số riêng, sửa cái này không đổi cái kia.
   Bốn dáng đầu là lúc đứng ở menu, phòng chờ và bục thắng; nhân vật tự đổi qua lại sau mỗi 8 tới 15 giây. Muốn một nhân vật chỉ dùng vài dáng thì tick ở mục **Dáng … dùng ở menu, phòng chờ** ngay dưới danh sách; tick là lưu luôn. Chỉ tick một dáng thì nó đứng yên dáng đó. Trong trận, người đứng yên luôn dùng **Đứng thủ**. Súng ngắn hơn 0,8 m (SMG, PDW) không chống xuống đất trong game vì tay không với tới nòng.
 - **Góc nhìn thứ nhất:** Cầm súng, Đưa lên ngắm, Cầm súng chạy nhanh, Cầm súng trượt. Đây là tay súng của chính người chơi, dùng chung cho mọi khẩu; súng lục tự lệch đi một chút. Chấm trắng là tâm màn hình.
   **Nhìn xuống bụng, chân** và **Bụng, chân khi trượt** là thân của chính người chơi, thấy khi cúi xuống hoặc trượt. Kéo lên, xuống trong khung hình để ngẩng, cúi; ô **Khi đang** chọn chân đang đứng, chạy, ngồi hay nhảy. Dáng chân lấy từ động tác tương ứng, nên sửa **Tiến** thì chân ở đây cũng đổi.
+- **Cầm súng lục, treo súng chính:** nút ở thanh dưới hình. Bật lên thì mọi tư thế, động tác đều cầm súng lục và súng chính treo ở hông; giữ nguyên khi đổi nhân vật và sau khi lưu.
 - **Vai trái (Caps Lock):** nút ở thanh dưới hình, chuyển súng sang vai bên kia ở mọi tư thế, cả góc nhìn thứ nhất. Dáng vai trái là ảnh gương của vai phải nên chỉ phải chỉnh một lần. Lúc chuyển viết ở `src/characters/side.ts`.
 - **Góc nhìn thứ ba:** Khi thả ngắm, Khi ngắm, Xem đồng đội (`/dev/?cam=hip`, `aim`, `watch`). Kéo gần xa, trái phải, cao thấp; giữ chuột phải trên hình để ngắm thử, kéo chuột để xoay, Bấm **Lưu cả ba góc** để ghi `src/camera.json`, dùng chung cho mọi nhân vật.
+- **Đổi súng** (trong Động tác, `/dev/?move=change`): treo súng chính ở hông đối diện, rút súng lục, rồi đổi ngược lại, chạy lặp. Kéo thanh nào thì hình dừng ở lúc thấy rõ chỗ đó; bấm **Phát** để chạy tiếp. Tab **Chỉ xem** cũng có nút **Đổi súng** để xem lúc đang chạy, ngồi, ngắm. Lúc bắn được sau khi đổi súng do tay súng góc nhìn thứ nhất quyết định, không theo thanh thời gian ở đây.
 - **Tung skill:** tay trái khi dùng Q, E, C, X và ném lựu đạn (G), nhìn từ góc thứ nhất. Mỗi nút một bộ số. Người chơi khác chưa thấy động tác này.
 
 | Nhóm | Có ở | Chỉnh |
@@ -70,9 +72,11 @@ Mỗi cái có bộ số riêng, sửa cái này không đổi cái kia.
 | Súng | tư thế, động tác | Vị trí, dựng nòng lên (kéo sang trái, tới gần thẳng đứng) hoặc chúc xuống, quay nòng, lật nghiêng |
 | Một tay, hai tay | Tiến, Lùi, Đi ngang, Chạy nhanh, và Cầm súng chạy nhanh ở góc nhìn thứ nhất | Cầm súng bằng hai tay hay một tay; khi một tay thì chỉnh tay trái vung mạnh, xoè ra, gập khuỷu (nhìn từ ngoài) hoặc đưa lên cao (góc nhìn thứ nhất) |
 | Khuỷu tay | tư thế, động tác | Hai khuỷu xoè ra |
+| Súng chính ở hông | tư thế, động tác | Khi cầm súng lục: súng chính lệch thêm bao nhiêu so với chỗ treo đặt ở Đổi súng, để không đâm vào đùi lúc ngồi, trượt, nhảy. 0 là giữ nguyên chỗ treo |
 | Đầu | tư thế, động tác | Nghiêng, cúi, quay, đưa sang bên, rụt cổ, vươn ra |
 | Chỗ để súng | Vác lên vai, Đeo sau lưng, Chống xuống đất | Vị trí, dựng hoặc chúc nòng, nghiêng, xoay quanh nòng. Báng súng tự chạm đất ở dáng chống |
 | Tay phải, Tay trái | ba dáng trên, với tay không cầm súng | Vị trí tính từ vai (hoặc từ đầu nòng khi chống súng), hướng bàn tay |
+| Thời gian, Súng treo ở hông, Tay kia né súng, Chỗ rút súng lục | Đổi súng | Cả động tác dài mấy giây; vị trí, độ nghiêng, xoay của súng chính lúc treo; tay kia vòng ra ngoài bao xa, cao, khuỷu nâng bao nhiêu để súng lọt vào phía trong; vị trí và độ nghiêng của súng lục lúc rút |
 | Bước chân | động tác đi, chạy | Sải dài, nhấc cao, người nhún, lắc hông, xoay hông theo hướng đi (1 là mức gốc) |
 | Bàn chân | Nhảy, Trượt | Đưa ra trước, nhấc lên, chân trái cao hơn, chúc mũi chân |
 | Vị trí súng | góc nhìn thứ nhất | Vị trí, dựng nòng lên (kéo sang trái, tới gần thẳng đứng) hoặc chúc xuống, quay nòng, nghiêng, nhún khi đi. **Đưa lên ngắm** chỉ có đẩy ra xa và nhún, để kính luôn trúng tâm |
@@ -94,6 +98,15 @@ Khi hai động tác xảy ra cùng lúc, game pha các bộ số:
 
 - Đi chéo là pha giữa Tiến (hoặc Lùi) và Đi ngang. Đi ngang trái và phải dùng chung một bộ số.
 - Vừa ngắm vừa nhảy hoặc trượt: súng, tay, đầu theo **Ngắm**; thân và chân theo **Nhảy** hoặc **Trượt**.
+
+### Kết liễu
+
+Tab **Kết liễu** (`/dev/?tab=finish`): nhân vật đang chọn hạ một người khác. Trong trận bấm V khi ở sau lưng địch. Bảng debug có **Địch quay lưng (F6)** và **Bị bot kết liễu** để thử cả hai phía.
+
+- Chọn **Hành động** ở ô sổ xuống. Hiện có hành động 1: khoá cổ, đâm từ sau lưng.
+- Mỗi thanh trượt là thời gian của một đoạn, tính bằng giây. Kéo thì hình dừng ở cuối đoạn đó, thả ra thì diễn lại.
+- **Giữ góc thứ ba sau khi nắm súng**: 0 là về góc nhìn thứ nhất ngay khi tay chạm súng.
+- Lưu **Chỉ nhân vật này** hoặc **Tất cả nhân vật** (thay luôn số riêng của người khác, có hỏi lại).
 
 ### Lưu cho ai
 
@@ -177,10 +190,10 @@ Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng** ho
 | Tham số | Giá trị |
 | --- | --- |
 | `try` | `loi`, `bong`, `cuvo`, `ung`, `voithep`, `role`, `hoaho`, `suong`, `sen`, `cong` |
-| `map` | `dunes` (mặc định), `toscana`, `medina`, `lagoon`, `cloister` |
+| `map` | `dunes`, `toscana`, `toscana_blocks` (mặc định), `medina`, `lagoon`, `cloister` |
 | `bots` | 0 đến 11, mặc định 3 |
 
-Ví dụ: `/?try=sen&map=medina&bots=5`.
+Ví dụ: `/?try=sen&map=medina&bots=5`. Không ghi `map` thì vào Toscana khối (`toscana_blocks`).
 
 ### Bảng debug
 
@@ -191,6 +204,7 @@ Bảng hiện trong mọi trận của bản dev. Bấm Esc để có chuột m�
 | F2 | Thu gọn, mở bảng |
 | F3 | Kéo địch là bot tới trước mặt |
 | F4 | Hồi đầy máu |
+| F6 | Kéo địch là bot tới gần, đứng quay lưng, để thử kết liễu (V) |
 
 - **Bật, tắt:** bất tử, đạn vô hạn, kỹ năng không hồi, bot đứng yên, trận không kết thúc, hiện vùng trúng đạn, hiện khối va chạm. Trình duyệt nhớ lựa chọn cho lần sau.
 - **Bấm một lần:** đầy chiêu cuối, hạ hết địch là bot, thêm hoặc bớt bot, đổi nhân vật ngay.
@@ -210,6 +224,7 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 | `src/pose.json` | Số đang dùng trong game: `all` là số chung, `own` là số riêng từng nhân vật |
 | `src/characters/soldier.ts` | Đọc số và dựng dáng |
 | `src/characters/fall.ts` | Động tác trúng đạn, lăn ra chết. Lực đạn, ma sát ở đầu file (`JOLT`, `BRAKE`). Tư thế theo giây nằm ở `crumple` và các bảng sau nó: `TRIP`, `PRONE` (tiến), `SIT` (lùi), `LURCH` (ngang), `GLIDE` (trượt), `FLY` (trên không), `LOW` (ngồi) |
+| `src/characters/execute.ts` | Động tác kết liễu của cả hai người. Mốc của động tác gốc là `STRUCK`, `FREE`, `DONE`; tư thế theo giây ở `STANCE`; hướng tay ở `ELBOW`, `RAISED`, `STAB`; chỗ súng treo trước ngực ở `HUNG`. Con dao ở `src/weapons/knife.ts`. |
 | `src/weapons/viewmodel.ts` | Tay súng góc nhìn thứ nhất |
 | `dev/pose-first.json` | Số gốc, dùng cho nút về số gốc |
 | `dev/tune.ts` | Thanh trượt, khoảng kéo và tên của từng số |
@@ -232,6 +247,8 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 | `dev/saveskin.mjs` | Kiểm tra và ghi skin |
 | `dev/local.mjs` | Chỉ cho máy đang chạy dev được ghi, rồi build lại bản chơi |
 | `dev/debug.ts` | Bảng debug trong trận |
+| `shared/execute.json`, `shared/execute.js` | Thời gian từng đoạn khi kết liễu: `all` là số chung, `own` là số riêng; tên hành động, khoảng kéo, kiểm tra số |
+| `dev/finish.ts`, `dev/duel.ts`, `dev/saveexecute.mjs` | Thanh kéo của tab Kết liễu; cảnh hai người; ghi `shared/execute.json` |
 | `src/camera.json` | Chỗ đứng của camera góc nhìn thứ ba, tính bằng mét từ mắt nhân vật |
 | `dev/camera.ts`, `dev/camrange.js`, `dev/savecamera.mjs` | Thanh kéo camera; khoảng kéo và số gốc; kiểm tra và ghi `src/camera.json` |
 | `dev/shapes.ts` | Vẽ vùng trúng đạn và khối va chạm |

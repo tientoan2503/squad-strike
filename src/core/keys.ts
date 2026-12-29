@@ -5,7 +5,7 @@ const DEFAULTS = {
   forward: ['Tiến', 'KeyW'], back: ['Lùi', 'KeyS'], left: ['Sang trái', 'KeyA'], right: ['Sang phải', 'KeyD'],
   jump: ['Nhảy', 'Space'], sprint: ['Chạy nhanh', 'ShiftLeft'], crouch: ['Ngồi, trượt', 'ControlLeft'], reload: ['Nạp đạn', 'KeyR'],
   skill1: ['Kỹ năng 1', 'KeyC'], skill2: ['Kỹ năng 2', 'KeyQ'], skill3: ['Kỹ năng 3', 'KeyE'], ult: ['Chiêu cuối', 'KeyX'],
-  nade: ['Lựu đạn', 'KeyG'], primary: ['Súng chính', 'Digit1'], sidearm: ['Súng phụ', 'Digit2'], map: ['Bản đồ', 'KeyM'], board: ['Bảng điểm', 'Tab'], view: ['Đổi góc nhìn', 'KeyP'], shoulder: ['Đổi vai', 'CapsLock'],
+  nade: ['Lựu đạn', 'KeyG'], primary: ['Súng chính', 'Digit1'], sidearm: ['Súng phụ', 'Digit2'], map: ['Bản đồ', 'KeyM'], board: ['Bảng điểm', 'Tab'], view: ['Đổi góc nhìn', 'KeyP'], shoulder: ['Đổi vai', 'CapsLock'], execute: ['Kết liễu', 'KeyV'],
 } satisfies Record<string, [string, string]>;
 export type Action = keyof typeof DEFAULTS;
 export const ACTIONS = Object.keys(DEFAULTS) as Action[];
@@ -26,7 +26,7 @@ try {
   const kept = JSON.parse(load('ss.binds') || '{}') as Record<string, unknown>, next = fresh();
   for (const a of ACTIONS) if (typeof kept[a] === 'string' && !RESERVED.test(kept[a])) next[a] = kept[a];
   // A player who has long had something else on the key of a newer action keeps that.
-  for (const [n, codes] of [['view', ['KeyP', 'KeyO', 'KeyL']], ['shoulder', ['CapsLock', 'KeyV', 'KeyB', 'KeyN']]] as [Action, string[]][]) {
+  for (const [n, codes] of [['view', ['KeyP', 'KeyO', 'KeyL']], ['shoulder', ['CapsLock', 'KeyV', 'KeyB', 'KeyN']], ['execute', ['KeyV', 'KeyB', 'KeyN', 'KeyH', 'KeyT']]] as [Action, string[]][]) {
     if (typeof kept[n] !== 'string') next[n] = codes.find((c) => !ACTIONS.some((a) => a !== n && next[a] === c)) ?? next[n];
   }
   if (new Set(Object.values(next)).size === ACTIONS.length) bound = next;

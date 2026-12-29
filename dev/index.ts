@@ -10,6 +10,9 @@ import { Soldier, stands, type Stances } from '../src/characters/soldier';
 import { rayPlayer, stanceOf } from '../shared/hit.js';
 import { ZONES, zoner, type Zone } from './hits';
 import { dragger } from './drag';
+import { STEPS, moments } from '../shared/execute.js';
+import { Duel } from './duel';
+import { finisher } from './finish';
 import { COLOR, hitboxes } from './shapes';
 import { CASTS, ViewModel, type Cast } from '../src/weapons/viewmodel';
 import { PLAYER } from '../src/core/defs';
@@ -45,7 +48,7 @@ scene.add(boxes.group, bones, mark);
 
 type Stance = keyof Stances;
 /** Every stance and movement has numbers of its own. k and side: speed forwards and sideways, as a share of the agent's own. view: what the player sees of their own gun. */
-const MOVES: Record<Stance, Motion & { name: string; still?: boolean; body?: Stance[] }> = {
+const MOVES: Record<Stance, Motion & { name: string; still?: boolean; body?: Stance[]; swap?: boolean }> = {
   rest: { name: 'Thả lỏng', still: true, relaxed: 1 },
   restShoulder: { name: 'Vác lên vai', still: true, relaxed: 1, rest: 'restShoulder' }, restBack: { name: 'Đeo sau lưng', still: true, relaxed: 1, rest: 'restBack' }, restGround: { name: 'Chống xuống đất', still: true, relaxed: 1, rest: 'restGround' },
   idle: { name: 'Đứng thủ', still: true }, ads: { name: 'Ngắm', still: true, flags: F.ADS },
@@ -53,6 +56,7 @@ const MOVES: Record<Stance, Motion & { name: string; still?: boolean; body?: Sta
   run: { name: 'Tiến', k: 1 }, back: { name: 'Lùi', k: -1 }, side: { name: 'Đi ngang', side: 1 }, sprint: { name: 'Chạy nhanh', k: 1.38, flags: F.SPRINT },
   aimWalk: { name: 'Đi ngắm', k: 0.6, flags: F.ADS }, sneak: { name: 'Ngồi đi', k: 0.5, flags: F.CROUCH }, sneakAds: { name: 'Ngồi đi ngắm', k: 0.5, flags: F.CROUCH | F.ADS },
   air: { name: 'Nhảy', flags: F.AIR }, slide: { name: 'Trượt', k: 1.6, flags: F.SLIDE },
+  change: { name: 'Đổi súng', swap: true },
   fpIdle: { name: 'Cầm súng', view: { speed: 5 } }, fpAds: { name: 'Đưa lên ngắm', view: { ads: 1, speed: 3 } },
   fpSprint: { name: 'Cầm súng chạy nhanh', view: { sprint: 1, speed: 7 } }, fpSlide: { name: 'Cầm súng trượt', view: { slide: 1, speed: 9 } },
   // Looking down at oneself. body: what the legs can be doing.
@@ -83,15 +87,21 @@ function check(box: HTMLElement, id: string, name: string) {
 for (const [id, a] of Object.entries(AGENTS)) button($('agents'), id, a.name, () => choose(id));
 for (const [id, m] of Object.entries(MOVES)) button($(m.cast ? 'casts' : m.view ? 'views' : m.still ? 'stances' : 'moves'), id, m.name, () => act(id as Stance));
 /** Shoots the figure on show. The first-person views have no figure, so they go back to standing first. */
+/** One figure finishes off another. Seen from outside, standing. */
+function execute() {
+  if (!soldier) return;
+  duel.ready(soldier);
+  player.start('execute');
+}
 function shoot() {
   if (MOVES[move].view) act('idle');
   // Whoever is down already gets up first.
   soldier?.revive();
   player.start('die');
 }
-/* Four tabs: poses to change, what the player sees, what can only be played, and where bullets hit. */
-type Kind = 'edit' | 'eyes' | 'view' | 'hit';
-let kind: Kind = (['eyes', 'view', 'hit'] as const).find((k) => k === q.get('tab')) ?? (MOVES[move].view || q.has('cam') ? 'eyes' : 'edit');
+/* Five tabs: poses to change, what the player sees, finishing someone off, where bullets hit, and what can only be played. */
+type Kind = 'edit' | 'eyes' | 'finish' | 'view' | 'hit';
+let kind: Kind = (['eyes', 'finish', 'view', 'hit'] as const).find((k) => k === q.get('tab')) ?? (MOVES[move].view || q.has('cam') ? 'eyes' : 'edit');
 /** What someone can be doing while they reload, shoot or are shot: seen from outside, and through their own eyes. */
 const DURING: Record<'out' | 'eyes', [Stance, string][]> = {
   out: [['idle', 'đứng thủ'], ['ads', 'ngắm'], ['crouch', 'ngồi'], ['crouchAds', 'ngồi ngắm'], ['run', 'tiến'], ['back', 'lùi'], ['side', 'đi ngang'], ['sprint', 'chạy nhanh'], ['aimWalk', 'đi ngắm'], ['sneak', 'ngồi đi'], ['sneakAds', 'ngồi đi ngắm'], ['air', 'nhảy'], ['slide', 'trượt']],
@@ -106,7 +116,7 @@ function during(id: Stance) {
 }
 for (const [id, name] of [['out', 'Bên ngoài'], ['eyes', 'Góc nhìn thứ nhất']] as const) button($('from'), id, name, () => { if (side() !== id) during(DURING[id][0][0]); });
 $('while').onchange = () => during($<HTMLSelectElement>('while').value as Stance);
-for (const [id, name] of [['edit', 'Chỉnh dáng'], ['eyes', 'Góc nhìn'], ['hit', 'Vùng trúng đạn'], ['view', 'Chỉ xem']] as [Kind, string][]) {
+for (const [id, name] of [['edit', 'Chỉnh dáng'], ['eyes', 'Góc nhìn'], ['finish', 'Kết liễu'], ['hit', 'Vùng trúng đạn'], ['view', 'Chỉ xem']] as [Kind, string][]) {
   button($('kinds'), id, name, () => { if (kind !== id) show(id); });
   $('kinds').lastElementChild!.setAttribute('role', 'tab');
 }
@@ -115,16 +125,25 @@ function show(id: Kind) {
   for (const b of $('kinds').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.id === id));
   $('toEdit').hidden = id !== 'edit';
   $('toEyes').hidden = id !== 'eyes';
+  $('toFinish').hidden = id !== 'finish';
   $('toView').hidden = id !== 'view';
   $('toHit').hidden = id !== 'hit';
   document.body.classList.toggle('viewing', id === 'view');
   document.body.classList.toggle('hitting', id === 'hit');
+  document.body.classList.toggle('finishing', id === 'finish');
   // Sliders are of use only on someone who stands up and holds the pose.
   if (player.clip !== 'loop') player.start('loop');
   act(move);
 }
+/** Whether the figure holds its sidearm, with the long gun at the hip. Stays when moving on to another agent, and through the reload after saving. */
+let small = q.has('small');
+function holding(on: boolean) {
+  small = on;
+  gun.value = AGENTS[agent].weapons[on ? 1 : 0];
+  gun.onchange!(new Event('change'));
+}
 /** Keeps the address up to date, so a reload comes back to the same view. */
-const note = () => history.replaceState(null, '', `?agent=${agent}&move=${move}${third ? `&cam=${third}` : ''}${kind === 'edit' || kind === 'eyes' ? '' : `&tab=${kind}`}`);
+const note = () => history.replaceState(null, '', `?agent=${agent}&move=${move}${third ? `&cam=${third}` : ''}${kind === 'edit' || kind === 'eyes' ? '' : `&tab=${kind}`}${small ? '&small=1' : ''}`);
 const tune = tuner(Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a.name])), Object.keys(MOVES) as Stance[], title);
 /** The hit zones a stance or movement uses. */
 const zoneOf = (id: Stance) => stanceOf(MOVES[id].flags ?? 0) as Zone;
@@ -189,7 +208,7 @@ function shoulder(id: Seat, dt: number) {
   behind.updateProjectionMatrix();
   seat(place, behind.position.set(0, id === 'watch' ? 1.7 : PLAYER.eye, 0), turn, up);
   behind.rotation.set(up, turn, 0, 'YXZ');
-  $('seatNote').textContent = id === 'hip' ? 'Giữ chuột phải trên hình để ngắm, thả ra để thôi, như trong game.' : id === 'aim' && scope ? 'Súng này ngắm qua ống ngắm nên trong game không dùng góc này. Chọn súng khác để xem đúng.' : '';
+  $('seatNote').textContent = id === 'hip' ? 'Giữ chuột phải trên hình để ngắm, thả ra để thôi, như trong game.' : id === 'aim' && scope ? 'Súng này có ống ngắm: trong game góc này chỉ thoáng qua lúc nâng, hạ súng. Chọn súng khác để xem đúng.' : '';
   // The dots to drag hit zones by are sized for the other camera.
   const dots = grips.group.visible;
   grips.group.visible = false;
@@ -197,7 +216,17 @@ function shoulder(id: Seat, dt: number) {
   grips.group.visible = dots;
 }
 
-const look = new Look(view, $('frame'), $('zoom'), $('whole')), eyes = new ViewModel(scene.environment), player = new Player(eyes);
+const look = new Look(view, $('frame'), $('zoom'), $('whole')), eyes = new ViewModel(scene.environment), player = new Player(eyes), duel = new Duel(scene);
+const finish = finisher(Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a.name])), {
+  // Shows the moment the part being changed is over.
+  moved: (step) => {
+    const times = finish.times();
+    let t = 0;
+    if (step === 'linger') t = moments(times).view; else for (const s of STEPS) { t += times[s.id as keyof typeof times]; if (s.id === step) break; }
+    player.start('execute', Math.max(0, t - 0.001) / duel.length(times), false);
+  },
+  play: execute,
+});
 /** The player's own body and eyes, for looking down. */
 const own = new OwnBody(), head = new THREE.PerspectiveCamera(74, 1, 0.05, 60);
 let doing: Stance = 'run';
@@ -207,6 +236,14 @@ $('doing').onchange = () => { doing = $<HTMLSelectElement>('doing').value as Sta
 /** Something changed while time may stand still, so blends have to run out at once. */
 let stale = false;
 // Letting go of the gun, for one, is a blend.
+// Time stops where the part of the change being tuned shows.
+$('tune').addEventListener('input', (e) => {
+  const name = (e.target as HTMLElement).getAttribute('aria-label') ?? '';
+  // The long gun has to hang there to see it move.
+  if (name.startsWith('Súng chính ở hông') && !small) holding(true);
+  if (!MOVES[move].swap || name.startsWith('Thời gian')) return;
+  player.start('change', player.moment(agent, name.startsWith('Súng treo') ? 'hung' : name.startsWith('Tay kia') ? 'aside' : 'draw'), false);
+});
 for (const e of ['input', 'change', 'click']) $('edit').addEventListener(e, () => { stale = true; });
 /** Shows a stance or a movement and points the sliders at it. from: seen by this camera behind the shoulder. */
 function act(id: Stance, from: Seat | null = null) {
@@ -220,6 +257,7 @@ function act(id: Stance, from: Seat | null = null) {
   if (kind === 'view' && !DURING[MOVES[id].view ? 'eyes' : 'out'].some(([m]) => m === id)) id = MOVES[id].view ? 'fpIdle' : 'idle';
   if (kind === 'edit' && MOVES[id].view) id = 'idle';
   if (kind === 'eyes' && !MOVES[id].view && !from) id = 'fpIdle';
+  if (kind === 'finish') id = 'idle';
   if (kind === 'hit' && !DURING.out.some(([m]) => m === id)) id = 'idle';
   move = id;
   press($('zones'), zoneOf(id));
@@ -245,7 +283,8 @@ function act(id: Stance, from: Seat | null = null) {
     player.cast = cast;
     // A throw is over in a moment, so it opens with the hand furthest out.
     player.start('throw', 0.5, false);
-  } else player.start('loop', player.clip === 'loop' ? player.at : 0, player.clip === 'throw' || player.running);
+  } else if (MOVES[id].swap) player.start('change');
+  else player.start('loop', player.clip === 'loop' ? player.at : 0, player.clip === 'throw' || player.running);
   stale = true;
   document.body.classList.toggle('fp', !!MOVES[id].view);
   orbit.enabled = !MOVES[id].view && !third;
@@ -253,6 +292,8 @@ function act(id: Stance, from: Seat | null = null) {
   // A fall takes the cloak off.
   dress();
   tune(agent, id);
+  finish.show(agent);
+  if (kind === 'finish') execute();
   note();
 }
 eyes.scene.background = scene.background;
@@ -265,11 +306,15 @@ function arm() {
 }
 show(kind);
 const gun = $<HTMLSelectElement>('gun');
+for (const [id, a] of Object.entries(AGENTS)) $<HTMLSelectElement>('victim').add(new Option(a.name, id));
 for (const [id, w] of Object.entries(WEAPONS)) gun.add(new Option(`${w.name} (${w.kind})`, id));
-gun.onchange = () => { soldier?.setWeapon(gun.value); arm(); dress(); };
-for (const [id, name] of [['reload', 'Nạp đạn'], ['fire', 'Bắn'], ['throw', 'Tung skill']] as [Clip, string][]) button($('acts'), id, name, () => player.start(id));
+gun.onchange = () => { small = !!WEAPONS[gun.value].sidearm; $('small').setAttribute('aria-pressed', String(small)); soldier?.setWeapon(gun.value, true); arm(); dress(); note(); };
+$('small').onclick = () => holding(!small);
+for (const [id, name] of [['reload', 'Nạp đạn'], ['fire', 'Bắn'], ['throw', 'Tung skill'], ['change', 'Đổi súng']] as [Clip, string][]) button($('acts'), id, name, () => player.start(id));
 button($('acts'), 'die', 'Trúng đạn, lăn ra chết', shoot);
 $('shot').onchange = () => { const [x, z] = $<HTMLSelectElement>('shot').value.split(' ').map(Number); player.push = { x, z }; shoot(); };
+$('victim').onchange = async () => { await duel.wear($<HTMLSelectElement>('victim').value); if (kind === 'finish') execute(); };
+$('again').onclick = execute;
 button($('acts'), 'up', 'Về dáng ban đầu', () => { player.start('loop'); dress(); });
 $('run').onclick = () => { if (player.at >= 1) player.at = 0; player.running = !player.running; };
 $('time').oninput = () => { player.at = +$<HTMLInputElement>('time').value; player.running = false; };
@@ -279,6 +324,7 @@ addEventListener('keydown', (e) => {
   $('run').click();
 });
 $('acts').querySelector('[data-id=throw]')!.classList.add('in');
+$('acts').querySelector('[data-id=change]')!.classList.add('out');
 for (const [id, name] of [['hit', 'Vùng trúng đạn'], ['bones', 'Khung xương'], ['wire', 'Khung lưới'], ['far', 'Model nhìn từ xa'], ['grid', 'Lưới sàn'], ['spin', 'Tự xoay']]) check($('shows'), id, name);
 for (const [id, name] of [['own', 'Viền đồng đội'], ['foe', 'Viền địch'], ['cloak', 'Tàng hình'], ['power', 'Cường hoá'], ['armor', 'Giáp'], ['slow', 'Bị làm chậm']]) check($('looks'), id, name);
 for (const m of Object.values(MAPS) as { id: string; name?: string }[]) {
@@ -413,7 +459,8 @@ async function choose(id: string) {
   if (asked !== id) return;
   soldier?.dispose();
   agent = id;
-  gun.value = AGENTS[id].weapons[0];
+  gun.value = AGENTS[id].weapons[small ? 1 : 0];
+  $('small').setAttribute('aria-pressed', String(small));
   scene.add((soldier = new Soldier(id, 0)).root);
   for (const m of [inside(soldier).near, inside(soldier).far]) m.castShadow = true;
   eyes.setAgent(id);
@@ -467,17 +514,48 @@ function below(t: number, long: number, settle: boolean, sight: typeof STILL) {
   r.autoClear = true;
   eyes.scene.background = background;
 }
+/** Looks through the eyes of the figure that has just taken up the gun again, t seconds ago. */
+function again(s: Soldier, t: number) {
+  head.aspect = view.clientWidth / view.clientHeight;
+  head.fov = 74;
+  head.updateProjectionMatrix();
+  head.position.copy(s.root.position).setY(PLAYER.eye);
+  head.rotation.set(0, turn, 0, 'YXZ');
+  s.root.visible = false;
+  r.render(scene, head);
+  s.root.visible = true;
+  const { background } = eyes.scene, hands = eyes as unknown as { swap: number };
+  eyes.scene.background = null;
+  r.autoClear = false;
+  r.clearDepth();
+  player.hands(0, player.duel, gun.value, STILL);
+  // Coming up, like after changing guns.
+  hands.swap = Math.min(1, 0.5 + t * 3.2);
+  eyes.update(0, STILL);
+  eyes.camera.aspect = head.aspect;
+  eyes.camera.clearViewOffset();
+  eyes.camera.updateProjectionMatrix();
+  r.render(eyes.scene, eyes.camera);
+  hands.swap = 1;
+  r.autoClear = true;
+  eyes.scene.background = background;
+}
 function frame() {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), s = soldier, m = MOVES[move];
   last = now;
   const v = AGENTS[agent].speed, flags = (m.flags ?? 0) | (on.power ? F.POWER : 0) | (on.armor ? F.ARMOR : 0) | (on.slow ? F.SLOW : 0) | (lefty() ? F.LEFT : 0);
   const pose = { vx: (m.side ?? 0) * v, vz: (m.k ?? 0) * v, pitch: +pitch.value, flags }, sight = m.view && { ...STILL, ...m.view, left: lefty() };
   const span = () => player.length(agent, gun.value, Math.hypot(pose.vx, pose.vz), sight), t = player.running ? dt * +rate.value : 0;
-  if (player.step(t, span(), $<HTMLInputElement>('repeat').checked)) {
-    if (m.cast) player.start('throw', 0.5, false); else if (player.clip === 'die') player.running = false; else player.start('loop');
+  player.duel = duel.length(finish.times());
+  if (player.step(t, span(), $<HTMLInputElement>('repeat').checked || !!m.swap)) {
+    if (m.cast) player.start('throw', 0.5, false); else if (player.clip === 'die' || player.clip === 'execute') player.running = false; else player.start('loop');
   }
   const long = span();
-  if (stale && !player.running) {
+  player.sidearm = WEAPONS[gun.value].sidearm ? gun.value : AGENTS[agent].weapons[1];
+  if (s && player.clip !== 'change') s.setWeapon(gun.value, true);
+  const dueling = player.clip === 'execute' && !!duel.victim;
+  if (!dueling) duel.hide(s);
+  if (stale && !player.running && !dueling) {
     if (s) [s.relaxed, s.rest] = [m.relaxed ?? 0, m.rest ?? ''];
     player.settle(s, long, gun.value, pose, sight);
   }
@@ -489,7 +567,7 @@ function frame() {
     s.rest = m.rest ?? '';
     s.root.rotation.y = boxes.group.rotation.y = grips.group.rotation.y = turn;
     s.relaxed += ((m.relaxed ?? 0) - s.relaxed) * (1 - Math.exp(-10 * t));
-    player.body(s, t, long, pose);
+    if (dueling) duel.show(s, player.at * long, turn, finish.times()); else player.body(s, t, long, pose);
     boxes.pose(agent, flags);
     // The camera goes along with whoever falls, and back again.
     const mid = s.middle(new THREE.Vector3()).setY(0), to = player.clip === 'die' ? mid : new THREE.Vector3(), by = to.clone().sub(followed);
@@ -511,13 +589,20 @@ function frame() {
     r.render(eyes.scene, eyes.camera);
     return;
   }
+  if (dueling && s) {
+    const { view: from, done } = moments(finish.times()), at = player.at * long, through = at >= from && $<HTMLInputElement>('through').checked;
+    $('seen').textContent = at < from ? 'Đang ở góc nhìn thứ ba.' : `Đã về góc nhìn thứ nhất${at < done ? ', súng đang nâng lên' : ', bắn được'}.`;
+    if (through) { again(s, at - from); return; }
+  }
   if (third) { shoulder(third, dt); return; }
   orbit.update();
   grips.place();
   r.render(scene, cam);
 }
 await loadGuns();
+await duel.wear('bong');
+$<HTMLSelectElement>('victim').value = 'bong';
 await choose(agent);
 if (Object.hasOwn(SEATS, q.get('cam') ?? '')) over(q.get('cam') as Seat);
 r.setAnimationLoop(frame);
-Object.assign(window, { dev: { r, scene, cam, orbit, soldier: () => soldier, eyes, player, own, look, head } });
+Object.assign(window, { dev: { r, scene, cam, orbit, soldier: () => soldier, eyes, player, duel, own, look, head } });

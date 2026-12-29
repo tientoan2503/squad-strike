@@ -1,16 +1,18 @@
 // Plays, pauses and winds the motions on /dev/. Every motion is a function of `at`, so any moment of it can be shown and stays put while sliders move.
-import { F, WEAPONS } from '../src/core/defs';
+import { AGENTS, F, WEAPONS } from '../src/core/defs';
 import { FALL, type Fall } from '../src/characters/fall';
 import { posesOf, type Pose, type Soldier } from '../src/characters/soldier';
 import type { Cast, ViewModel, ViewState } from '../src/weapons/viewmodel';
 
 /** loop: the stance or movement itself. The others run once on top of it. */
-export type Clip = 'loop' | 'fire' | 'reload' | 'throw' | 'die';
+export type Clip = 'loop' | 'fire' | 'reload' | 'throw' | 'die' | 'execute' | 'change';
 interface Timer { t: number; d: number }
 /** The clocks inside a soldier and inside the first-person gun. */
-interface Body { phase: number; time: number; kick: number; shot: number; reload: Timer; dead: number; fall: Fall | null }
+interface Body { phase: number; time: number; kick: number; shot: number; reload: Timer; dead: number; fall: Fall | null; swap: number; paired: boolean }
 interface Hands { bob: number; kick: number; kickR: number; r: Timer; b: Timer; flT: number; fl: { visible: boolean }; flash: { intensity: number } }
 
+/** Seconds each gun is held between two changes, for a look at it. */
+const HOLD = 0.6;
 const TURN = Math.PI * 2, BOLT = 1.05, BREATH = 1.7;
 
 export class Player {
@@ -23,6 +25,8 @@ export class Player {
   push = { x: 0, z: 1 };
   /** Seconds the fall on show takes. */
   private down = FALL;
+  /** Seconds it takes to finish someone off. */
+  duel = 0;
   constructor(private eyes: ViewModel) {}
 
   start(clip: Clip, at = 0, running = true) { [this.clip, this.at, this.running] = [clip, at, running]; }
@@ -33,6 +37,8 @@ export class Player {
     if (this.clip === 'reload') return WEAPONS[gun].reload;
     if (this.clip === 'throw') return posesOf(agent)[this.cast].castTime;
     if (this.clip === 'die') return this.down;
+    if (this.clip === 'execute') return this.duel;
+    if (this.clip === 'change') return 2 * (posesOf(agent).change.changeTime + HOLD);
     return TURN / (view ? view.speed * 1.55 || BREATH : speed > 0.2 ? 2.6 + speed * 1.75 : BREATH);
   }
 
@@ -56,6 +62,7 @@ export class Player {
     c.kick = this.clip === 'fire' ? Math.max(0, 1 - t * 9) + dt * 9 : 0;
     c.shot = this.clip === 'fire' ? t - dt : 9;
     c.reload = this.clip === 'reload' && this.at < 1 ? { t: t - dt, d: length } : { t: 0, d: 0 };
+    if (this.clip === 'change') this.change(s, c, dt, t);
     if (this.clip === 'die') {
       if (c.dead < 0) {
         const { x, z } = this.push, a = s.root.rotation.y, sin = Math.sin(a), cos = Math.cos(a);
@@ -69,6 +76,18 @@ export class Player {
     } else if (c.dead >= 0) s.revive();
     s.update(dt, p);
   }
+  /** The sidearm drawn in place of the long gun. */
+  sidearm = '';
+  /** To the sidearm, a while with that, back to the long gun, and a while with that. */
+  private change(s: Soldier, c: Body, dt: number, t: number) {
+    const long = posesOf(s.agent).change.changeTime, back = t - long - HOLD, d = back < 0 ? Math.min(1, t / long) : Math.max(0, 1 - back / long), small = d >= 0.5;
+    s.setWeapon(small ? this.sidearm : AGENTS[s.agent].weapons[0], true);
+    if (d <= 0 || d >= 1) return;
+    c.paired = true;
+    c.swap = (small ? d : 1 - d) - dt / long;
+  }
+  /** Where in the clip a part of the change is best seen: the gun hanging, the other arm out of its way, or the sidearm about to leave the hip. */
+  moment(agent: string, part: 'hung' | 'aside' | 'draw') { const long = posesOf(agent).change.changeTime; return (part === 'hung' ? long + HOLD / 2 : long * (part === 'aside' ? 0.4 : 0.64)) / (2 * (long + HOLD)); }
   hands(dt: number, length: number, gun: string, s: ViewState) {
     const { eyes } = this, h = eyes as unknown as Hands, t = this.at * length, shot = this.clip === 'fire';
     if (this.clip === 'loop') h.bob = this.at * TURN - dt * s.speed * 1.55;

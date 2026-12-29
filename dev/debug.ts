@@ -1,5 +1,5 @@
 // In-match test panel. src/main.ts loads it on the dev server only; the switches are carried out by server/debug.js.
-// /?try=loi&map=dunes&bots=3 goes straight into a practice match.
+// /?try=loi&map=dunes&bots=3 goes straight into a practice match, on Toscana khối unless it says otherwise.
 import * as THREE from 'three';
 import { BOXES } from '../shared/map.js';
 import { AGENTS, WEAPONS, nadeCount } from '../src/core/defs';
@@ -61,6 +61,8 @@ export function attach(g: Game) {
   }
   const button = (name: string, f: () => void) => { const b = document.createElement('button'); b.textContent = name; b.onclick = () => { f(); b.blur(); }; acts.append(b); };
   button('Kéo địch tới (F3)', () => act('front'));
+  button('Địch quay lưng (F6)', () => act('backs'));
+  button('Bị bot kết liễu', () => act('seized'));
   button('Hồi máu (F4)', () => act('heal'));
   button('Đầy chiêu cuối', () => act('ult'));
   button('Hạ hết địch', () => act('kill'));
@@ -74,7 +76,7 @@ export function attach(g: Game) {
   document.head.append(style);
   document.body.append(box);
   addEventListener('keydown', (e) => {
-    const f = { F2: toggle, F3: () => act('front'), F4: () => act('heal') }[e.code];
+    const f = { F2: toggle, F3: () => act('front'), F4: () => act('heal'), F6: () => act('backs') }[e.code];
     if (!f || e.altKey || e.ctrlKey) return;
     e.preventDefault();
     if (!e.repeat) f();
@@ -96,7 +98,7 @@ export function attach(g: Game) {
   g.net.onOpen = () => {
     open();
     const map = q.get('map') ?? '';
-    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : Object.keys(g.MAPS)[0] });
+    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : 'toscana_blocks' });
   };
 
   /* ---------- Every frame ---------- */

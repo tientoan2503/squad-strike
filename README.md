@@ -49,6 +49,7 @@ Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc)
 | M | Mở, đóng bản đồ: tên khu vực, đồng đội, điểm A và B |
 | P | Đổi giữa góc nhìn thứ nhất và thứ ba (sau vai), game nhớ cho lần sau. Đạn và kỹ năng đi tới chỗ tâm ngắm chỉ; dấu X đỏ là chỗ đạn bị vật gần chắn lại. Ngắm bằng ống ngắm thì tự vào góc nhìn thứ nhất. Khi xem đồng đội luôn là góc nhìn thứ ba |
 | Caps Lock | Chuyển súng sang vai trái, vai phải (góc nhìn thứ nhất và thứ ba); mất nửa giây, lúc đó chưa bắn được |
+| V | Kết liễu bằng dao: áp sát sau lưng địch, hoặc từ mọi phía khi địch đang choáng hay bị giữ chân. Hai người bị giữ tại chỗ tới khi xong; người ra đòn vẫn trúng đạn được. Thành công được 50 giáp trong 10 giây |
 | Tab, Esc | Bảng điểm, tạm dừng |
 
 Trong phòng, game chặn các phím tắt của trình duyệt như Ctrl + R (tải lại), Ctrl + S. Riêng Ctrl + W (đóng tab), Ctrl + T, Ctrl + N thì trình duyệt chỉ nhường khi chơi toàn màn hình trên Chrome hoặc Edge: tick **Tự vào toàn màn hình khi chơi** ở màn hình tạm dừng, hoặc dùng Z để ngồi.
@@ -74,6 +75,7 @@ Chỉ `npm run dev` có các công cụ này. Khi đang chạy dev, ai cùng m�
 - `shared/config.js`: chỉ số súng, nhân vật, kỹ năng, luật thắng. `shared/hitbox.json`: vùng trúng đạn trên người, chỉnh ở `/dev/`; `shared/hit.js` tính viên đạn trúng chỗ nào.
 - `shared/maps.js`: danh sách bản đồ. Mỗi file trong `shared/maps/` là mặt bằng của một bản đồ, chỉ có dữ liệu: `dunes.js` (Đồi Cát), `toscana.js` (Toscana), `medina.js` (Phố Xanh), `lagoon.js` (Thành Phố Nổi), `cloister.js` (Tu Viện Mây). `town.js` biến mặt bằng thành bản đồ, `carve.js` khoét đường và phòng ra khỏi khối nhà. `shared/map.js`: va chạm và tia ngắm; `shared/aim.js`: chỗ rơi của đồ ném và đồ đặt. Cả hai dùng chung cho server và client, nên chỗ ngắm thấy là chỗ rơi thật.
 - `server/hub.js`: phòng và người chơi, dùng chung cho LAN, artifact và Cloudflare. `server/room.js`: luật trận. `server/skills.js`: dùng kỹ năng; `server/field.js`: vật kỹ năng để lại trên sân (ụ súng, đĩa xung, vùng lửa…); `server/charge.js`: thanh chiêu cuối và ngọc năng lượng; `server/ultimate.js`: phần chạy tiếp của chiêu cuối sau khi bấm; `server/drone.js`: lái cú máy; `server/hawk.js`: chim ưng của Falcon; `server/mend.js`: truyền máu; `server/status.js`: trạng thái gây lên người (chậm, cháy, trói…); `server/combo.js`: cách các kỹ năng của một nhân vật nối với nhau; `server/space.js`: phép đo vị trí. `server/bots.js`: bot. `server/debug.js`: lệnh của bảng debug, chỉ chạy với `npm run dev`.
+- `server/execute.js`: luật kết liễu bằng dao (phím V). `shared/execute.js` có tầm, góc, phần thưởng (`EXECUTE`); thời gian từng đoạn ở `shared/execute.json`, chỉnh ở `/dev/`. `src/match/takedown.ts` cho hai nhân vật diễn trong trận.
 - `worker/index.js`: server khi chạy trên Cloudflare, bọc `Hub` trong một Durable Object.
 - `src/`: phần chạy trong trình duyệt, chia theo chức năng:
   - `core/`: kiểu dữ liệu, lưu cài đặt, phím bấm (`keys.ts`), tải file. `net/`: WebSocket và đường truyền qua artifact (`live.ts`).

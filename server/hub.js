@@ -1,4 +1,5 @@
 import { dart, fly } from './drone.js';
+import { execute } from './execute.js';
 import { Room } from './room.js';
 import { AGENTS, LIMITS } from '../shared/config.js';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
@@ -55,6 +56,7 @@ export class Hub {
       switch (m.t) {
         case 'st': room.move(me, m, now); break;
         case 'shoot': room.shoot(me, m.o, m.d, m.at, now, !!m.all); break;
+        case 'exe': execute(room, me, m.id, m.at, now); break;
         case 'reload': room.reload(me, now); break;
         case 'nade': room.throwNade(me, m.o, m.d, now); break;
         case 'skill': room.skill(me, m.i, m.o, m.d, now, m.k); break;

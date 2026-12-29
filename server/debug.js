@@ -1,6 +1,7 @@
 // Test commands for the dev server (npm run dev). The normal server never loads this file, so players cannot use them.
 import { AGENTS, F, ULT, WEAPONS, nadeCount } from '../shared/config.js';
 import { charge } from './charge.js';
+import { execute } from './execute.js';
 
 const MINE = ['god', 'ammo', 'cd'], ROOM = ['freeze', 'endless'];
 
@@ -23,17 +24,27 @@ export function command(room, p, m, now) {
       p.ultSent = -1; // changing agent halves the charge on the player's screen; make sure the next value reaches it
       room.cast({ t: 'pu', p: room.info(p) });
       break;
-    case 'front':
+    case 'front': case 'backs':
       if (!p.alive) return;
       bots.forEach((b, i) => {
         // Fan them out to both sides of the line of sight, all looking back at the player.
-        const side = Math.ceil(i / 2) * (i % 2 ? 1 : -1), at = room.spot({ ...p, yaw: p.yaw + side * 0.22 }, 7);
+        const side = Math.ceil(i / 2) * (i % 2 ? 1 : -1), at = room.spot({ ...p, yaw: p.yaw + side * (m.do === 'backs' ? 0.5 : 0.22) }, m.do === 'backs' ? 3 : 7);
         if (b.alive) room.place(b, [at.x, at.y, at.z], now); else room.spawn(b, now, at);
-        b.yaw = Math.atan2(b.x - p.x, b.z - p.z);
+        // Or with their backs turned, to be finished off.
+        b.yaw = Math.atan2(b.x - p.x, b.z - p.z) + (m.do === 'backs' ? Math.PI : 0);
         b.pitch = 0;
         b.protectUntil = 0;
       });
       break;
+    case 'seized': {
+      const b = bots[0], at = p.alive && b && room.spot({ ...p, yaw: p.yaw + Math.PI }, 1.2);
+      if (!at) return;
+      if (b.alive) room.place(b, [at.x, at.y, at.z], now); else room.spawn(b, now, at);
+      Object.assign(b, { yaw: Math.atan2(b.x - p.x, b.z - p.z), f: 0 });
+      p.protectUntil = 0;
+      execute(room, b, p.id, now, now);
+      break;
+    }
     case 'kill': for (const b of bots) if (b.alive) room.kill(b, p, AGENTS[p.agent].weapons[0], false, now); break;
   }
 }

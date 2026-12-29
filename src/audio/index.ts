@@ -17,6 +17,8 @@ const R = {
   incoming: { ref: 20, range: 150, wet: 0.4 },
 } satisfies Record<string, Reach>;
 /** How far each kind of footstep carries (m), how loud it is, and how much its takes vary in pitch and loudness. */
+/** The player's own steps against those of others: there, but never in the way of hearing an enemy. */
+const OWN_STEP = 0.35;
 const GAITS: Record<Gait, { range: number; g: number; rate: [number, number]; vary: number }> = {
   walk: { range: 28, g: 0.33, rate: [0.95, 1.03], vary: 0.2 },
   run: { range: 44, g: 0.6, rate: [0.97, 1.05], vary: 0.2 },
@@ -100,7 +102,7 @@ class Sound {
     const o = GAITS[gait];
     const v = own ? this.e.own(0.08) : this.e.at({ x: at.x, y: at.y + 0.3, z: at.z }, { ref: 3, range: o.range, wet: 0.5, cap: ['step', 12] }, 0.5);
     if (!v) return;
-    const g = o.g * (own ? 0.2 : 1), on = surfaceAt(at.x, at.y, at.z);
+    const g = o.g * (own ? OWN_STEP : 1), on = surfaceAt(at.x, at.y, at.z);
     const take = gait === 'land' ? this.bank.pick(`land-${on}`) : (gait === 'run' && this.bank.pick(`run-${on}`)) || this.bank.pick(`step-${on}`);
     const rate = o.rate[0] + Math.random() * (o.rate[1] - o.rate[0]), loud = 1 - o.vary / 2 + Math.random() * o.vary;
     if (take) this.e.play(v, take.buffer, take.gain * g * loud, rate);

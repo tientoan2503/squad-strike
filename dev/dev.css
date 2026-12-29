@@ -30,9 +30,11 @@ header .row { gap: 4px; }
 .field select { width: 118px; }
 /* Nothing to change here, so the picture gets the room of the sliders. */
 body.viewing { grid-template-columns: 224px minmax(0, 1fr) 0; }
-body.viewing .side, body.hitting #edit, body:not(.hitting) #hits, body.third #edit, body:not(.third) #seats, body:not(.third) #dot, body.third #show { display: none; }
+body.viewing .side, body.hitting #edit, body.finishing #edit, body:not(.finishing) #finish, body:not(.hitting) #hits, body.third #edit, body:not(.third) #seats, body:not(.third) #dot, body.third #show { display: none; }
 #seatSave { width: 100%; }
-body.hitting #swap { display: none; }
+body.hitting :is(#swap, #small), body.finishing :is(#swap, #small, label:has(> #pitch)) { display: none; }
+#action { width: 100%; }
+#toFinish label:has(input) { align-items: start; }
 #seatNote { margin-top: 12px; }
 #dot { position: absolute; left: calc(50% - 8px); top: calc(50% - 8px); width: 16px; height: 16px; pointer-events: none; filter: drop-shadow(0 0 1px #000); background: linear-gradient(#fff, #fff) 50% 0 / 2px 5px, linear-gradient(#fff, #fff) 50% 100% / 2px 5px, linear-gradient(#fff, #fff) 0 50% / 5px 2px, linear-gradient(#fff, #fff) 100% 50% / 5px 2px; background-repeat: no-repeat; }
 body.hitting canvas { cursor: crosshair; }
@@ -60,7 +62,7 @@ body.hitting canvas { cursor: crosshair; }
 .tune button:disabled { opacity: .25; }
 .tune output { text-align: right; font-variant-numeric: tabular-nums; }
 .tune.moved output { color: #f0b429; }
-#saved, #zoneSaved { min-height: 20px; margin-bottom: 8px; }
+#saved, #zoneSaved, #actionSaved { min-height: 20px; margin-bottom: 8px; }
 .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .two button { padding-inline: 4px; }
 .more { margin-top: 10px; }

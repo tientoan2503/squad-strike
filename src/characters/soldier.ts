@@ -1,8 +1,11 @@
 import * as THREE from 'three';
 import { AGENTS, F, WEAPONS } from '../core/defs';
+import type { Times } from '../../shared/execute.js';
 import { makeGun, type Gun } from '../weapons/guns';
 import { handle, lean as leaning } from '../weapons/reload';
+import { knife } from '../weapons/knife';
 import { LINE, SIDE, bend, gripOf, holdArm, reach } from './arms';
+import { Act, type Role } from './execute';
 import { fallPose, planFall, type Fall, type Hit } from './fall';
 import { kitOf, whenKit, type Kit } from './kit';
 import { Light, own, relight, type Probe } from './light';
@@ -34,8 +37,11 @@ const TIP = -0.4;
 /** Ways to stand about with the gun out of the way, for menus. The gun hangs from the torso, or stands on the floor; a hand is on its grip, on its muzzle, or free. */
 export const RESTS = { restShoulder: ['grip', 'free'], restBack: ['free', 'free'], restGround: ['muzzle', 'free'] } as const;
 export type Rest = keyof typeof RESTS;
-const BODY = PARTS.filter((n) => !n.startsWith('gun'));
+const BODY = PARTS.filter((n) => !/^(gun|hang)/.test(n));
 const R1 = V(), R2 = V(), R3 = V(), R4 = V(), Q3 = new THREE.Quaternion(), Q4 = new THREE.Quaternion(), HELD = new THREE.Matrix4(), INV = new THREE.Matrix4(), OVER = V(), E1 = new THREE.Euler();
+/** In front of the belly, where the hand lets go of the long gun and it swings to the hip: from there toward the middle, up and forward. Straight to the hip the arm would pass through the body. */
+const LET_GO = [0.12, 0.12, 0.2] as const;
+const PLACE = { p: V(), q: new THREE.Quaternion() };
 const boxes = new Map<string, THREE.Box3>();
 /** Space a gun takes up around its grip. */
 function boxOf(id: string) {
@@ -58,6 +64,8 @@ const OWN: Record<string, Partial<Stances> | undefined> = POSES.own;
 /** Every set of numbers as one agent uses it. */
 export const posesOf = (id: string): Stances => ({ ...POSES.all, ...OWN[id] });
 
+const SIZE = 1.08;
+
 export interface Pose { vx: number; vz: number; pitch: number; flags: number }
 
 export class Soldier {
@@ -71,7 +79,17 @@ export class Soldier {
   private lining: THREE.SkinnedMesh | null = null;
   private skinMat!: THREE.Material;
   gun!: Gun;
+  /** The gun in hand. */
   weapon = '';
+  /** The gun it is to be, and how far along the change is: halfway, down at the hip, one takes the place of the other. */
+  private next = '';
+  private swap = 1;
+  /** The change is between the long gun and the sidearm: one is hung at the hip before the other is drawn. */
+  private paired = false;
+  /** The long gun, hanging at the hip while the sidearm is in hand. */
+  private spare: Gun | null = null;
+  /** How far the hanging gun is tipped back to keep its muzzle off the ground, in radians. */
+  private tipped = 0;
   agent: string;
   /** What to draw into a shadow map (also on layer 2). Null while cloaked or not loaded yet. */
   caster: THREE.Object3D | null = null;
@@ -101,6 +119,9 @@ export class Soldier {
   private fall: Fall | null = null;
   /** The body has come to rest, so there is nothing left to work out. */
   private still = false;
+  /** Finishing somebody off, or being finished off. */
+  act: Act | null = null;
+  private knife: THREE.Group | null = null;
   private pitch = 0;
   private cloak = 0;
   private tint = 0;
@@ -193,22 +214,47 @@ export class Soldier {
     this.rig.skeleton.dispose();
   }
 
-  setWeapon(id: string) {
+  /** Changes guns: the old one goes down to the hip and the new one comes up from there. now: at once. */
+  setWeapon(id: string, now = false) {
+    if (id === this.next && !(now && this.swap < 1)) return;
+    // Changed again on the way: from the same height, down or back up.
+    if (this.swap < 1) this.swap = id === this.weapon ? Math.max(this.swap, 1 - this.swap) : Math.min(this.swap, 1 - this.swap);
+    else this.swap = 0;
+    const long = AGENTS[this.agent].weapons[0], side = (w: string) => !!WEAPONS[w]?.sidearm;
+    this.paired = [this.weapon || id, id].every((w) => w === long || side(w)) && (this.swap > 0 ? this.paired : side(this.weapon) !== side(id));
+    this.next = id;
+    this.reload.d = 0;
+    if (now || !this.gun || !this.rig || this.self || this.dead >= 0) { this.swap = 1; this.mount(); }
+  }
+  private mount() {
+    const id = this.next;
     if (id === this.weapon) return;
     this.reveal(false);
     const c = this.cloak;
     this.setCloak(0);
-    if (this.gun) this.gun.group.removeFromParent();
-    this.gun = makeGun(id);
-    this.gun.group.scale.setScalar(1.08);
-    relight(this.gun.group, this.light, this.made);
-    this.gun.group.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = false; m.receiveShadow = true; m.layers.enable(2); } });
+    const { weapons } = AGENTS[this.agent], [long] = weapons, old = this.gun as Gun | undefined, was = this.weapon;
+    old?.group.removeFromParent();
+    this.gun = id === long && this.spare ? this.spare : this.ready(id);
+    // With the sidearm in hand the long gun hangs at the hip. Something conjured up leaves it where it is.
+    if (WEAPONS[id].sidearm && !this.self) {
+      this.spare ??= was === long && old ? old : this.ready(long);
+      this.body.add(this.spare.group);
+    } else if (weapons.includes(id)) {
+      if (this.spare !== this.gun) this.spare?.group.removeFromParent();
+      this.spare = null;
+    }
     this.weapon = id;
     this.still = false;
     if (this.fall) this.fall.gun = null;
     if (!this.self) this.body.add(this.gun.group);
-    this.reload.d = 0;
     this.setCloak(c);
+  }
+  private ready(id: string) {
+    const gun = makeGun(id);
+    gun.group.scale.setScalar(SIZE);
+    relight(gun.group, this.light, this.made);
+    gun.group.traverse((m) => { if (m instanceof THREE.Mesh) { m.castShadow = false; m.receiveShadow = true; m.layers.enable(2); } });
+    return gun;
   }
   fire() { this.kick = 1; this.shot = 0; }
   startReload(ms: number) { this.reload = { t: 0, d: ms / 1000 }; }
@@ -222,12 +268,28 @@ export class Soldier {
   die(hit: Hit = {}) {
     this.dead = 0;
     this.still = false;
+    this.mount();
+    this.swap = 1;
+    // Whoever goes down with the knife in hand drops everything; whoever it went into falls the way they were held.
+    if (this.act?.role === 'killer') this.act = null;
     this.fall = planFall({ v: this.going(), crouch: this.c.crouch, slide: this.c.slide, ...hit }, this.root.rotation.y);
     this.reload.d = 0;
     this.setCloak(0);
     this.reveal(false);
   }
-  revive() { this.dead = -1; this.fall = null; this.body.rotation.set(0, Math.PI, 0); this.body.position.set(0, 0, 0); }
+  /** Takes part in finishing someone off. `other` is who it is done to, or by; `times` are those of the killer. The killer has to be updated after the victim. */
+  execute(role: Role, other: Soldier, times: Times) {
+    this.act = new Act(role, other, times);
+    this.reload.d = 0;
+    if (role !== 'killer' || this.knife) return;
+    this.knife = knife();
+    relight(this.knife, this.light, this.made);
+    this.knife.traverse((m) => { if (m instanceof THREE.Mesh) { m.receiveShadow = true; m.layers.enable(2); } });
+    this.knife.visible = false;
+    this.body.add(this.knife);
+  }
+  rigging() { return this.rig && { rig: this.rig, body: this.body }; }
+  revive() { this.act = null; this.dead = -1; this.fall = null; this.body.rotation.set(0, Math.PI, 0); this.body.position.set(0, 0, 0); }
   /** The middle of the body, also while it rolls away. */
   middle(out: THREE.Vector3) { return this.body.localToWorld(this.rig ? out.copy(this.rig.bone.hips.position) : out.set(0, 0.9, 0)); }
 
@@ -236,7 +298,7 @@ export class Soldier {
 
   private solid() {
     const out: THREE.Mesh[] = this.rig ? [this.near, this.far] : [];
-    this.gun?.group.traverse((o) => { if (o instanceof THREE.Mesh && !o.userData.scan) out.push(o); });
+    for (const g of [this.gun, this.spare]) g?.group.traverse((o) => { if (o instanceof THREE.Mesh && !o.userData.scan) out.push(o); });
     return out;
   }
   /** 0: visible, 1: enemy cloak, 2: cloak as teammates see it. */
@@ -280,7 +342,11 @@ export class Soldier {
     const c = this.c, k = (r: number) => 1 - Math.exp(-r * dt), f = s.flags, down = this.dead >= 0, to = (n: 'crouch' | 'slide' | 'ads' | 'sprint' | 'air', bit: number, r: number) => { c[n] += ((f & bit ? 1 : 0) - c[n]) * k(r); };
     if (down) this.dead += dt;
     if (this.still && this.fall && this.dead >= this.fall.length) return;
-    if (!down) { this.time += dt; this.pitch = s.pitch; }
+    if (this.act?.over) this.act = null;
+    const act = this.act;
+    if (act && !down) act.step(dt);
+    if (this.knife) this.knife.visible = !!act?.armed;
+    if (!down) { this.time += dt; this.pitch = s.pitch * (act?.usual ?? 1); }
     const speed = Math.hypot(s.vx, s.vz);
     // The dead keep the stance they were hit in.
     if (!down) {
@@ -291,7 +357,7 @@ export class Soldier {
     this.kick = Math.max(0, this.kick - dt * 9);
     const sd = this.side;
     // The dead let go of the gun where it is.
-    if (!down) sd.step(dt, !!(f & F.LEFT), this.reload.d > 0);
+    if (!down) sd.step(dt, !!(f & F.LEFT), this.reload.d > 0 || this.swap < 1);
     // Every number that points sideways is meant for the right shoulder and is multiplied by this.
     const h = sd.k, flip = sd.flip, arc = sd.arc;
     this.phase += dt * (2.6 + c.speed * 1.75) * (c.speed > 0.2 && !down ? 1 : 0);
@@ -304,7 +370,18 @@ export class Soldier {
     u.rimK.value = c.rim;
     if (power) u.rim.value.setRGB(1.6, 0.55, 0.12); else if (armor) u.rim.value.setRGB(0.5, 0.95, 1.5);
 
+    if (this.swap < 1) {
+      // A shot waits for nothing.
+      this.swap = Math.min(1, this.swap + (dt / posesOf(this.agent).change.changeTime) * (this.shot < 0.2 || this.reload.d ? 3 : 1));
+      if (this.swap >= 0.5) this.mount();
+    }
+    // From the long gun, 0, to the sidearm, 1. Back again is the same thing in reverse.
+    const small = !!WEAPONS[this.weapon].sidearm, pair = this.swap < 1 && this.paired, d = pair ? (WEAPONS[this.next].sidearm ? this.swap : 1 - this.swap) : +small, usual = act?.usual ?? 1;
+    // 1 while the gun is at the hip; whether the hand is on its way from one hip to the other; and how far the other hand has let go.
+    const lowered = (pair ? (small ? 1 - ease(d, 0.62, 1) : ease(d, 0, 0.42)) : this.swap < 0.5 ? ease(this.swap, 0, 0.46) : 1 - ease(this.swap, 0.54, 1)) * usual;
+    const crossed = pair ? (small ? 1 - ease(d, 0.38, 0.62) : ease(d, 0.38, 0.62)) * usual : 0, waiting = pair ? (small ? 1 - ease(d, 0.7, 1) : ease(d, 0.03, 0.24)) * usual : lowered;
     const rig = this.rig;
+    if (this.spare) this.spare.group.visible = !!rig;
     if (!rig) { this.gun.group.visible = false; return; }
     this.gun.group.visible = true;
     const j = rig.joints, b = rig.bone;
@@ -321,8 +398,9 @@ export class Soldier {
     }
     if (this.rest !== this.resting) { this.settled -= dt / 0.7; if (this.settled <= 0) { this.settled = 0; this.resting = this.rest; } }
     else if (this.resting) this.settled = Math.min(1, this.settled + dt / 0.9);
-    const way = this.resting && RESTS[this.resting], at = way ? this.settled * this.relaxed : 0, set = (way ? posesOf(this.agent)[this.resting as Rest] : {}) as Record<string, number>;
+    const way = this.resting && RESTS[this.resting], at = way && !act ? this.settled * this.relaxed : 0, set = (way ? posesOf(this.agent)[this.resting as Rest] : {}) as Record<string, number>;
     if (at) for (const n of BODY) st[n] = mix(st[n], set[n], ease(at, 0, 1));
+    act?.stance(st);
     for (const n of STEPS) step[n] = mix(mix(mix(mix(walk(n), aimWalk[n], c.ads), dash[n], sprint), mix(sneak[n], sneakAds[n], c.ads), c.crouch), 1, Math.max(c.air, c.slide));
     // Seen from the eyes the chest stays square and upright, or the empty sleeve would come forward and the legs disappear behind.
     if (this.self) { st.twist = 0; st.lean = Math.min(0, st.lean); }
@@ -369,14 +447,20 @@ export class Soldier {
     );
     // Turning the gun up takes a moment, too. For a reload or a shot it comes down level.
     c.tip += (Math.min(0, st.gunPitch - TIP) - c.tip) * k(8);
-    const calm = (1 - rl.busy) * (1 - c.alert), tip = c.tip * calm, base = Math.max(TIP, st.gunPitch) * (1 - Math.min(1, -c.tip / 0.4) * (1 - calm));
+    const calm = (1 - rl.busy) * (1 - c.alert) * (1 - lowered), tip = c.tip * calm, base = Math.max(TIP, st.gunPitch) * (1 - Math.min(1, -c.tip / 0.4) * (1 - calm));
     const aim = (-this.pitch * (1 - low * 0.7) * (1 - rl.busy * 0.75)) * (1 - Math.min(1, -tip)) + base - this.kick * 0.05;
     off.applyAxisAngle(AX.set(1, 0, 0), aim);
     // Upright in both hands it is carried lower, or the left one would reach above the head.
     off.y += 0.24 * Math.max(-1, tip) * (1 - ease(c.loose, 0, 1));
     g.position.copy(mid).add(off);
     g.rotation.set(-aim - tip + rl.up + rl.hit * 0.05 - rl.shut * 0.03 + 0.55 * arc, Math.PI + st.gunTurn * h, (st.gunRoll + rl.roll) * h, 'YXZ');
-    g.scale.x = g.scale.y * flip;
+    g.scale.set(SIZE * flip, SIZE, SIZE);
+    if (lowered) {
+      const spot = pair && !small ? this.hung(h, arc, d) : this.holster(h);
+      g.position.lerp(spot.p, lowered);
+      g.quaternion.slerp(spot.q, lowered);
+    }
+    act?.hang(rig, kitOf(this.agent)!, g);
     g.updateMatrix();
     HELD.copy(g.matrix);
     // Over the right shoulder.
@@ -410,6 +494,11 @@ export class Soldier {
     for (const i of [0, 1]) {
       const side = i ? 1 : -1, role = sd.role(i), { at: grip, way: hold } = hands[role], cross = sd.crossing(role), elbow = mix(st.elbowRight, st.elbowLeft, role ? 1 - cross : cross);
       const from = onTorso(j.shoulder[i], T1), pole = T3.set(side * elbow, -1, -0.25).normalize();
+      if (lowered && !role) {
+        // Out and back at the own hip; reaching over to the other, lower, or the upper arm would wring.
+        const over = pair ? (small ? crossed : 1 - crossed) : 0;
+        pole.lerp(R2.set(side * 0.6, -0.3, -1).lerp(R3.set(side * 0.6, -0.5, -0.2), over).normalize(), lowered).normalize();
+      }
       if (hold.lift) pole.lerp(R2.set(side, -0.1, -0.15), hold.lift).normalize();
       // A hand on its way to hang free leaves from where the gun was held; following the gun behind the back would break the arm.
       const free = at && way && way[i] === 'free';
@@ -422,6 +511,33 @@ export class Soldier {
         basis(R3.set(0, -1, 0).applyQuaternion(Q), R4.set(side, 0, 0).applyQuaternion(Q), Q3);
         if (free && !i) curve(hand.position, OVER, to, k); else hand.position.lerp(to, k);
         hand.quaternion.slerp(Q3, k);
+        reach(rig, i, from, pole);
+      }
+      if (!role && crossed) {
+        // Empty, from the grip of one gun to that of the other.
+        const spot = small ? this.hung(h, arc, d) : this.holster(h), hand = b['hand' + i];
+        HELD.compose(spot.p, spot.q, R4.copy(g.scale));
+        R1.copy(grip).add(hold.wrist).applyMatrix4(HELD);
+        basis(R2.copy(hold.along).transformDirection(HELD), R3.copy(hold.back).transformDirection(HELD), Q3);
+        hand.position.lerp(R1, crossed);
+        // In front of the belly, not through it.
+        hand.position.z += 0.13 * Math.sin(Math.PI * crossed);
+        hand.quaternion.slerp(Q3, crossed);
+        reach(rig, i, from, pole);
+      }
+      if (role && waiting) {
+        // It waits in front of the belly for the next gun, or swings out to the side to let the long one pass on its way to the hip.
+        const hand = b['hand' + i], { asideOut, asideUp, asideFront, asideElbow } = posesOf(this.agent).change;
+        if (pair) {
+          // To the side of where the figure faces, however the trunk is turned.
+          pole.lerp(R2.set(side, asideElbow, -0.2), waiting).normalize();
+          hand.position.lerp(R1.set(side * asideOut, asideUp, asideFront).add(torso.position), waiting);
+          basis(R2.set(side * 0.25, 0, 1), R3.set(side, 0.35, 0), Q3);
+        } else {
+          hand.position.lerp(R1.set(side * 0.09, 0.17, 0.27).applyQuaternion(torso.quaternion).add(torso.position), waiting);
+          basis(R2.set(-side * 0.55, 0.25, 0.8).applyQuaternion(torso.quaternion), R3.set(side * 0.75, 0.2, 0.5).applyQuaternion(torso.quaternion), Q3);
+        }
+        hand.quaternion.slerp(Q3, waiting);
         reach(rig, i, from, pole);
       }
       if (role && loose > 0.001) {
@@ -442,8 +558,14 @@ export class Soldier {
         basis(way, R4.set(side, 0, 0), hand.quaternion);
         reach(rig, i, from, pole.set(side * 0.2, -0.65, -0.75).normalize());
       }
-      rig.share(i);
+      if (!act) rig.share(i);
     }
+
+    // One goes out of sight and the other comes into it within a few frames, not from one to the next.
+    if (pair ? small : this.swap < 1) g.scale.multiplyScalar(Math.max(0.05, pair ? ease(d, 0.48, 0.6) : ease(Math.abs(this.swap - 0.5), 0, 0.16)));
+
+    act?.arms(rig, this.body, this.knife, (i, out) => onTorso(j.shoulder[i], out));
+    if (act) for (const i of [0, 1]) rig.share(i);
 
     /* Legs */
     const stride = Math.min(0.42, 0.1 + c.speed * 0.062) * step.stride * moving, lift = Math.min(0.2, 0.06 + c.speed * 0.022) * step.lift * moving, sole = j.ankle[0][1], ground = (1 - c.air) * (1 - c.slide);
@@ -482,5 +604,36 @@ export class Soldier {
       this.head.set(0, 0.13, 0.02).applyQuaternion(head.quaternion).add(head.position);
       this.still = this.dead >= this.fall.length;
     }
+    if (this.spare) {
+      // Off the ground when crouching or sliding: the muzzle goes back.
+      const long = -this.spare.muzzle.z * SIZE, room = hips.position.y - 0.03;
+      this.tipped += ((down ? 0 : Math.acos(Math.min(1, Math.max(0, room / long)))) - this.tipped) * k(12);
+      const o = this.spare.group, spot = this.hung(h, arc, d);
+      o.position.copy(spot.p);
+      o.quaternion.copy(spot.q);
+      o.scale.set(SIZE * flip, SIZE, SIZE);
+    }
+  }
+  /* Both places come from the set `change` in pose.json, measured from the waist joint for a gun in the right hand. The first-person arms have a clock of their own, which decides when a shot is possible; a shot hurries this one. */
+  /** Where the sidearm is drawn. h: 1 for the right hand, -1 for the left. */
+  private holster(h: number) {
+    const { drawSide, drawUp, drawOut, drawTip } = posesOf(this.agent).change;
+    return this.spot(R1.set(-drawSide * h, drawUp, drawOut), R2.set(-0.1 * h, -Math.cos(drawTip), Math.sin(drawTip)), R3.set(0, Math.sin(drawTip), Math.cos(drawTip)));
+  }
+  /** Where the long gun hangs: the place from `change`, moved by what the stance or movement adds to keep it off the legs. d: how far the change to the sidearm is; arc: 1 in the middle of a change of shoulders, when it swings around in front. */
+  private hung(h: number, arc: number, d: number) {
+    const { hungSide, hungUp, hungOut, hungTip, hungLean, hungTurn } = posesOf(this.agent).change, turned = ease(d, 0.4, 0.75), held = 1 - turned, { hangSide, hangUp, hangOut, hangTip, hangLean, hangTurn } = this.stance, a = this.tipped + hungTip + hangTip * turned + Math.sin(this.phase) * 0.07 * Math.min(1, this.c.speed / 5);
+    // It is put there with its top to the outside and then turns flat against the leg.
+    const roll = hungTurn + hangTurn, top = R3.set(0.7, 0.2, 0.7).lerp(R4.set(Math.sin(roll), 0, Math.cos(roll)), turned);
+    top.x *= h;
+    return this.spot(R1.set((hungSide + hangSide * turned - LET_GO[0] * held) * h, hungUp + hangUp * turned + LET_GO[1] * held, hungOut + hangOut * turned + 0.2 * arc + LET_GO[2] * held), R2.set((hungLean + hangLean * turned) * h, -Math.cos(a), -Math.sin(a)), top);
+  }
+  /** A place for a gun next to the hips, in the space of the body: its grip, where the muzzle points and where the top does. Good until the next call. */
+  private spot(at: THREE.Vector3, muzzle: THREE.Vector3, top: THREE.Vector3) {
+    const { hips } = this.rig!.bone, back = muzzle.normalize().negate();
+    top.addScaledVector(back, -top.dot(back)).normalize();
+    PLACE.q.setFromRotationMatrix(INV.makeBasis(R4.crossVectors(top, back), top, back)).premultiply(hips.quaternion);
+    PLACE.p.copy(at).applyQuaternion(hips.quaternion).add(hips.position);
+    return PLACE;
   }
 }

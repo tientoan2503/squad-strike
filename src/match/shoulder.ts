@@ -4,7 +4,7 @@ import data from '../camera.json';
 
 /** Metres behind, beside and above the eyes. */
 export interface Place { back: number; side: number; up: number }
-/** hip: in play. aim: while aiming over a sight; a scope is looked through from the eyes. watch: following a team mate. */
+/** hip: in play. aim: while aiming over a sight, or while a scope comes up; that is then looked through from the eyes. watch: following a team mate. */
 export type Seat = keyof typeof data;
 export const SEATS: Record<Seat, Place> = data;
 /** How wide the player sees, and somebody dead who watches: degrees from top to bottom. */

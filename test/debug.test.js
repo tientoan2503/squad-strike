@@ -51,6 +51,18 @@ test('frozen bots stand still, can be fetched, and an endless match goes on', (t
   assert.equal(room.phase, 'end');
 });
 
+test('enemies can be fetched with their backs turned, and made to finish off the player', (t) => {
+  const { room, me, send, run } = match(t, { debug });
+  send({ set: { freeze: true, endless: true } });
+  send({ do: 'backs' });
+  for (const b of [...room.players.values()].filter((p) => p.bot && p.team !== me.team)) assert.ok(Math.hypot(b.x - me.x, b.z - me.z) < 3.1 && Math.cos(b.yaw - Math.atan2(me.x - b.x, me.z - b.z)) > 0.99);
+  me.yaw += 0.01;
+  send({ do: 'seized' });
+  assert.ok(me.exe);
+  run(1000);
+  assert.ok(!me.alive);
+});
+
 test('changing agent on the spot', (t) => {
   const { me, send, run } = match(t, { debug }), at = [me.x, me.z];
   send({ set: { cd: true } });
