@@ -7,7 +7,7 @@ Writes two small images per material to public/tex (TEX_OUT in the environment c
   <name>_n.webp  normal x, normal y, roughness
 Rows run from top to bottom, like the wall they are painted on.
 """
-import math, os, subprocess, sys
+import math, os, shutil, subprocess, sys
 import numpy as np
 
 SIZE = 1024
@@ -93,12 +93,38 @@ def zellige():
     c = mix(c * (1 + v * .16)[..., None], rgb(0xcdbd9a), joint); lit = step(.022, .010, edge) * (1 - joint)
     return c * (1 + lit * .07)[..., None], step(.004, .016, edge) * 4 + v * .8, .34 + .5 * joint + .06 * v
 
-TINTED = {'paint'}
-ALL = dict(paint=paint, plank=plank, zellige=zellige)
+def mudwall():
+    """3.7 m of wall rammed out of wet earth: seven uneven lifts, straw, a few cracks and patches where a skin of mud came off. Nearly without colour, so that a map can give it any."""
+    k = 7; r = np.random.default_rng(141); wob = (noise(5, 1, 142, 3) - .5) * .05 + (noise(16, 2, 143) - .5) * .012; y = (Y + wob) % 1 * k; i = np.floor(y).astype(int) % k; f = y - np.floor(y); d = np.minimum(f, 1 - f) / k
+    v = strokes(2200, .09, .045, 0, 144, wobble=1.1, bristle=.45) * .42 + noise(4, 5, 145, 5) * .42 + r.random(k)[i] * .16; worn = step(.40, .62, noise(5, 7, 149, 3))
+    c = ramp(v, 0x9d9097, 0xb7aaae, 0xcac0c4, 0xdcd4da); warm = step(.5, .72, noise(3, 3, 146, 3)); c = mix(c, c * rgb(0xf6dcc4), warm * .7)
+    skin = noise(4, 4, 147, 4); off = step(.655, .675, skin); rim = step(.63, .655, skin) * (1 - off); c = mix(c, c * .87, off); c = mix(c, c * 1.07, rim)
+    joint = step(.0052, .0016, d); lip = step(.020, .007, d) * (1 - joint) * (f < .5); c = mix(mix(c, c * 1.08, lip * .6 * worn), c * .70, joint * .75 * worn); h = v * 5 - joint * worn * 4 - off * 3 + lip * 1.5
+    r = np.random.default_rng(148)
+    for n in range(260):  # straw, and small stones in the mud
+        straw = n < 170; L, W, a = (r.uniform(9, 24), 1.5, r.normal(0, .5)) if straw else (r.uniform(4, 11), r.uniform(3, 7), r.uniform(0, 3)); R = int(L + W) + 3; cx, cy = r.integers(SIZE, size=2); dy, dx = np.mgrid[-R:R + 1, -R:R + 1]
+        p, q = (dx * math.cos(a) + dy * math.sin(a)) / L, (dy * math.cos(a) - dx * math.sin(a)) / W; m = step(1.05, .75, p * p + q * q if not straw else np.maximum(abs(p), abs(q))); at = np.ix_((cy + np.arange(-R, R + 1)) % SIZE, (cx + np.arange(-R, R + 1)) % SIZE)
+        c[at] = mix(c[at], c[at] * (1.16 if straw else r.choice([.72, 1.14])), m); h[at] += m * (.8 if straw else 2.2)
+    return c, h, .88 + .06 * v
+
+def soil():
+    """3.3 m of trodden earth with flat stones in it, as pale as mudwall."""
+    v = strokes(1800, .10, .05, 20, 151, wobble=1.4, bristle=.45) * .5 + noise(4, 4, 152, 4) * .5; c = ramp(v, 0xa39aa2, 0xb9b0b6, 0xc9c2c8, 0xd9d3da); warm = step(.5, .7, noise(3, 3, 153, 3)); c = mix(c, c * rgb(0xf4e0cc), warm * .6); h = v * 3
+    r = np.random.default_rng(154)
+    for n in range(420):
+        L = r.uniform(4, 9) if n > 24 else r.uniform(12, 20); W = L * r.uniform(.55, .9); a = r.uniform(0, 3); R = int(L) + 4; cx, cy = r.integers(SIZE, size=2); dy, dx = np.mgrid[-R:R + 1, -R:R + 1]; p, q = (dx * math.cos(a) + dy * math.sin(a)) / L, (dy * math.cos(a) - dx * math.sin(a)) / W
+        s = (abs(p) ** 2.6 + abs(q) ** 2.6); m = step(1.02, .86, s); sh = step(1.45, 1.0, (abs(p + .06) ** 2.6 + abs(q - .10) ** 2.6)) * (1 - m); at = np.ix_((cy + np.arange(-R, R + 1)) % SIZE, (cx + np.arange(-R, R + 1)) % SIZE); k = r.uniform(.94, 1.12)
+        c[at] = mix(mix(c[at], c[at] * .74, sh * .7), rgb(0xc4bcc6) * k * (1 - .05 * q)[..., None], m * .5); h[at] += m * 3.5
+    return c, h, .86 + .08 * v
+
+TINTED = {'paint', 'mudwall', 'soil'}
+ALL = dict(paint=paint, plank=plank, zellige=zellige, mudwall=mudwall, soil=soil)
 
 
 def save(a, path, q):
-    a = np.round(np.clip(a, 0, 1) * 255).astype(np.uint8); ppm = path + '.ppm'
+    a = np.round(np.clip(a, 0, 1) * 255).astype(np.uint8)
+    if not shutil.which('cwebp') and not os.path.exists('/opt/homebrew/bin/cwebp'): from PIL import Image; Image.fromarray(a).save(path, quality=q, method=6); return
+    ppm = path + '.ppm'
     with open(ppm, 'wb') as f: f.write(b'P6\n%d %d\n255\n' % (a.shape[1], a.shape[0]) + a.tobytes())
     subprocess.run(['cwebp', '-quiet', '-q', str(q), '-m', '6', '-sharp_yuv', ppm, '-o', path], check=True, env=os.environ | dict(PATH='/opt/homebrew/bin:/usr/local/bin:' + os.environ.get('PATH', '')))
     os.remove(ppm)

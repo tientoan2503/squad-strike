@@ -1,9 +1,10 @@
-import { HALF, MAP, overlaps, moveBody, topAt } from '../shared/map.js';
+import { HALF, MAP, bottomAt, overlaps, moveBody, topAt } from '../shared/map.js';
 import { AGENTS, DRILL, ORB, WEAPONS, PLAYER, PROJ, QUAKE, F, TICK_MS, spare } from '../shared/config.js';
 import { steer } from './drone.js';
 import { hurting } from './mend.js';
 import { behind, chest, flat } from './space.js';
 import { strain } from './status.js';
+import { forbidden } from './fountain.js';
 import { charged, mayTake } from './charge.js';
 
 const TALL = 1.7, STEP_UP = 0.45, DROP = 3.4, STOREYS = 2;
@@ -35,7 +36,7 @@ function useGrid() {
           floor[c] = y;
           b = overlaps(x, y, z, 8, 0.4);
           if (!b) break;
-          lid[c] = b.min[1];
+          lid[c] = bottomAt(b, x, z, 0.4);
         }
         y = topAt(b, x, z, 0.4) + 1e-3;
       }
@@ -56,7 +57,8 @@ function step(c, dx, dz) {
 }
 /** Drops places nobody can walk to, so bots never aim for them. */
 function prune() {
-  const start = cellOf(MAP.spawns.red[0]), seen = new Uint8Array(free.length), q = [start];
+  // The middle of a cell may be blocked by something beside the one who starts in it.
+  const cells = MAP.spawns.red.map(cellOf), start = cells.find((c) => free[c]) ?? cells[0], seen = new Uint8Array(free.length), q = [start];
   seen[start] = 1;
   for (let i = 0; i < q.length; i++) {
     for (const [dx, dz] of DIRS.slice(0, 4)) {
@@ -151,6 +153,11 @@ export function newBrain() {
   return { path: [], repath: 0, target: null, seenAt: 0, vy: 0, strafe: 1, strafeAt: 0, burst: 0, dashUntil: 0, skillAt: 0, errX: 0, errY: 0, offX: 0, offY: 0, spin: 0, lost: null };
 }
 
+/** Whether a thicket hides someone: they crouch in it and are not close by, or they stand in it far away. */
+export function hidden(eye, q) {
+  return Math.hypot(q.x - eye[0], q.z - eye[2]) > (q.f & (F.CROUCH | F.SLIDE) ? 4 : 14) && !!MAP.bushes?.some(({ min, max }) => q.x > min[0] && q.x < max[0] && q.z > min[2] && q.z < max[2] && Math.abs(q.y - min[1]) < 0.8);
+}
+
 /** One server tick for a living bot. */
 export function thinkBot(room, p, now) {
   if (p.pilot) { steer(room, p, now); return; }
@@ -162,7 +169,7 @@ export function thinkBot(room, p, now) {
   let foe = null, fd = Infinity;
   for (const [q] of room.foes(p)) {
     const d = Math.hypot(q.x - p.x, q.z - p.z);
-    if (d > sight || d >= fd || !room.sees(eye, [q.x, q.y + 1.2, q.z], p)) continue;
+    if (d > sight || d >= fd || !room.sees(eye, [q.x, q.y + 1.2, q.z], p) || hidden(eye, q)) continue;
     foe = q; fd = d;
   }
   // Bots fall for copies, and know what to do with a keg next to an enemy.
@@ -198,12 +205,16 @@ export function thinkBot(room, p, now) {
     mx = (dx / fd) * fwd - (dz / fd) * b.strafe * 0.6;
     mz = (dz / fd) * fwd + (dx / fd) * b.strafe * 0.6;
     b.path = [];
+    b.lane = null;
     b.repath = Math.min(b.repath, now + 300);
   } else {
     const orb = mayTake(room, p, now) && room.ents.find((e) => e.kind === 'orb' && flat(e, p) < SCENT), there = orb && flat(orb, p) < ORB.radius * 0.6;
     if (!there && (now > b.repath || !b.path.length)) {
-      const foes = [...room.players.values()].filter((q) => q.alive && room.hostile(p, q));
-      const g = orb && Math.random() < 0.7 ? orb : foes.length && Math.random() < 0.75 ? foes[Math.floor(Math.random() * foes.length)] : { x: rnd(4 - HALF.x, HALF.x - 4), z: rnd(4 - HALF.z, HALF.z - 4) };
+      const foes = [...room.players.values()].filter((q) => q.alive && room.hostile(p, q) && !forbidden(room, p, q.x, q.z));
+      // On a map with lanes everyone first walks down one of them, so that the fight spreads over all of the ground.
+      if (b.lane === undefined) b.lane = MAP.lanes ? MAP.lanes[Math.floor(Math.random() * MAP.lanes.length)] : null;
+      if (b.lane && flat(b.lane, p) < 8) b.lane = null;
+      const g = orb && Math.random() < 0.7 ? orb : b.lane ? b.lane : foes.length && Math.random() < 0.75 ? foes[Math.floor(Math.random() * foes.length)] : { x: rnd(4 - HALF.x, HALF.x - 4), z: rnd(4 - HALF.z, HALF.z - 4) };
       b.path = findPath(p, g);
       b.repath = now + rnd(3000, 6000);
     }
@@ -228,7 +239,7 @@ export function thinkBot(room, p, now) {
   const ox = p.x, oz = p.z;
   const ground = moveBody(p, v, dt, PLAYER.h);
   b.vy = v.y;
-  if (strain(room, p, p.x, p.z, now)) Object.assign(p, { x: ox, z: oz });
+  if (strain(room, p, p.x, p.z, now) || (forbidden(room, p) && !forbidden(room, p, ox, oz))) Object.assign(p, { x: ox, z: oz });
   const moved = Math.hypot(p.x - ox, p.z - oz);
   if (!foe && b.path.length && moved < 0.03) b.repath = 0;
   p.f = (moved > 0.03 ? F.MOVING : 0) | (foe || b.lost ? F.ADS : 0) | (ground ? 0 : F.AIR);

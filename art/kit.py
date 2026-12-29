@@ -9,7 +9,7 @@ import numpy as np
 
 # Texture repeats per metre.
 REP = dict(paint=.45, plank=.55, tiles=.42, grass=.3, adobe=.27, stucco=.32, ashlar=.28, marble=.28, rubble=.36, mudbrick=.42, sandrock=.3, sand=.22,
-           patio=.33, cobble=.3, fan=.26, terra=.5, oldpaint=.7, zellige=4 / 3, plain=1, metal=1, glow=1, glass=1, leaf=1)
+           patio=.33, cobble=.3, fan=.26, terra=.5, oldpaint=.7, zellige=4 / 3, mudwall=.27, soil=.3, plain=1, metal=1, glow=1, glass=1, leaf=1)
 
 def rgb(c):
     if isinstance(c, (tuple, list)): return tuple(c)
@@ -58,10 +58,10 @@ class Kit:
         C = np.empty((len(V), 4)); C[:, :3] = np.asarray(c)[:, :3] if isinstance(c, np.ndarray) else rgb(c); C[:, 3] = a
         self.parts.setdefault(mat, []).append((W, n, np.asarray(uv, float), C, F))
 
-    def flat(self, o, u, v, mat, c=0xffffff, res=1.0, uv=None, on=None):
-        """Rectangle from corner o along u and v (local). Faces u x v. uv: picture at its four corners. on: takes its light from this rectangle, which it lies on."""
+    def flat(self, o, u, v, mat, c=0xffffff, res=1.0, uv=None, on=None, tri=False):
+        """Rectangle from corner o along u and v (local). Faces u x v. uv: picture at its four corners. on: takes its light from this rectangle, which it lies on. tri: only the half at o."""
         L = self.m[:3, :3]
-        self.flats.append(dict(o=L @ np.asarray(o, float) + self.m[:3, 3], u=L @ np.asarray(u, float), v=L @ np.asarray(v, float), mat=mat, c=rgb(c), res=res, uv=uv, on=on)); return self.flats[-1]
+        self.flats.append(dict(o=L @ np.asarray(o, float) + self.m[:3, 3], u=L @ np.asarray(u, float), v=L @ np.asarray(v, float), mat=mat, c=rgb(c), res=res, uv=uv, on=on, tri=tri)); return self.flats[-1]
     def flatbox(self, w, h, d, mat, c=0xffffff, faces='xXyYzZ', y=0, res=1.0):
         """Box standing on y, centred on x and z. Capital letter: positive side."""
         x, z = w / 2, d / 2; f = lambda *a: self.flat(*a, mat, c, res)

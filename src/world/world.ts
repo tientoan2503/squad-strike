@@ -5,6 +5,7 @@ import { picture } from '../core/files';
 import { loadMapData, type MapData, type Sign } from './mapdata';
 import { mapMaterial, shared } from './mapshader';
 import { contacts, placeProps, type Placed } from './props';
+import { flow, water } from './water';
 import type { Quality } from '../render/quality';
 import { leaves, letters } from '../effects/textures';
 
@@ -12,6 +13,7 @@ export interface MapInfo {
   id: string; name: string; desc: string; size: string; half: { x: number; z: number };
   light: { sun: { dir: number[]; color: number; power: number }; sky: { horizon: number[]; mid: number[]; top: number[]; glow: number[]; clouds: number; stars: number; ambient: number }; fog: { color: number; near: number; far: number }; exposure: number; gain: number };
   objects?: Placed[];
+  water?: { r: number[]; y: number };
   shot: { from: number[]; to: number[]; fov: number };
   stage: { at: [number, number, number]; yaw: number };
 }
@@ -99,7 +101,7 @@ export class World {
     const data = this.data;
     if (!data) return;
     const { spec } = this.q, own = newProbe(), range = data.head.range;
-    const things = (await placeProps(this.info.objects ?? [], (x, y, z, out) => this.probe(x, y, z, out, true), (v) => Math.min(1, v / range) ** (1 / data.head.gamma), own)).map(({ m, geo }) => ({ g: { m, flat: 0, s: 1 }, geo }));
+    const things = (await placeProps(this.info.objects ?? [], this.info.water ? this.skylit() : (x, y, z, out) => this.probe(x, y, z, out, true), (v) => Math.min(1, v / range) ** (1 / data.head.gamma), own)).map(({ m, geo }) => ({ g: { m, flat: 0, s: 1 }, geo }));
     const all = [...data.parts, ...things], names = [...new Set(all.map((p) => p.g.m))].filter((m) => !PLAIN.has(m) && m !== 'leaf');
     let n = 0;
     const got = new Map<string, [THREE.Texture, THREE.Texture | null]>();
@@ -136,6 +138,7 @@ export class World {
       this.group.add(mesh);
     }
     if (this.info.objects?.length) this.group.add(contacts(this.info.objects));
+    if (this.info.water) this.group.add(water(this.info.water, this.plain));
     this.group.add(this.signs(data.head.signs, look));
   }
   private strip() {
@@ -247,6 +250,7 @@ export class World {
 
   /** Call once per frame before drawing. lamps: the short-lived lights of shots and explosions. */
   update(cam: THREE.Camera, lamps: THREE.PointLight[] = []) {
+    if (this.info?.water) flow();
     const f = this.fog, e = cam.matrixWorld.elements;
     // Nearest squares first: what they hide need not be shaded.
     for (const c of this.cells) c.mesh.renderOrder = 1 + Math.round(Math.hypot(c.at.x - e[12], c.at.z - e[14]) / 4);
@@ -283,6 +287,17 @@ export class World {
   }
 
   /** Baked light around a point, blended from the grid of samples. raw: as baked, before it is made brighter for the eye. */
+  /** Light for loose things where trees stand on top of the rock: no probe reaches up there, so high up it is that of the most open spot. */
+  private skylit() {
+    const { head: { probe: g }, probes } = this.data!, first = g.x * g.z * 9 * (g.y.length - 1), top = g.y[g.y.length - 1] + 3.5, all: number[] = [];
+    for (let i = first; i < first + g.x * g.z * 9; i += 9) all.push(i);
+    const at = all.sort((a, b) => probes[a + 1] - probes[b + 1])[Math.floor(all.length * 0.95)];
+    return (x: number, y: number, z: number, out: Probe) => {
+      if (y < top) return this.probe(x, y, z, out, true);
+      out.up.fromArray(probes, at); out.side.fromArray(probes, at + 3); out.down.fromArray(probes, at + 6);
+      return out;
+    };
+  }
   probe(x: number, y: number, z: number, out: Probe, raw = false) {
     const d = this.data;
     if (!d) return out;

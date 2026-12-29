@@ -8,7 +8,7 @@ import math
 import numpy as np
 import cover, landmarks, town
 from atlas import AT, CELLS, H, ROWS, SIDE, W, cell
-from kit import Kit, at, move, rgb, shade
+from kit import REP, Kit, at, move, rgb, shade
 from registry import BOX, DECOR
 
 PI = math.pi
@@ -42,7 +42,7 @@ def spots(o):
     Every front is cut into columns of the same width, clear of corner stones and painted signs. All windows sit in the
     middle of a column, one kind for the whole front; the door takes a middle column, with the special window above it."""
     s, w, (fl, fr), top, found = o['s'], o['w'], o['floor'], o['top'], []
-    if o.get('inside'): return found
+    if o.get('inside') or s.get('cliff'): return found
     lo = min(fl, fr); (px, _, pz), ry = o['p'], o['ry']; rng = seeded(px, pz, ry, lo)
     accent = o['trim'] if o.get('trim') is not None else s.get('accent', 0x8a6a4a); under = lambda x: fl + (fr - fl) * (x / w + .5)
     rows = [o['row']]; full = []                              # full: what is taken, as (x0, y0, x1, y1)
@@ -101,6 +101,14 @@ def facade(k, o):
         if s.get('foot'): y = s.get('high', .42); band(0, y, s['foot'], s.get('footc', 0xffffff)); band(y, .11, 'facade', uv=strip('ledge', 0, w)); y += .11
         if trim is not None and s.get('dado'): t = s.get('tall', .85); band(y, t, s['dado'] if s['dado'] != 'tile' else 'zellige', s.get('wash', trim)); band(y + t, .09, 'facade', uv=strip('ledge', 0, w))
     if o.get('inside'): return
+    if s.get('cliff'):
+        # Bare rock instead of a house: grass hangs over its upper edge, and earth is heaped at its foot.
+        q = s.get('moss')
+        if q is not None:
+            x, d = run(.14); k.flat((x, top - .5, .14), (d, 0, 0), (0, .5, 0), 'grass', q); k.flat((x, top, .14), (d, 0, 0), (0, 0, -.14), 'grass', q, .5); k.flat((x, top - .5, 0), (d, 0, 0), (0, 0, .14), 'grass', shade(q, .6), .5)
+            if not o.get('over'): band(0, .22, 'grass', shade(q, .85), z=.03)
+        else: x, d = run(.1); k.flat((x, top - .4, .1), (d, 0, 0), (0, .4, 0), 'sandrock', s['stone']); k.flat((x, top, .1), (d, 0, 0), (0, 0, -.1), 'sandrock', s['stone'], .5); k.flat((x, top - .4, 0), (d, 0, 0), (0, 0, .1), 'sandrock', s['stone'], .5)
+        return
     # Top of the wall: beams in the picture, and a real slab of roof hanging over the street.
     x, d = run(.022); k.flat((x, top - .5, .022), (d, 0, 0), (0, .5, 0), 'facade', uv=strip('eaves', 0, w), on=wall)
     e, t = .62, .1; l, r = (e if q == 'out' else 0 for q in o['ends']); a, b = -w / 2 - l, w / 2 + r; L = b - a; y0, y1 = top - .14, top + .1; q = .42
@@ -170,12 +178,76 @@ def bombsite(k, o):
 @decor('tube')
 def tube(k, o): k.box(1.36, .06, .14, 'glow', o.get('c', 0xffffff), y=.08, b=0, seg=3)
 
+# ---------- open country (shared/maps/terrain.js) ----------
+def lay(k, o, high, mat, c, res=1, down=False):
+    """The top of a piece of ground between o['min'] and o['max'], in the axes of the map: a rectangle, or the triangle that a cut leaves of it."""
+    (x0, _, z0), (x1, _, z1) = o['min'], o['max']; P = lambda x, z: np.array([x, high(x, z), z], float); cut = o.get('cuts')
+    if cut: x, X = (x0, x1) if cut[0][0] > 0 else (x1, x0); z, Z = (z0, z1) if cut[0][1] > 0 else (z1, z0)
+    else: x, X, z, Z = x0, x1, z1, z0
+    a, u, v = P(x, z), P(X, z) - P(x, z), P(x, Z) - P(x, z)
+    if (np.cross(u, v)[1] > 0) == down: u, v = v, u
+    with whole(k): k.flat(a, u, v, mat, c, res, tri=bool(cut))
+class whole:
+    def __init__(s, k): s.k = k
+    def __enter__(s): s.m = s.k.m; s.k.m = np.eye(4)
+    def __exit__(s, *a): s.k.m = s.m
+@box('earth')
+def earth(k, w, h, d, o):
+    r, top = o.get('ramp'), o['max'][1]
+    high = (lambda x, z: r[1] + (r[2] - r[1]) * min(1, max(0, (r[3] * x + r[4] * z - r[5]) / (r[6] - r[5])))) if r else (lambda x, z: top)
+    lay(k, o, high, o['m'], o['c'], .3 if o.get('rock') else 1)
+    if o.get('deck'): lay(k, o, lambda x, z: o['min'][1], o['under'], 0xffffff, .7, True)
+@decor('ground')
+def ground(k, o): x0, z0, x1, z1 = o['r']; lay(k, dict(min=[x0, 0, z0], max=[x1, 0, z1], cuts=o.get('cuts')), lambda x, z: 0, o['m'], o['c'])
+@decor('bluff')
+def bluff(k, o):
+    """A wall of rock or cut stone. floor, top: heights at its left and right end; what lies below the floor is hidden by the ground."""
+    w, (fl, fr), (tl, tr), t = o['w'], o['floor'], o['top'], o['t']; r = REP[o['m']]; H = max(tl - fl, tr - fr); a, b = o.get('past', (0, 0))
+    uv = lambda x0, x1, y0, y1, q=r, s=0: [((t + x0) * q, (y0 + s * x0) * q), ((t + x1) * q, (y0 + s * x1) * q), ((t + x1) * q, (y1 + s * x1) * q), ((t + x0) * q, (y1 + s * x0) * q)]
+    s = (tr - tl) / w; wall = k.flat((-w / 2, tl - H, 0), (w, tr - tl, 0), (0, H, 0), o['m'], o['c'], uv=uv(0, w, tl - H, tl, s=s))
+    def strip(y0, y1, z, mat, c, sl, l, rr, over=False):
+        x0, x1 = -a * z, w + b * z; L = x1 - x0; q = REP[mat]
+        k.flat((x0 - w / 2, y0 + sl * x0, z), (L, sl * L, 0), (0, y1 - y0, 0), mat, c, .5 if over else 1, uv(x0, x1, y0, y1, q), None if over else wall)
+        if over: k.flat((x0 - w / 2, y1 + sl * x0, z), (L, sl * L, 0), (0, 0, -z), mat, c, .5); k.flat((x0 - w / 2, y0 + sl * x0, 0), (L, sl * L, 0), (0, 0, z), mat, shade(c, .6), .5)
+    f = (fr - fl) / w; bank = o.get('bank')
+    if o.get('foot') and H > 1: strip(fl, fl + .42, .025, o['foot'], 0xffffff, f, 0, 0)
+    if o.get('moss') is not None:
+        if not bank: strip(fl, fl + .2, .025, 'grass', shade(o['moss'], .85), f, 0, 0)
+        strip(tl - (.16 if bank else .5), tl + .012, .07 if bank else .14, 'grass', o['moss'], s, 0, 0, True)
+    elif o.get('stone') is not None: strip(tl - (.2 if bank else .4), tl + .012, .06 if bank else .12, 'sandrock', o['stone'], s, 0, 0, True)
+@box('arch')
+def arch(k, w, h, d, o):
+    """A piece of a slantwise bridge (arch in terrain.js): deck, or railing, with a ring of stones along the vault."""
+    a, b, d0, d1 = o['at']; P = lambda s, e, y: np.array([(s + e) / 2, y, (s - e) / 2], float); (t0, t1), y = o['ramp'][1:3], o['min'][1]; m, c = o['wall'], o['wallc']; r = REP[m]; Q = .5 ** .5
+    v = o.get('vault'); rail = o.get('rail'); (b0, b1) = v[:2] if v else (t0 - rail, t1 - rail) if rail else (y, y); top = (o['m'], o['c']) if not rail else ('soil', shade(o['c'], 1.15))
+    with whole(k):
+        k.flat(P(a, d0, t0), P(b, d0, 0) - P(a, d0, 0), P(a, d1, t1) - P(a, d0, t0), *top)
+        if v: e = .1; k.flat(P(a - e, d0, b0), P(a, d1, b1) - P(a, d0, b0), P(b + 2 * e, d0, 0) - P(a, d0, 0), m, shade(c, .9))
+        for s, sg in ((a, -1), (b, 1)):
+            L, R = (d0, d1) if sg > 0 else (d1, d0); (lb, lt), (rb, rt) = ((b0, t0), (b1, t1)) if sg > 0 else ((b1, t1), (b0, t0)); g = lambda e, y: (sg * e * Q * r, y * r)
+            if rail: k.flat(P(s, L, lb), P(s, R, rb) - P(s, L, lb), (0, rail, 0), m, c, uv=[g(L, lb), g(R, rb), g(R, rt), g(L, lt)]); continue
+            k.flat(P(s, L, lb), P(s, R, rb) - P(s, L, lb), (0, lt - lb, 0), m, c, uv=[g(L, lb), g(R, rb), g(L, lt)], tri=True); k.flat(P(s, R, rt), P(s, L, lt) - P(s, R, rt), (0, rb - rt, 0), m, c, uv=[g(R, rt), g(L, lt), g(R, rb)], tri=True)
+            z = s + sg * .08; k.flat(P(z, L, lt - .2), P(s, R, rt) - P(s, L, lt), (0, .2, 0), 'soil', shade(o['c'], 1.1)); k.flat(P(s, L, lt), P(z, L, 0) - P(s, L, 0), P(s, R, rt) - P(s, L, lt), 'soil', shade(o['c'], 1.1), .5)
+            if v:  # each piece of the vault shows two stones
+                for i in range(2): e0, e1 = L + (R - L) * (i / 2 + .02), L + (R - L) * (i / 2 + .48); f = lambda e: lb + (rb - lb) * (e - L) / (R - L); k.flat(P(z, e0, f(e0)), P(z, e1, f(e1)) - P(z, e0, f(e0)), (0, .42, 0), 'soil', shade(o['c'], 1.1 - .12 * ((i + round(L)) % 2)))
+        if o.get('foot'):
+            e, sg = (d1, 1) if o['foot'] > 0 else (d0, -1); t = o['spring']; u = P(b, e, 0) - P(a, e, 0); k.flat(P(a if sg < 0 else b, e, y), u * -sg, (0, t - y, 0), m, c)
+        for e, sg, on in zip((d0, d1), (-1, 1), o.get('ends') or ()):
+            if on: u = P(b, e, 0) - P(a, e, 0); q = t0 if sg < 0 else t1; k.flat(P(a if sg < 0 else b, e, q - rail), u * -sg, (0, rail, 0), m, c)
+
+@box('parapet')
+def parapet(k, w, h, d, o):
+    """A low wall that runs slantwise: o['bar'] is its middle x, z, its length, its depth and its turn."""
+    x, z, l, t, ry = o['bar']
+    with whole(k):
+        with at(k, x, o['min'][1], z, ry=ry): k.flatbox(l, h - .12, t, 'mudwall', o.get('c', STONE), 'xXzZ'); k.flatbox(l + .06, .12, t + .08, 'soil', o.get('c', STONE), 'xXzZyY', y=h - .12, res=.6)
+
 # ---------- things to hide behind ----------
 @box('lowwall')
-def lowwall(k, w, h, d, o): c = o.get('c', STONE); k.flatbox(w, h - .12, d, 'ashlar', c, 'xXzZ'); k.flatbox(w + .08, .12, d + .08, 'sandrock', o.get('cap', STONE), 'xXzZY', y=h - .12, res=.6)
+def lowwall(k, w, h, d, o): c = o.get('c', STONE); k.flatbox(w, h - .12, d, o.get('of', 'ashlar'), c, 'xXzZ'); k.flatbox(w + .08, .12, d + .08, 'soil' if o.get('of') else 'sandrock', o.get('cap', STONE), 'xXzZY', y=h - .12, res=.6)
 @box('pillar')
 def pillar(k, w, h, d, o):
-    c = o.get('c', STONE); k.flatbox(w, .5, d, 'sandrock', c, 'xXzZY'); k.flatbox(w * .76, h - 1, d * .76, 'sandrock', c, 'xXzZ', y=.5); k.flatbox(w, .5, d, 'sandrock', c, 'xXzZy', y=h - .5)
+    c = o.get('c', STONE); m = o.get('of', 'sandrock'); k.flatbox(w, .5, d, m, c, 'xXzZY'); k.flatbox(w * .76, h - 1, d * .76, m, c, 'xXzZ', y=.5); k.flatbox(w, .5, d, m, c, 'xXzZy', y=h - .5)
 # ---------- towers ----------
 @decor('campanile')
 def campanile(k, o):

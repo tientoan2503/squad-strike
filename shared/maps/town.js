@@ -57,11 +57,7 @@ export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs,
   });
 
   // Pillars of blocks have a foot and a head that are wider than the shaft, and shots pass between those. Blender still gets them whole, as `models`.
-  const models = rest.blocks ? boxes.filter((b) => b.k === 'pillar') : [];
-  for (const b of models) {
-    const { min: [x0, y0, z0], max: [x1, y1, z1], on } = b, a = (x1 - x0) * 0.12, c = (z1 - z0) * 0.12;
-    boxes.splice(boxes.indexOf(b), 1, { min: [x0, y0, z0], max: [x1, y0 + 0.5, z1], k: '', on }, { min: [x0 + a, y0 + 0.5, z0 + c], max: [x1 - a, y1 - 0.5, z1 - c], k: '', on }, { min: [x0, y1 - 0.5, z0], max: [x1, y1, z1], k: '' });
-  }
+  const models = rest.blocks ? shafts(boxes) : [];
   // In maps made of blocks the stones around the mouth of a covered lane and the lamps under its ceiling are as solid as they look (art/blocks.py).
   if (rest.blocks) for (const { k, p, ry = 0, w, h } of decor) {
     const co = Math.cos(ry), si = Math.sin(ry), put = (x0, y0, z0, x1, y1, z1) => {
@@ -83,6 +79,16 @@ export function town({ origin: [ox, oz], areas, cover, decks = [], sites, signs,
     half, boxes, models, decor, objects, lamps: lights, places, sites: bombs, ...rest,
     spawns: { red, blue, none: [...red.slice(0, 3), ...blue.slice(0, 3), ...spawns.none.flatMap(stand)] },
   };
+}
+
+/** Puts foot, shaft and head in place of every pillar and returns the pillars. */
+export function shafts(boxes) {
+  const models = boxes.filter((b) => b.k === 'pillar');
+  for (const b of models) {
+    const { min: [x0, y0, z0], max: [x1, y1, z1], on } = b, a = (x1 - x0) * 0.12, c = (z1 - z0) * 0.12;
+    boxes.splice(boxes.indexOf(b), 1, { min: [x0, y0, z0], max: [x1, y0 + 0.5, z1], k: '', on }, { min: [x0 + a, y0 + 0.5, z0 + c], max: [x1 - a, y1 - 0.5, z1 - c], k: '', on }, { min: [x0, y1 - 0.5, z0], max: [x1, y1, z1], k: '' });
+  }
+  return models;
 }
 
 export const NORTH = PI, SOUTH = 0, EAST = PI / 2, WEST = -PI / 2;

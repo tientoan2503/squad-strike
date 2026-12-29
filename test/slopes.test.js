@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../shared/maps.js';
-import { moveBody, overlaps, rayWorld, topAt, useMap } from '../shared/map.js';
+import { clear, moveBody, overlaps, rayWorld, topAt, useMap } from '../shared/map.js';
 
 const DT = 1 / 60, G = 20;
 const sloped = Object.values(MAPS).filter((m) => m.boxes.some((b) => b.ramp));
@@ -21,7 +21,7 @@ function cross(b, dir, speed) {
 
 for (const map of sloped) test(`${map.id}: slopes are walked up and down without a jolt`, () => {
   useMap(map.id);
-  for (const b of map.boxes.filter((q) => q.ramp)) for (const dir of [1, -1]) for (const speed of [2, 6.5, 11]) {
+  for (const b of map.boxes.filter((q) => q.ramp && q.ramp[0] !== 'd')) for (const dir of [1, -1]) for (const speed of [2, 6.5, 11]) {
     const way = cross(b, dir, speed), i = b.ramp[0] === 'x' ? 0 : 2, k = Math.abs(b.ramp[2] - b.ramp[1]) / (b.max[i] - b.min[i]), most = k * speed * DT + 0.012;
     assert.ok(way.length < 1999, `stuck on ${b.min} at ${way.at(-1).y}`);
     assert.ok(Math.abs(way.at(-1).y - (dir > 0 ? b.ramp[2] : b.ramp[1])) < 0.02, `ends at ${way.at(-1).y}`);
@@ -32,11 +32,43 @@ for (const map of sloped) test(`${map.id}: slopes are walked up and down without
   }
 });
 
+for (const map of sloped.filter((m) => m.boxes.some((b) => b.ramp?.[0] === 'd'))) test(`${map.id}: slopes that run slantwise carry people up and down too`, () => {
+  useMap(map.id);
+  const hills = Map.groupBy(map.boxes.filter((b) => b.ramp?.[0] === 'd' && b.k !== 'arch'), (b) => b.ramp.join());
+  let tried = 0;
+  // Slopes with level ground at both ends; the pieces of an arch follow each other and are walked in rift.test.js.
+  for (const [, parts] of hills) for (const dir of [1, -1]) for (const speed of [2, 6.5, 11]) {
+    const [, lo, hi, a, c, from, to] = parts[0].ramp, over = (x, z) => parts.some((b) => !clear(b, x, z));
+    // Every line across it that is free of objects.
+    for (let side = -60; side < 60; side += 0.5) {
+      const at = (t) => [a * t - c * side, c * t + a * side], tall = Math.max(lo, hi);
+      if (![0, 0.25, 0.5, 0.75, 1].every((q) => [-0.6, 0, 0.6].every((w) => { const [x, z] = at(from + 0.05 + (to - from - 0.1) * q); return over(x - c * w, z + a * w); }))) continue;
+      const height = (t) => lo + (hi - lo) * Math.min(1, Math.max(0, (t - from) / (to - from)));
+      if ([-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9].some((q) => { const t = from + ((to - from) * q) / 8, [x, z] = at(t); return overlaps(x, height(t) + 0.45, z, 1.3); })) continue;
+      const [x, z] = at(dir > 0 ? from - 0.9 : to + 0.9), p = { x, y: (dir > 0 ? lo : hi) + 0.001, z }, v = { x: 0, y: 0, z: 0 };
+      if (overlaps(p.x, p.y, p.z, 1.75) || !overlaps(p.x, p.y - 0.1, p.z, 0.05) && p.y > 0.01) continue;
+      let y = p.y, n = 0;
+      const t = () => a * p.x + c * p.z;
+      for (; n < 1500 && (dir > 0 ? t() < to + 0.8 : t() > from - 0.8); n++) {
+        v.x = a * dir * speed; v.z = c * dir * speed; v.y -= G * DT;
+        const on = moveBody(p, v, DT, 1.75);
+        assert.ok(on || n < 2, `loses the ground at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+        assert.ok(Math.abs(p.y - y) < (Math.abs(hi - lo) / (to - from)) * speed * DT * 1.5 + 0.012 || n < 2, `jumps ${(p.y - y).toFixed(3)} m at ${p.x.toFixed(1)}, ${p.z.toFixed(1)}`);
+        y = p.y;
+      }
+      assert.ok(n < 1500 && Math.abs(p.y - (dir > 0 ? hi : lo)) < 0.02, `stuck at ${p.x.toFixed(1)}, ${p.y.toFixed(2)}, ${p.z.toFixed(1)}`);
+      tried++;
+    }
+  }
+  assert.ok(tried > hills.size * 6, `${tried} walks on ${hills.size} slopes`);
+});
+
 for (const map of sloped) test(`${map.id}: shots stop on the face of a slope`, () => {
   useMap(map.id);
   for (const b of map.boxes.filter((q) => q.ramp)) for (const t of [0.1, 0.5, 0.9]) {
     // Well inside the slope: there may be the stones of an archway at its corners.
-    const at = (i) => b.min[i] + (b.max[i] - b.min[i]) * ((b.ramp[0] === 'x') === (i === 0) ? t : 0.35 + 0.3 * t), x = at(0), z = at(2), y = topAt(b, x, z);
+    const at = (i) => b.min[i] + (b.max[i] - b.min[i]) * (b.ramp[0] === 'd' || (b.ramp[0] === 'x') === (i === 0) ? t : 0.35 + 0.3 * t), x = at(0), z = at(2), y = topAt(b, x, z);
+    if (clear(b, x, z) || overlaps(x, y + 0.02, z, 1.4, 0.4)) continue;
     assert.ok(Math.abs(rayWorld([x, y + 1.5, z], [0, -1, 0]) - 1.5) < 1e-6);
     const d = [0.36, -0.8, 0.48], far = rayWorld([x - d[0], y - d[1], z - d[2]], d);
     assert.ok(Math.abs(far - 1) < 0.02, `${far}`);
@@ -51,7 +83,7 @@ test('running over raised ground counts as standing on it, also in the long step
     for (const b of wide) for (const dt of [1 / 60, 0.05]) {
       const p = { x: b.min[0] + 1, y: b.max[1] + 0.001, z: (b.min[2] + b.max[2]) / 2 }, v = { x: 0, y: 0, z: 0 }, from = p.x;
 // Only where nothing is in the way for the whole run.
-      if ([0, 1, 2, 3].some((d) => p.x + d > b.max[0] || overlaps(p.x + d, p.y, p.z, 1.75))) continue;
+      if ([0, 1, 2, 3].some((d) => p.x + d > b.max[0] || overlaps(p.x + d, p.y, p.z, 1.75) || !overlaps(p.x + d, p.y - 0.1, p.z, 0.05))) continue;
       for (let t = 0; t < 0.3; t += dt) {
         v.x = 6.5;
         v.y -= G * dt;
