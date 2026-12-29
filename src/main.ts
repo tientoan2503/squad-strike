@@ -112,16 +112,20 @@ async function boot() {
       if (wanted === id) { wanted = ''; ui.failed(() => scenery(id)); }
     }
   }
-  /** Kept until the next time: the shaders of its outline go when the last soldier that uses them does. */
-  let model: Soldier | null = null;
+  /** Kept until the next time: the shaders of an outline or a cloak go when the last soldier that uses them does. */
+  let models: Soldier[] = [];
   /** Draws one of everything once, so nothing has to be prepared in the middle of a fight. */
   function warm() {
     if (!world.id) return;
-    const g = match.things.sample(), at = world.stage, s = new Soldier(ui.agent, FOE, { outlined: true }), cam = stage.camera;
+    const g = match.things.sample(), at = world.stage, cam = stage.camera;
+    // One seen through walls, one cloaked as enemies see it and one as team mates do, and the player's own body.
+    const crew = [new Soldier(ui.agent, FOE, { outlined: true }), new Soldier(ui.agent, FOE), new Soldier(ui.agent, OWN), new Soldier(ui.agent, 0, { self: true })];
     g.position.copy(at);
-    s.root.position.copy(at);
-    s.reveal(true);
-    world.scene.add(g, s.root);
+    crew.forEach((s) => s.root.position.copy(at));
+    crew[0].reveal(true);
+    crew[1].setCloak(1);
+    crew[2].setCloak(2);
+    world.scene.add(g, ...crew.map((s) => s.root));
     // Everything counts as in view, or the parts of the map behind the camera would be loaded the first time somebody turns around.
     const culled: THREE.Object3D[] = [];
     world.scene.traverse((o) => { if (o.frustumCulled) { o.frustumCulled = false; culled.push(o); } });
@@ -129,12 +133,12 @@ async function boot() {
     world.update(cam);
     // Changing the quality comes through here too, and in a match the hands are already those of whoever is playing.
     if (!match.active) match.vm.setAgent(ui.agent);
-    view.draw(cam, true);
+    match.vm.prepare(() => view.draw(cam, true));
     for (const o of culled) o.frustumCulled = true;
     g.removeFromParent();
-    s.root.removeFromParent();
-    model?.dispose();
-    model = s;
+    for (const s of crew) s.root.removeFromParent();
+    for (const s of models) s.dispose();
+    models = crew;
     renderer.info.reset();
   }
 
@@ -305,7 +309,7 @@ async function boot() {
     if (!world.id) return;
     frames++;
     if (now - since > 500) { ui.fps(Math.round((frames * 1000) / (now - since)), `${LEVELS[quality.level].name.toLowerCase()} ${Math.round(quality.scale * 100)}%`); frames = 0; since = now; }
-    quality.frame(raw, !match.active || !match.alive);
+    quality.frame(raw, !match.active ? 'menu' : match.alive ? 'fight' : 'dead');
     renderer.info.reset();
     if (match.active) {
       match.update(dt);

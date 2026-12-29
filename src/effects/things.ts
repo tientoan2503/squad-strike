@@ -54,8 +54,9 @@ export class Things {
     for (const id of [...this.ents.keys()]) this.remove(id, 0);
     for (const s of this.shots.values()) s.obj.removeFromParent();
     this.shots.clear();
-    for (const s of this.warnings) s.g.removeFromParent();
+    for (const s of this.warnings) this.unwarn(s.g);
     for (const s of [...this.blades, ...this.ropes]) s.m.removeFromParent();
+    for (const r of this.ropes) r.m.geometry.dispose();
     this.warnings = [];
     this.blades = [];
     this.ropes = [];
@@ -72,6 +73,9 @@ export class Things {
       if (kind !== 'smoke') relight(o, new Light(), new Map());
       g.add(o);
     }
+    // The caster sees through their own storm, which takes another shader.
+    g.add(build('blizzard', { color: OWN, hostile: false, mine: true, yaw: 0, span: [WIRE.span, WIRE.span], normal: [0, 1, 0], to: [0, 0, 0] }));
+    for (const m of [warnMat(OWN), ropeMat(OWN)]) g.add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m));
     g.add(this.fx.sample(), this.quakes.sample(), this.aiming.sample(), this.beams.sample(), ...FLYING.map(thrown));
     return g;
   }
@@ -173,14 +177,14 @@ export class Things {
     return [...this.ents.values()].some((e) => e.kind === kind && e.by === by && !e.dive);
   }
   rope(a: () => THREE.Vector3, b: V3, ms: number, color: number) {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.6) }));
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.03, 1), ropeMat(color));
     this.scene.add(m);
     this.ropes.push({ m, a, b: new THREE.Vector3(...b), until: this.now() + ms });
   }
 
   /** Marks the ground something is about to come down on, or to burst out of. sky: it comes from above. */
   warn([x, y, z]: V3, r: number, dur: number, hostile: boolean, sky: boolean) {
-    const g = new THREE.Group(), tint = new THREE.MeshBasicMaterial({ color: new THREE.Color(hostile ? FOE : OWN).multiplyScalar(1.35), transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+    const g = new THREE.Group(), tint = warnMat(hostile ? FOE : OWN);
     const ring = new THREE.Mesh(new THREE.RingGeometry(r - 0.13, r, 64), tint), pulse = new THREE.Mesh(new THREE.RingGeometry(r - 0.16, r, 64), tint);
     ring.rotation.x = pulse.rotation.x = -Math.PI / 2;
     pulse.name = 'pulse';
@@ -197,6 +201,7 @@ export class Things {
     this.scene.add(g);
     this.warnings.push({ g, until: this.now() + dur });
   }
+  private unwarn(g: THREE.Group) { g.removeFromParent(); for (const o of g.children) (o as THREE.Mesh).geometry.dispose(); }
 
   /** How deep a point is inside smoke, 0..1. */
   smokeAt(p: { x: number; y: number; z: number }) {
@@ -256,7 +261,7 @@ export class Things {
       s.g.getObjectByName('pulse')!.scale.setScalar(1 - ((t * 2) % 1) * 0.92);
       s.g.rotation.y += dt;
       if (now < s.until) return true;
-      s.g.removeFromParent();
+      this.unwarn(s.g);
       return false;
     });
     this.blades = this.blades.filter((b) => {
@@ -278,6 +283,8 @@ export class Things {
     });
   }
 }
+const warnMat = (tint: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(tint).multiplyScalar(1.35), transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+const ropeMat = (tint: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(tint).multiplyScalar(1.6) });
 /** What lies close to the ground. */
 const LOW = ['seed', 'disc', 'bug', 'hawk'];
 const NOWHERE = new THREE.Vector3();

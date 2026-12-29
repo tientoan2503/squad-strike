@@ -162,6 +162,15 @@ export class ViewModel {
     if (on) this.scene.traverse((o) => { if (o instanceof THREE.Mesh && o.parent !== this.casings.group) { this.skins.set(o, o.material as THREE.Material); o.material = own(cloakAlly, this.light, this.made); } });
     else { for (const [m, mat] of this.skins) m.material = mat; this.skins.clear(); }
   }
+  /** Calls `draw` with every look the hands can take, so none has to be prepared in the middle of a fight. */
+  prepare(draw: () => void) {
+    const glassy = this.skins.size > 0;
+    this.casings.show(true);
+    this.fl.visible = true;
+    for (const on of [!glassy, glassy]) { this.cloak(on); draw(); }
+    this.casings.show(false);
+    this.fl.visible = this.flT > 0;
+  }
   /** Quick left-hand motion for throwing or activating something. */
   gesture(cast: Cast = 'fpG') { this.cast = cast; this.act = 1; }
   /** How far the gun is lowered to make room for a skill, 0..1. */

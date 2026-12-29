@@ -6,7 +6,8 @@ const MAX_MESSAGE = 16 * 1024;
 
 /** One object holds every room, as the Node server does, so the room list stays complete. */
 export class Game extends DurableObject {
-  hub = new Hub();
+  // Players come over the internet, where a line that hangs for half a second must not throw them back.
+  hub = new Hub({ slack: 2 });
   sockets = 0;
   timer = 0;
 
