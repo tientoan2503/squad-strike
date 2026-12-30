@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BOXES, bottomAt, clear, topAt, type Box } from '../../shared/map.js';
+import { bottomAt, clear, sight, topAt, type Box } from '../../shared/map.js';
+import { faceOf } from '../../shared/shapes.js';
 import { Growths } from './growths';
 import { Marks } from './marks';
 import { Pieces } from './pieces';
@@ -13,11 +14,12 @@ type V3 = [number, number, number];
 
 interface Spark { x: number; y: number; z: number; vx: number; vy: number; vz: number; life: number; max: number; size: number; grow: number; grav: number; drag: number; r: number; g: number; b: number; a: number; add: number; spin: number }
 
-/** Direction the closest surface faces at a point on the map, no further than `reach` from it. */
-export function normalAt(p: V3, reach = 0.03): THREE.Vector3 {
-  const n = new THREE.Vector3(0, 1, 0);
+/** Direction the closest surface faces at a point on the map, no further than `reach` from it. from: the side it is seen from, for thin sheets. sways: the surface moves, so nothing can be left on it. */
+export function normalAt(p: V3, reach = 0.03, from?: THREE.Vector3): THREE.Vector3 & { sways?: boolean } {
+  const n: THREE.Vector3 & { sways?: boolean } = new THREE.Vector3(0, 1, 0);
   let best = p[1] < reach ? p[1] : reach;
-  for (const b of BOXES) {
+  const { boxes, objects } = sight();
+  for (const b of boxes) {
     if (b.cuts || b.ramp?.[0] === 'd') { best = slanted(b, p, best, n); continue; }
     for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
       const slope = i === 1 && s > 0 ? b.ramp : undefined;
@@ -29,6 +31,17 @@ export function normalAt(p: V3, reach = 0.03): THREE.Vector3 {
       const j = slope[0] === 'x' ? 0 : 2;
       n.setComponent(j, (slope[1] - slope[2]) / (b.max[j] - b.min[j])).normalize();
     }
+  }
+  // What moves may have gone on a little since the shot; what stands still comes first.
+  type Thing = { own: { w?: unknown } | null };
+  const still = objects.filter((b: Thing) => !b.own!.w), swaying = objects.filter((b: Thing) => b.own!.w);
+  for (const b of [...still, ...swaying]) {
+    const f = faceOf(p, b, b.own!.w && best === reach ? 0.25 : best);
+    if (!f) continue;
+    best = Math.min(best, f.off);
+    n.sways = f.sways;
+    n.set(f.n[0], f.n[1], f.n[2]);
+    if (from && n.dot(from) < n.x * p[0] + n.y * p[1] + n.z * p[2]) n.negate();
   }
   return n;
 }
@@ -192,14 +205,17 @@ export class Fx {
   private retire(m: THREE.Mesh) { m.removeFromParent(); this.free.push(m); }
 
   impact(p: V3, from: THREE.Vector3) {
-    const n = normalAt(p), q = new THREE.Object3D();
+    const n = normalAt(p, 0.03, from), q = new THREE.Object3D();
     q.position.set(...p).addScaledVector(n, 0.012);
     q.lookAt(q.position.clone().add(n));
     q.rotateZ(Math.random() * 6);
     q.updateMatrix();
-    this.holes.setMatrixAt(this.hole % 160, q.matrix);
-    this.holes.instanceMatrix.needsUpdate = true;
-    this.holes.count = Math.min(160, ++this.hole);
+    // A hole on something that moves would soon hang in the air.
+    if (!n.sways) {
+      this.holes.setMatrixAt(this.hole % 160, q.matrix);
+      this.holes.instanceMatrix.needsUpdate = true;
+      this.holes.count = Math.min(160, ++this.hole);
+    }
     const near = from.distanceTo(q.position) < 40 ? 1 : 0.5;
     for (let i = 0; i < 5 * near; i++) this.spark({ x: p[0], y: p[1], z: p[2], vx: n.x * rnd(0.6, 2) + rnd(-0.6, 0.6), vy: n.y * rnd(0.6, 2) + rnd(-0.2, 0.9), vz: n.z * rnd(0.6, 2) + rnd(-0.6, 0.6), max: rnd(0.3, 0.7), size: 0.12, grow: 0.7, drag: 3, r: 0.62, g: 0.58, b: 0.52, a: 0.5 });
     for (let i = 0; i < 4 * near; i++) this.spark({ x: p[0], y: p[1], z: p[2], vx: n.x * 3 + rnd(-2.5, 2.5), vy: n.y * 3 + rnd(-0.5, 3), vz: n.z * 3 + rnd(-2.5, 2.5), max: rnd(0.12, 0.3), size: 0.035, grav: 12, r: 3, g: 1.9, b: 0.8, add: 1 });

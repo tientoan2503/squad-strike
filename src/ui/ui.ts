@@ -287,7 +287,7 @@ export class Ui {
   play() { this.view = 'match'; this.over.hidden = true; this.screen.className = 'screen'; this.screen.replaceChildren(); this.plates.replaceChildren(); }
   get inMatch() { return this.view === 'match'; }
 
-  pause(next: string, first: boolean, { refused = false, ends = false, fixed = false } = {}) {
+  pause(next: string, first: boolean, { refused = false, ends = false, fixed = false, team = '', said = '' } = {}) {
     const slider = (label: string, min: number, max: number, val: number, fn: (v: number) => void, show: (v: number) => string) => {
       const out = el('output', {}, show(val)), i = el('input', { type: 'range', min, max, step: 0.05 });
       i.value = String(val);
@@ -310,6 +310,8 @@ export class Ui {
         el('section', {}, el('h2', {}, first ? 'Vào trận' : 'Tạm dừng'),
           this.btn(first ? 'Bấm để vào trận' : 'Chơi tiếp', () => this.act.resume(), 'main'),
           refused && el('p', { class: 'err', role: 'alert' }, 'Trình duyệt chưa cho khoá chuột. Chờ một giây rồi bấm lại.'),
+          team && el('div', { class: 'sides' }, el('span', {}, `Bạn ở ${TEAMS[team]}`), this.btn(`Đổi sang ${TEAMS[team === 'red' ? 'blue' : 'red']}`, () => this.act.send({ t: 'team', team: team === 'red' ? 'blue' : 'red' }))),
+          said && el('p', { class: 'hint', role: 'status' }, said),
           slider('Độ nhạy chuột', 0.2, 3, this.act.getSens(), (v) => this.act.sens(v), (v) => v.toFixed(2)),
           slider('Âm lượng', 0, 1, sound.volume, (v) => sound.setVolume(v), (v) => `${Math.round(v * 100)}%`),
           el('div', { class: 'field' }, el('span', {}, 'Hình ảnh'), looks),

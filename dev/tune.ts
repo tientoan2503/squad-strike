@@ -5,14 +5,14 @@ import first from './pose-first.json';
 
 type Stance = keyof Stances;
 /** Movements have a few numbers more than stances: how they step, or where the feet go off the ground. */
-type Part = keyof Stances['idle'] | keyof Stances['run'] | keyof Stances['air'] | keyof Stances['fpSprint'] | keyof Stances['fpQ'] | keyof Stances['restBack'] | keyof Stances['fpBody'] | keyof Stances['change'];
+type Part = keyof Stances['idle'] | keyof Stances['run'] | keyof Stances['air'] | keyof Stances['fpSprint'] | keyof Stances['fpQ'] | keyof Stances['restBack'] | keyof Stances['fpBody'] | keyof Stances['change'] | keyof Stances['vaultHigh'] | keyof Stances['fpVaultHigh'];
 type Numbers = Record<Part, number>;
 /** all: for everyone. own: the stances an agent does its own way, which win over `all`. */
 interface Poses { all: Record<Stance, Numbers>; own: Record<string, Partial<Record<Stance, Numbers>>> }
 const live = data as unknown as Poses, origin = first as unknown as Poses['all'];
 const GROUPS: [string, [Part, string, number, number][]][] = [
   ['Chân', [['feet', 'Dang rộng', 0.03, 0.4], ['stagger', 'Chân trước, chân sau', -0.3, 0.5], ['dip', 'Hạ thấp người, gập gối', -0.02, 0.65], ['hipBack', 'Đẩy hông ra sau', -0.15, 0.35]]],
-  ['Bước chân', [['stride', 'Sải chân dài', 0, 2], ['lift', 'Nhấc chân cao', 0, 3], ['bob', 'Người nhún lên xuống', 0, 4], ['sway', 'Lắc hông', 0, 4], ['turn', 'Xoay hông theo hướng đi', 0, 1.5]]],
+  ['Bước chân', [['stride', 'Sải chân dài', 0, 2], ['lift', 'Nhấc chân cao', 0, 3], ['bob', 'Người nhún lên xuống', 0, 4], ['sway', 'Lắc hông', 0, 4], ['turn', 'Xoay hông theo hướng đi', 0, 1.5], ['gait', 'Đi nhanh ← → chạy thật', 0, 1]]],
   ['Bàn chân', [['footOut', 'Đưa ra trước', -0.5, 0.9], ['footUp', 'Nhấc lên', -0.15, 0.5], ['split', 'Chân trái cao hơn', -0.3, 0.3], ['toe', 'Chúc mũi chân xuống', -1.3, 1.3]]],
   ['Thân', [['lean', 'Ngả trước', -0.4, 1], ['twist', 'Xoay vai', -0.6, 1.3]]],
   ['Súng', [['gunSide', 'Sang phải', -0.15, 0.3], ['gunDrop', 'Hạ xuống', -0.1, 0.4], ['gunOut', 'Đẩy ra trước', 0.05, 0.5], ['gunPitch', 'Dựng nòng ← → chúc nòng', -1.55, 1.3], ['gunTurn', 'Quay nòng sang trái', -0.5, 1.5], ['gunRoll', 'Lật nghiêng súng', -0.8, 0.8]]],
@@ -23,6 +23,14 @@ const GROUPS: [string, [Part, string, number, number][]][] = [
   ['Chỗ để súng', [['holdSide', 'Sang phải', -0.4, 0.6], ['holdUp', 'Nâng lên', -0.7, 0.4], ['holdOut', 'Ra trước', -0.5, 0.6], ['holdPitch', 'Dựng nòng ← → chúc nòng', -3, 3], ['holdTilt', 'Nghiêng cả súng', -1.6, 1.6], ['holdRoll', 'Xoay quanh nòng', -3, 3]]],
   ['Tay phải', [['rightSide', 'Ra ngoài', -0.4, 0.5], ['rightUp', 'Nâng lên', -0.6, 0.4], ['rightOut', 'Ra trước', -0.4, 0.5], ['rightPitch', 'Hất bàn tay lên', -1.5, 3], ['rightTurn', 'Xoay cổ tay', -3, 3], ['rightRoll', 'Xoè ra ngoài', -1.5, 1.5]]],
   ['Tay trái', [['leftSide', 'Ra ngoài', -0.4, 0.5], ['leftUp', 'Nâng lên', -0.6, 0.4], ['leftOut', 'Ra trước', -0.4, 0.5], ['leftPitch', 'Hất bàn tay lên', -1.5, 3], ['leftTurn', 'Xoay cổ tay', -3, 3], ['leftRoll', 'Xoè ra ngoài', -1.5, 1.5]]],
+  ['Người', [['overTime', 'Nhanh ← → chậm', 0.8, 2], ['overHips', 'Hông cao hơn mặt vật', 0.3, 0.9], ['overLean', 'Ngả trước', 0, 1.3], ['overTip', 'Nghiêng về tay chống', -0.3, 0.9], ['overTwist', 'Xoay vai', -0.6, 1]]],
+  ['Tay chống', [['overHand', 'Giữ súng ← → chống tay', 0, 1], ['overPalmIn', 'Chống sâu vào', 0, 0.5], ['overPalmSide', 'Chống ra ngoài', 0, 0.5]]],
+  ['Chân qua trước', [['overLeadUp', 'Nhấc cao', -0.7, 0], ['overLeadOut', 'Đưa ra ngoài', -0.1, 0.6], ['overLeadFront', 'Vươn ra trước', -0.2, 0.8]]],
+  ['Chân qua sau', [['overTrailUp', 'Nhấc cao', -0.7, 0], ['overTrailOut', 'Đưa ra ngoài', -0.1, 0.6], ['overTrailFront', 'Ra sau ← → ra trước', -0.7, 0.4]]],
+  ['Súng khi vượt', [['overGunPitch', 'Dựng nòng ← → chúc nòng', -1.55, 1], ['overGunSide', 'Sang phải', -0.15, 0.4], ['overGunDrop', 'Hạ xuống', -0.2, 0.4], ['overGunOut', 'Đẩy ra trước', 0.05, 0.5], ['overGunTurn', 'Quay nòng ra ngoài ← → vào trong', -1.5, 1.5], ['overGunRoll', 'Lật nghiêng súng', -0.8, 0.8]]],
+  ['Mắt', [['overEye', 'Mắt cao hơn mặt vật', 0.5, 1.6], ['overNod', 'Cúi xuống', -0.2, 0.6], ['overHeadTip', 'Nghiêng đầu', -0.3, 0.4]]],
+  ['Tay chống', [['overGripIn', 'Bám sâu vào mặt vật', 0, 0.4], ['overGripSide', 'Bám lệch ra ngoài', 0, 0.45], ['overGripUntil', 'Buông tay sớm ← → muộn', 0.5, 0.85]]],
+  ['Súng nhường chỗ', [['overViewDrop', 'Hạ xuống', -0.15, 0.3], ['overViewSide', 'Sang phải', -0.15, 0.25], ['overViewBack', 'Kéo về', -0.15, 0.25], ['overViewPitch', 'Hất nòng lên', -0.6, 1.2], ['overViewTurn', 'Quay nòng ra ngoài', -0.6, 1.2], ['overViewRoll', 'Nghiêng sang phải', -0.6, 1]]],
   ['Thời gian', [['changeTime', 'Cả động tác, giây', 0.2, 1.5]]],
   ['Súng treo ở hông', [['hungSide', 'Ra ngoài', 0.05, 0.45], ['hungUp', 'Nâng lên', -0.4, 0.4], ['hungOut', 'Ra trước', -0.4, 0.4], ['hungTip', 'Nòng ra trước ← → ra sau', -1.2, 1.6], ['hungLean', 'Nòng xoè ra ngoài', -0.6, 0.8], ['hungTurn', 'Xoay quanh nòng', -3, 3]]],
   ['Tay kia né súng', [['asideOut', 'Vòng ra ngoài', 0, 0.6], ['asideUp', 'Nâng tay lên', -0.1, 0.6], ['asideFront', 'Đưa ra trước', 0, 0.5], ['asideElbow', 'Nâng khuỷu', -1, 1.5]]],

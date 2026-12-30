@@ -3,6 +3,8 @@ import * as THREE from 'three';
 import type { Rig } from '../src/characters/rig';
 import { AGENTS, F, WEAPONS } from '../src/core/defs';
 import { Soldier, type Rest } from '../src/characters/soldier';
+import { OwnBody } from '../src/characters/ownbody';
+import { Hurdle } from './hurdle';
 import { ViewModel, type Cast, type ViewState } from '../src/weapons/viewmodel';
 
 /** bone, the bone it hangs on, what to call it, and how far it may spin around the limb before the mesh wrings, in degrees. */
@@ -54,12 +56,31 @@ class Watch {
   get list() { return [...this.worst.values()].sort((a, b) => b.over - a.over); }
 }
 
-export interface Motion { k?: number; side?: number; flags?: number; relaxed?: number; rest?: Rest; view?: Partial<ViewState>; cast?: Cast }
+export interface Motion { k?: number; side?: number; flags?: number; relaxed?: number; rest?: Rest; view?: Partial<ViewState>; cast?: Cast; /** Goes over something: heights to try. */ over?: number[] }
 export const STILL: ViewState = { ads: 0, sprint: 0, speed: 0, ground: true, lookX: 0, lookY: 0, vy: 0, slide: 0 };
 
 /** Plays one motion of an agent from a standstill, in both directions if it goes sideways, and returns what broke. The agent must be loaded. */
 export function test(agent: string, m: Motion): Fault[] {
   const guns = AGENTS[agent].weapons, found: Fault[] = [];
+  if (m.over) {
+    const hurdle = new Hurdle(), head = new THREE.PerspectiveCamera(74, 1, 0.05, 60), own = new OwnBody();
+    own.wear(agent);
+    for (const gun of guns) for (const tall of m.over) for (const deep of [0.2, 0.6, 1.3]) for (const left of [false, true]) {
+      const soldier = new Soldier(agent, 0, { weapon: gun }), eyes = new ViewModel(null);
+      eyes.setAgent(agent);
+      eyes.setWeapon(gun);
+      hurdle.set(agent, tall, deep);
+      const cast = { soldier, own, eyes, head, left };
+      hurdle.show(cast, 0);
+      const w = new Watch((((m.view ? eyes : soldier) as unknown) as { rig: Rig }).rig, !!m.view);
+      for (let t = 0; t < hurdle.length; t += STEP) { hurdle.show(cast, t); w.look(!m.view); }
+      found.push(...w.list.map((f) => ({ ...f, text: `${f.text}, vật cao ${tall} m dày ${deep} m${left ? ', vai trái' : ''}, ${WEAPONS[gun].name}` })));
+      hurdle.leave(cast);
+      soldier.dispose();
+    }
+    own.soldier?.dispose();
+    return worst(found);
+  }
   for (const gun of guns) {
     if (m.view) {
       const v = new ViewModel(null);
@@ -102,6 +123,10 @@ export function test(agent: string, m: Motion): Fault[] {
       s.dispose();
     }
   }
+  return worst(found);
+}
+/** The worst of every kind. */
+function worst(found: Fault[]) {
   const best = new Map<string, Fault>();
   for (const f of found) { const id = f.joint + f.text.startsWith('Giật'); if (f.over > (best.get(id)?.over ?? 0)) best.set(id, f); }
   return [...best.values()].sort((a, b) => b.over - a.over);

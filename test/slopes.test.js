@@ -44,7 +44,7 @@ for (const map of sloped.filter((m) => m.boxes.some((b) => b.ramp?.[0] === 'd'))
       const at = (t) => [a * t - c * side, c * t + a * side], tall = Math.max(lo, hi);
       if (![0, 0.25, 0.5, 0.75, 1].every((q) => [-0.6, 0, 0.6].every((w) => { const [x, z] = at(from + 0.05 + (to - from - 0.1) * q); return over(x - c * w, z + a * w); }))) continue;
       const height = (t) => lo + (hi - lo) * Math.min(1, Math.max(0, (t - from) / (to - from)));
-      if ([-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9].some((q) => { const t = from + ((to - from) * q) / 8, [x, z] = at(t); return overlaps(x, height(t) + 0.45, z, 1.3); })) continue;
+      if ([from - 0.9, to + 0.9, ...[-1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((q) => from + ((to - from) * q) / 8)].some((t) => { const [x, z] = at(t); return overlaps(x, height(t) + 0.45, z, 1.3); })) continue;
       const [x, z] = at(dir > 0 ? from - 0.9 : to + 0.9), p = { x, y: (dir > 0 ? lo : hi) + 0.001, z }, v = { x: 0, y: 0, z: 0 };
       if (overlaps(p.x, p.y, p.z, 1.75) || !overlaps(p.x, p.y - 0.1, p.z, 0.05) && p.y > 0.01) continue;
       let y = p.y, n = 0;

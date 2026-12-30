@@ -16,8 +16,9 @@ export class Look {
   private pitch = 0;
   /** Set to look around from the eyes instead of around the gun: at the player's own belly and legs. */
   down = false;
-  /** Where the eyes point then. */
+  /** Where the eyes point then, and where they start out. */
   nod = DOWN;
+  home = DOWN;
 
   /** frame: outlines the player's screen. range: zoom in powers of two. whole: back to how the game shows it. */
   constructor(private view: HTMLElement, private frame: HTMLElement, private range: HTMLInputElement, private whole: HTMLButtonElement) {
@@ -45,7 +46,7 @@ export class Look {
       } else this.move(-e.movementX / this.size.w / this.zoom, -e.movementY / this.size.tall / this.zoom);
     });
     range.oninput = () => this.set(2 ** +range.value);
-    whole.onclick = () => { this.x = this.y = this.yaw = this.pitch = 0; this.nod = DOWN; this.set(1); };
+    whole.onclick = () => { this.x = this.y = this.yaw = this.pitch = 0; this.nod = this.home; this.set(1); };
     this.set(1);
   }
   private get on() { return document.body.classList.contains('fp'); }
@@ -59,7 +60,7 @@ export class Look {
   private move(x: number, y: number) {
     this.x = Math.min(0.7, Math.max(-0.7, this.x + x));
     this.y = Math.min(0.7, Math.max(-0.7, this.y + y));
-    this.whole.disabled = this.zoom === 1 && !this.x && !this.y && !this.yaw && !this.pitch && this.nod === DOWN;
+    this.whole.disabled = this.zoom === 1 && !this.x && !this.y && !this.yaw && !this.pitch && this.nod === this.home;
   }
   /** Points the camera at the chosen part and puts the outline where the player's screen is. */
   apply(cam: PerspectiveCamera) {

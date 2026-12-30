@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { AGENTS, CONJURED, WEAPONS } from '../core/defs';
 import { flash } from '../effects/textures';
+import { cadence } from '../characters/gait';
 import { GRIP, gripOf, holdArm, leaving } from '../characters/arms';
 import { kitOf, whenKit, type Kit } from '../characters/kit';
 import { Light, own, relight, type Probe } from '../characters/light';
 import { Mood, bodyMaterial } from '../characters/materials';
-import { Rig, skin } from '../characters/rig';
+import { Rig, basis, skin } from '../characters/rig';
 import { Side } from '../characters/side';
 import { cloakAlly, posesOf, type Stances } from '../characters/soldier';
+import { blend } from '../characters/vault';
 import { Casings } from './casings';
 import { handling } from './handling';
 import { makeGun, type Gun } from './guns';
@@ -25,9 +27,12 @@ type Hold = Stances['fpIdle'];
 /** What the left hand can throw: the four skills in order, and a grenade. Each has numbers of its own in pose.json. */
 export const CASTS = ['fpC', 'fpQ', 'fpE', 'fpX', 'fpG'] as const;
 export type Cast = (typeof CASTS)[number];
-const HAND = { along: v(), back: v(), wrist: v() }, SPIN = new THREE.Euler(), INV = new THREE.Matrix4();
+const HAND = { along: v(), back: v(), wrist: v() }, SPIN = new THREE.Euler(), FROM = new THREE.Quaternion(), FLAT = new THREE.Quaternion(), INV = new THREE.Matrix4();
 
-export interface ViewState { ads: number; sprint: number; speed: number; ground: boolean; lookX: number; lookY: number; vy: number; slide: number; stowed?: boolean; /** The gun belongs at the left shoulder. */ left?: boolean }
+export interface ViewState { ads: number; sprint: number; speed: number; ground: boolean; lookX: number; lookY: number; vy: number; slide: number; stowed?: boolean; /** The gun belongs at the left shoulder. */ left?: boolean; /** Where the player's own legs are in their steps, see Soldier.steps. Without it the gun counts steps of its own, just as quick. */ steps?: number; /** Soldier.heading: -1 going backwards. */ heading?: number; /** Going over something: how far the free hand lies on it, where, and which way is ahead and up, all as this camera sees it; busy: how far the gun makes room; out: how far it is turned away; level: how far it is turned up again, as it does not nod with the head; high: 0 for a low thing, 1 for a high one. */ vault?: { k: number; busy: number; out: number; level: number; high: number; at: THREE.Vector3; ahead: THREE.Vector3; up: THREE.Vector3 } }
+
+/** Radians a second of the steps the gun rocks with. */
+export const stepping = (speed: number) => (speed > 0.2 ? cadence(speed, 1) : 0);
 
 /** The player's own gun and arms, drawn in a separate scene on top of the world. */
 export class ViewModel {
@@ -178,6 +183,12 @@ export class ViewModel {
   }
   /** Quick left-hand motion for throwing or activating something. */
   gesture(cast: Cast = 'fpG') { this.cast = cast; this.act = 1; }
+  /** How far the gun is out of the way of a hand on an obstacle, 0..1. */
+  private aside = 0;
+  /** How far the gun is turned away from the player then, 0..1. */
+  private away = 0;
+  /** How high that obstacle is, see ViewState. */
+  private high = 0;
   /** How far the gun is lowered to make room for a skill, 0..1. */
   private stowed = 0;
 
@@ -202,7 +213,7 @@ export class ViewModel {
     if (s.ground && !this.wasGround) this.dip = Math.min(1, -s.vy * 0.12 + 0.25);
     this.wasGround = s.ground;
     this.dip *= Math.exp(-7 * dt);
-    this.bob += dt * (s.ground ? s.speed * 1.55 : 0);
+    if (s.steps === undefined) this.bob += dt * (s.ground ? stepping(s.speed) : 0); else this.bob = s.steps;
     this.sway.lerp(v(THREE.MathUtils.clamp(-s.lookX * 0.9, -0.05, 0.05), THREE.MathUtils.clamp(s.lookY * 0.9, -0.05, 0.05), 0), k(10));
 
     const a = s.ads * s.ads * (3 - 2 * s.ads), hip = 1 - a, amp = Math.min(1, s.speed / 6) * (hip * 0.9 + 0.1) * (s.ground ? 1 : 0.2);
@@ -216,6 +227,7 @@ export class ViewModel {
     const rl = lean(this.cur, this.r.d ? this.r.t / this.r.d : 1), rk = rl.busy;
     // Reloading with the sight at the eye, the gun stays level and only turns a little, about the sight, so that the aim is not lost.
     rl.high *= hip;
+    rl.out *= hip;
     rl.up *= hip;
     rl.roll *= 1 - a * 0.55;
     const turned = rl.roll * a;
@@ -226,22 +238,32 @@ export class ViewModel {
 
     const pos = v(w.viewSide - (pistol ? 0.03 : 0), -w.viewDrop + (pistol ? 0.045 : 0), -w.viewOut + (pistol ? 0.02 : 0)).multiplyScalar(hip)
       .add(v(-g.sight.x, -g.sight.y, -fpAds.viewOut - (pistol ? 0.17 : 0) - g.sight.z).multiplyScalar(a));
-    pos.y += -Math.abs(Math.sin(this.bob)) * 0.013 * amp * w.viewBob + this.sway.y * 0.4 * hip - down * 0.3 - this.dip * 0.05 + rl.high * (pistol ? 0.075 : 0.1) + rl.hit * 0.014 * (1 - a * 0.7);
-    pos.z += this.kick * (0.03 + a * -0.008) - rk * 0.03 + rl.back * 0.012 - rl.shut * 0.01;
+    pos.y += -(Math.sin(this.bob) ** 2) * 0.016 * amp * w.viewBob + this.sway.y * 0.4 * hip - down * 0.3 - this.dip * 0.05 + rl.high * (pistol ? 0.075 : 0.1) + rl.hit * 0.014 * (1 - a * 0.7);
+    pos.y += rl.out * 0.3;
+    pos.x -= rl.out * 0.25;
+    pos.z += this.kick * (0.03 + a * -0.008) - rk * 0.03 - rl.out + rl.back * 0.012 - rl.shut * 0.01;
     if (how.thrown) { pos.z -= this.kick * 0.19; pos.y += this.kick * 0.035; pos.x -= this.kick * 0.05; }
     pos.x += Math.sin(turned) * g.sight.y + (1 - Math.cos(turned)) * g.sight.x;
     pos.y += (1 - Math.cos(turned)) * g.sight.y - Math.sin(turned) * g.sight.x;
-    pos.x = pos.x * h + Math.cos(this.bob) * 0.011 * amp * w.viewBob + this.sway.x * 0.5 * hip;
+    pos.x = pos.x * h + Math.cos(this.bob) * (s.heading ?? 1) * 0.011 * amp * w.viewBob + this.sway.x * 0.5 * hip;
     pos.y -= 0.08 * arc;
     pos.z -= 0.09 * arc;
     pos.y -= onBolt * 0.012;
     pos.z += pulled * 0.016;
     pos.y -= c.castGunDrop * act;
+    // Over an obstacle the gun tips up and aside, in one hand.
+    this.aside += ((s.vault?.busy ?? 0) - this.aside) * k(16);
+    this.away += ((s.vault?.out ?? 0) - this.away) * k(22);
+    this.high = s.vault?.high ?? this.high;
+    const room = this.aside, over = blend(poses.fpVaultLow, poses.fpVaultHigh, this.high);
+    pos.y -= over.overViewDrop * room;
+    pos.x += over.overViewSide * room * h;
+    pos.z += over.overViewBack * room;
     this.hold.position.copy(pos);
     this.hold.rotation.set(
-      (how.thrown ? this.kick * -0.55 : this.kick * (0.045 * hip + 0.008)) + this.sway.y * 1.1 * hip - (w.viewPitch < 0 ? w.viewPitch * (1 - rk) : w.viewPitch) * hip - down * 0.7 + rl.up + (rl.hit * 0.05 - rl.shut * 0.03) * (1 - a * 0.8) + onBolt * 0.05 + pulled * 0.03 - c.castGunPitch * act + 0.5 * arc,
-      this.sway.x * 1.3 * hip + (w.viewTurn * hip - rk * 0.12 * hip + c.castGunTurn * act) * h,
-      this.sway.x * -1.6 * hip + this.kickR * this.kick * 0.03 * hip + (w.viewRoll * hip + rl.roll + onBolt * 0.2 + lifted * 0.05 + c.castGunRoll * act) * h,
+      (how.thrown ? this.kick * -0.55 : this.kick * (0.045 * hip + 0.008)) + this.sway.y * 1.1 * hip - (w.viewPitch < 0 ? w.viewPitch * (1 - rk) : w.viewPitch) * hip - down * 0.7 + rl.up + (rl.hit * 0.05 - rl.shut * 0.03) * (1 - a * 0.8) + onBolt * 0.05 + pulled * 0.03 - c.castGunPitch * act + 0.5 * arc + over.overViewPitch * this.away + (s.vault?.level ?? 0),
+      this.sway.x * 1.3 * hip + (w.viewTurn * hip - rk * 0.12 * hip + c.castGunTurn * act - over.overViewTurn * this.away) * h,
+      this.sway.x * -1.6 * hip + this.kickR * this.kick * 0.03 * hip + (w.viewRoll * hip + rl.roll + onBolt * 0.2 + lifted * 0.05 + c.castGunRoll * act - over.overViewRoll * this.away) * h,
       'YXZ',
     );
     this.hold.scale.x = flip;
@@ -278,6 +300,16 @@ export class ViewModel {
           grip.lerp(this.hold.worldToLocal(there(-0.2 - fpSprint.armOut * 0.3, -0.27 + fpSprint.armUp + swing * 0.09, -0.36 - swing * 0.1)), loose);
           way = HAND;
         }
+        if (i && s.vault && s.vault.k > 0) {
+          const { k: on, at, ahead, up } = s.vault, back = INV.copy(this.hold.matrixWorld).invert(), wrist = at.clone().addScaledVector(up, 0.045).addScaledVector(ahead, -0.07);
+          // Turned as a whole: fingers and back of the hand on their own would pass through each other.
+          basis(way.along, way.back, FROM).slerp(basis(ahead.clone().add(v(side * 0.3, 0, 0)).addScaledVector(up, -0.1).transformDirection(back), up.clone().transformDirection(back), FLAT), on);
+          HAND.along.set(0, 1, 0).applyQuaternion(FROM);
+          HAND.back.set(0, 0, 1).applyQuaternion(FROM);
+          HAND.wrist.copy(way.wrist).multiplyScalar(1 - on);
+          grip.lerp(this.hold.worldToLocal(wrist), on);
+          way = HAND;
+        }
         const from = v(side * 0.24, -w.viewShoulder - 0.3 * arc, 0.06 - 0.12 * front), to = grip.clone().add(way.wrist).applyMatrix4(this.hold.matrixWorld), reach = (this.rig.len.upper + this.rig.len.fore) * 0.93;
         const gap = to.distanceTo(from) - reach;
         if (gap > 0) from.addScaledVector(to.sub(from).normalize(), gap);
@@ -296,9 +328,13 @@ export class ViewModel {
     this.casings.update(dt);
   }
 
-  /** Muzzle position in world space, corrected for the two cameras having different fields of view. */
-  muzzleWorld(cam: THREE.PerspectiveCamera) {
-    const g = this.guns[this.cur], p = g.group.localToWorld(g.muzzle.clone()), z = -p.z;
+  /** How far the gun is off its usual place because the player goes over something, 0..1. */
+  get astray() { return this.aside; }
+  /** The way the barrel points in the world, as it looks on the screen. */
+  barrelWorld(cam: THREE.PerspectiveCamera) { return this.muzzleWorld(cam, 0.5).sub(this.muzzleWorld(cam)).normalize(); }
+  /** Muzzle position in world space, corrected for the two cameras having different fields of view. ahead: metres further along the barrel. */
+  muzzleWorld(cam: THREE.PerspectiveCamera, ahead = 0) {
+    const g = this.guns[this.cur], p = g.group.localToWorld(g.muzzle.clone().add(v(0, 0, -ahead))), z = -p.z;
     const ndc = p.project(this.camera), t = Math.tan((cam.fov * Math.PI) / 360);
     return cam.localToWorld(v(ndc.x * t * cam.aspect * z, ndc.y * t * z, -z));
   }

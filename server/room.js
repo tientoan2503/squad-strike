@@ -1,9 +1,10 @@
 import {
   AGENTS, CONJURED, WEAPONS, PLAYER, PROJ, SHIELD, TARGETS, SMOKE, BLIZZARD, COVER, FRAIL, WARD_HP, REGEN, MOVE, F, ROLES, SQUAD, ULT,
-  LIMITS, RESPAWN_MS, MATCH_MS, END_MS, PICK_MS, TICK_MS, MAX_PLAYERS, boost, falloff, nadeCount, partDamage, spare,
+  LIMITS, RESPAWN_MS, TURN, MATCH_MS, END_MS, PICK_MS, TICK_MS, MAX_PLAYERS, boost, falloff, nadeCount, partDamage, spare,
 } from '../shared/config.js';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
-import { SPAWNS, HALF, NADE_DT, useMap, rayBox, rayWorld, rayShield, lineOfSight, overlaps, stepNade } from '../shared/map.js';
+import { SPAWNS, HALF, NADE_DT, useMap, rayBox, rayShot, rayWorld, rayShield, lineOfSight, overlaps, stepNade } from '../shared/map.js';
+import { setBeat } from '../shared/shapes.js';
 import { nearestOn, rayPlayer, rayWire, wireEnds } from '../shared/hit.js';
 import { toss } from '../shared/aim.js';
 import { newBrain, thinkBot } from './bots.js';
@@ -53,7 +54,7 @@ export class Room {
   hostile(a, b) { return a !== b && (this.mode === 'ffa' || a.team !== b.team); }
   allies(p) { return [...this.players.values()].filter((q) => !this.hostile(p, q)); }
   /** Selects this room's map. Call before anything that touches collision. */
-  enter() { useMap(this.map); }
+  enter() { useMap(this.map); setBeat(this.now); }
   get room5() { return this.mode === 'squad'; }
   get cap() { return this.room5 ? SQUAD * 2 : MAX_PLAYERS; }
   /** Whether an entity belongs to the enemies of p. */
@@ -144,7 +145,8 @@ export class Room {
     if (bot) this.remove(bot);
   }
 
-  setTeam(p, team) {
+  setTeam(p, team, now = Date.now()) {
+    if (this.phase === 'play') { this.turn(p, team, now); return; }
     if (this.mode === 'ffa' || this.phase !== 'lobby' || !['red', 'blue'].includes(team) || p.team === team) return;
     if (this.room5) {
       // A full squad makes room by trading places with a bot.
@@ -157,6 +159,33 @@ export class Room {
     }
     p.team = team;
     this.cast({ t: 'pu', p: this.info(p) });
+  }
+  /** Changes sides in a running match. A bot goes the other way unless the other team is the smaller one, so the sides stay even. */
+  turn(p, team, now) {
+    if (this.mode === 'ffa' || !['red', 'blue'].includes(team) || p.team === team) return;
+    const no = (why) => this.send(p, { t: 'stay', why }), all = [...this.players.values()], there = all.filter((q) => q.team === team), role = (q) => AGENTS[q.next].role;
+    if (now < (p.turnAt ?? 0)) return no(`Vừa đổi đội xong, chờ ${Math.ceil((p.turnAt - now) / 1000)} giây nữa.`);
+    if (p.alive && (p.exe || now - p.hurtAt < TURN.calm)) return no('Đang giao tranh, 5 giây không trúng đòn mới đổi đội được.');
+    // Each role is there once in a full squad, so only the bot with the same one can trade places.
+    const trade = this.room5 || there.length >= all.length - there.length, bot = trade && there.find((q) => q.bot && (!this.room5 || role(q) === role(p)));
+    if (trade && !bot) return no(this.room5 ? 'Bên kia đã có người chơi giữ vai của bạn.' : 'Bên kia đủ người rồi, không có bot nào để đổi chỗ.');
+    p.turnAt = now + TURN.again;
+    const from = p.team, both = bot ? [p, bot] : [p];
+    for (const q of both) {
+      // Nothing of theirs stays behind to work for the other side.
+      stop(this, q);
+      for (const e of [...this.ents]) if (e.owner === q) this.drop(e);
+      for (const n of this.shots.filter((s) => s.owner === q)) { this.shots.splice(this.shots.indexOf(n), 1); this.cast({ t: 'gone', id: n.id }); }
+      for (const o of all) o.hurtBy.delete(q.id);
+      q.team = q === p ? team : from;
+      q.streak = 0;
+      this.cast({ t: 'pu', p: this.info(q) });
+    }
+    // What stands in the match changes its colours for whoever changed sides.
+    this.send(p, { t: 'ents', ents: this.ents.map(pub) });
+    // Whoever is dead waits as before and comes back on the new side.
+    for (const q of both) if (q.alive) this.spawn(q, now);
+    this.pushBoard();
   }
   setMode(mode) {
     if (this.phase !== 'lobby' || !Object.hasOwn(LIMITS, mode) || mode === this.mode) return;
@@ -353,7 +382,7 @@ export class Room {
     p.budget -= dist;
     p.x = x; p.y = y; p.z = z;
     p.yaw = yaw; p.pitch = Math.max(-1.55, Math.min(1.55, pitch));
-    p.f = m.f & (F.MOVING | F.CROUCH | F.ADS | F.AIR | F.SPRINT | F.SLIDE | F.LEFT);
+    p.f = m.f & (F.MOVING | F.CROUCH | F.ADS | F.AIR | F.SPRINT | F.SLIDE | F.LEFT | F.VAULT);
     if ((m.w === 0 || m.w === 1) && m.w !== p.w) { p.w = m.w; p.reloadUntil = 0; }
   }
 
@@ -390,7 +419,7 @@ export class Room {
 
   /** Nearest thing a bullet from p meets. targets: [player, pose] pairs. pierce: go through everything solid. */
   trace(p, o, d, targets, pierce = false) {
-    const r = { dist: pierce ? 220 : rayWorld(o, d), kind: 0, hit: null, part: '', ent: null };
+    const r = { dist: pierce ? 220 : rayShot(o, d), kind: 0, hit: null, part: '', ent: null };
     for (const e of this.ents) {
       // Everybody's bullets set off a keg.
       const own = !this.foreign(p, e) && e.kind !== 'keg';
@@ -447,6 +476,8 @@ export class Room {
     // Blades thrown all at once do not come back with a kill.
     if (all) this.endBuff(p, special);
 
+    // Statues, too, are where the shooter saw them.
+    setBeat(this.rewind(t, now));
     const targets = this.foes(p, this.rewind(t, now)), ends = [], sum = new Map(), ents = new Map(), stopped = new Map();
     for (const raw of dirs) {
       const l = Math.hypot(...raw) || 1, d = raw.map((v) => v / l);
@@ -464,6 +495,7 @@ export class Room {
         sum.set(r.hit, e);
       }
     }
+    setBeat(now);
     this.cast({ t: 'shot', id: p.id, w: wid, e: ends, ...(pierce && { x: 1 }) }, p);
     for (const [e, dmg] of ents) this.hurtEnt(e, dmg, p, now);
     for (const [q, dmg] of stopped) guarded(this, q, dmg, now);
@@ -758,7 +790,7 @@ export class Room {
     for (const p of this.players.values()) {
       if (!p.alive) continue;
       const power = ['storm', 'pierce', 'feather', 'warcry', 'bulwark'].some((k) => this.has(p, k, now));
-      p.f = (p.f & (127 | F.LEFT) & ~F.CLOAK) | (this.has(p, 'phase', now) ? F.CLOAK : 0) | (p.pilot ? F.AWAY : 0) | (this.conjured(p, now) ? F.CONJURED : 0) | (this.has(p, 'ward', now) ? F.WARD : 0) | (power ? F.POWER : 0) | (p.armor > 0 && now < p.armorUntil ? F.ARMOR : 0)
+      p.f = (p.f & (127 | F.LEFT | F.VAULT) & ~F.CLOAK) | (this.has(p, 'phase', now) ? F.CLOAK : 0) | (p.pilot ? F.AWAY : 0) | (this.conjured(p, now) ? F.CONJURED : 0) | (this.has(p, 'ward', now) ? F.WARD : 0) | (power ? F.POWER : 0) | (p.armor > 0 && now < p.armorUntil ? F.ARMOR : 0)
         | SHOWN.reduce((f, [k, bit]) => (this.under(p, k, now) ? f | bit : f), 0);
       p.hist.push({ t: now, x: p.x, y: p.y, z: p.z, yaw: p.yaw, f: p.f });
       if (p.hist.length > 20) p.hist.shift();

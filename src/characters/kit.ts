@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { file, picture } from '../core/files';
 import { LOOKS } from './looks';
 import { physique } from './physique';
+import { hanging } from './trunk';
 /** Skins made on /dev/skins.html: `use` names the one an agent wears, `list` has them all. */
 import SKINS from '../skins.json';
 
@@ -65,7 +66,17 @@ async function load(id: string): Promise<Kit> {
   const near = geometry(buf, 4 + size, head, head.near), far = geometry(buf, 4 + size, head, head.far), { joints, reshape } = physique(head.joints, head.bones, LOOKS[id].slim);
   reshape(near);
   reshape(far);
-  return { id, bones: head.bones, joints, near, far, arms: armsOf(near, head.bones), color, detail };
+  const bones = COATS.includes(id) ? [...head.bones, 'tail0', 'tail1'] : head.bones;
+  if (bones !== head.bones) for (const g of [near, far]) hem(g, bones);
+  return { id, bones, joints, near, far, arms: armsOf(near, bones), color, detail };
+}
+
+/** Who wears a coat that reaches below the knee. */
+const COATS = ['suong', 'sen'];
+/** Hangs the coat on bones of its own, so that it need not go everywhere the thighs do. */
+function hem(g: THREE.BufferGeometry, bones: string[]) {
+  const kind = hanging(g, bones), ix = g.attributes.skinIndex.array;
+  for (let v = 0; v < ix.length / 4; v++) if (kind(v) === 'cloth') for (let k = v * 4; k < v * 4 + 4; k++) if (bones[ix[k]].startsWith('thigh')) ix[k] = bones.indexOf('tail' + bones[ix[k]].slice(-1));
 }
 
 function geometry(buf: ArrayBuffer, at: number, h: Head, part: Part) {

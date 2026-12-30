@@ -7,6 +7,8 @@ import { knife } from '../weapons/knife';
 import { LINE, SIDE, bend, gripOf, holdArm, reach } from './arms';
 import { Act, type Role } from './execute';
 import { fallPose, planFall, type Fall, type Hit } from './fall';
+import { finished, overOf, palm, planted, share, vaultFoot, vaultRoll, vaultStance, type Over, type Way } from './vault';
+import { APART, cadence, shuffle, sidestep, step as tread, type Foot } from './gait';
 import { kitOf, whenKit, type Kit } from './kit';
 import { Light, own, relight, type Probe } from './light';
 import { Mood, bodyMaterial, liningMaterial, outlineMaterial } from './materials';
@@ -24,7 +26,12 @@ export const cloakAlly = new THREE.MeshStandardMaterial({ color: 0xc9a8ff, trans
 const scanMat = new THREE.MeshBasicMaterial({ color: 0xff3b24, transparent: true, opacity: 0.55, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
-const AX = V(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), HINGE = V(), Q = new THREE.Quaternion();
+const FOOT: Foot = { z: 0, y: 0, pitch: 0 }, HOP: Foot = { z: 0, y: 0, pitch: 0 };
+/** Metres from the wrist to the tips of the fingers. */
+const FINGERS = 0.17;
+/** How far a foot turns against its shin, in radians. */
+const ANKLE = 0.75;
+const V1 = V(), V2 = V(), V3 = V(), AX = V(), T1 = V(), T2 = V(), T3 = V(), T4 = V(), T5 = V(), HINGE = V(), Q = new THREE.Quaternion();
 
 export type Stances = typeof POSES.all;
 const PARTS = Object.keys(POSES.all.idle) as (keyof Stances['idle'])[];
@@ -103,10 +110,12 @@ export class Soldier {
   /** Stands this way at once, without the move into it. */
   settle(rest: Rest | '') { this.rest = this.resting = rest; this.settled = rest ? 1 : 0; }
   private phase = Math.random() * 6;
-  private c = { alert: 0, loose: 0, tip: 0, crouch: 0, ads: 0, sprint: 0, air: 0, slide: 0, speed: 0, dx: 0, dz: 1, chill: 0, rim: 0 };
+  private c = { alert: 0, loose: 0, tip: 0, crouch: 0, ads: 0, sprint: 0, air: 0, slide: 0, speed: 0, dx: 0, dz: 1, chill: 0, rim: 0, gait: 0, legs: 0, strafe: 0 };
   /** The stance right now: a blend of the sets in POSES. */
   private stance = { ...POSES.all.idle };
   private step = { stride: 1, lift: 1, bob: 1, sway: 1, turn: 1 };
+  /** How fast `phase` runs, in radians a second. */
+  private pace = 0;
   private arm = { oneHand: 0, armSwing: 1, armBend: 1.5, armOut: 0 };
   private kick = 0;
   /** Seconds since the last shot. */
@@ -334,8 +343,25 @@ export class Soldier {
     this.scans.push(s);
   }
 
+  /** Turns foot i back to where its shin lets it go. */
+  private unwind(i: number) {
+    const { bone, rest } = this.rig!, foot = bone['foot' + i].quaternion, back = rest['shin' + i].back, shin = Q.copy(bone['shin' + i].quaternion).multiply(back);
+    const along = V1.set(0, 1, 0).applyQuaternion(Q3.copy(back).invert()), q = Q3.copy(shin).invert().multiply(foot);
+    const spun = 2 * Math.atan2(q.x * along.x + q.y * along.y + q.z * along.z, q.w), a = Math.atan2(Math.sin(spun), Math.cos(spun)), over = a - THREE.MathUtils.clamp(a, -ANKLE, ANKLE);
+    if (over) foot.copy(shin).multiply(q.multiply(Q4.setFromAxisAngle(along, -over)));
+  }
+  /** On the way over something, for how many seconds. */
+  private over: { way: Way; t: number; set: Over } | null = null;
+  /** Goes over something low. The root has to be moved along the same way. */
+  vault(way: Way) { this.over = { way, t: 0, set: overOf(posesOf(this.agent), way) }; }
+  /** Where in its steps the figure is, in radians: 0 is the right leg farthest ahead, a quarter turn its middle on the ground. What shakes with the steps follows this. */
+  get steps() { return this.phase; }
+  /** 1 going forwards, -1 backwards: then the leg that is farthest along is the one behind, and arms and gun sway the other way round. 0 sideways, where they stay square. */
+  get heading() { return Math.max(-1, Math.min(1, this.c.dz + Math.abs(this.c.dx))) * (1 - this.c.strafe); }
   headWorld(out: THREE.Vector3) { return this.body.localToWorld(out.copy(this.head)); }
   muzzleWorld(out: THREE.Vector3) { return this.gun.group.localToWorld(out.copy(this.gun.muzzle)); }
+  /** The way the barrel points. */
+  barrelWorld(out: THREE.Vector3) { return out.set(0, 0, -1).transformDirection(this.gun.group.matrixWorld); }
 
   /** vx, vz: velocity in the soldier's own frame, vz forward and vx to the soldier's left. */
   update(dt: number, s: Pose) {
@@ -360,7 +386,7 @@ export class Soldier {
     if (!down) sd.step(dt, !!(f & F.LEFT), this.reload.d > 0 || this.swap < 1);
     // Every number that points sideways is meant for the right shoulder and is multiplied by this.
     const h = sd.k, flip = sd.flip, arc = sd.arc;
-    this.phase += dt * (2.6 + c.speed * 1.75) * (c.speed > 0.2 && !down ? 1 : 0);
+    this.phase += dt * this.pace * (c.speed > 0.2 && !down ? 1 : 0);
 
     /* Effects: armour is a faint shell, power a warm rim, slow a cold tint. */
     const u = this.mood.u, armor = f & F.ARMOR, power = f & F.POWER;
@@ -401,7 +427,20 @@ export class Soldier {
     const way = this.resting && RESTS[this.resting], at = way && !act ? this.settled * this.relaxed : 0, set = (way ? posesOf(this.agent)[this.resting as Rest] : {}) as Record<string, number>;
     if (at) for (const n of BODY) st[n] = mix(st[n], set[n], ease(at, 0, 1));
     act?.stance(st);
+    if (this.over && ((this.over.t += dt), act || down || finished(this.over.way, this.over.t))) this.over = null;
+    const { over } = this, tipped = over ? vaultRoll(over.set, over.way, over.t) * h : 0;
+    if (over) vaultStance(st, over.set, over.way, over.t, j.waist[1]);
+    // From the world to the frame of the body, which faces +z.
+    const inside = (x: number, y: number, z: number, out: THREE.Vector3) => { const a = this.root.rotation.y, s = Math.sin(a), c = Math.cos(a); return out.set(-x * c + z * s, y, -x * s - z * c); };
     for (const n of STEPS) step[n] = mix(mix(mix(mix(walk(n), aimWalk[n], c.ads), dash[n], sprint), mix(sneak[n], sneakAds[n], c.ads), c.crouch), 1, Math.max(c.air, c.slide));
+    // A real run, with both feet off the ground between steps. Below a jog there is none.
+    const real = (walk('gait') * (1 - sprint) + dash.gait * sprint) * (1 - c.ads) * (1 - c.crouch) * (1 - c.air) * (1 - c.slide) * ease(c.speed, 1.5, 3.2) * (act ? 0 : 1);
+    c.gait += (real - c.gait) * k(8);
+    const gait = act ? 0 : c.gait;
+    // Straight to the side it is no run at all: the hips stay to the front and the feet shuffle.
+    if (!down && speed > 0.3) c.strafe += (ease(Math.abs(s.vx) / speed, 0.8, 0.96) - c.strafe) * k(10);
+    const strafe = act ? 0 : c.strafe * (1 - c.air) * (1 - c.slide);
+    if (!down) this.pace = mix(cadence(c.speed, gait, aft), shuffle(c.speed), strafe);
     // Seen from the eyes the chest stays square and upright, or the empty sleeve would come forward and the legs disappear behind.
     if (this.self) { st.twist = 0; st.lean = Math.min(0, st.lean); }
     const arm = this.arm;
@@ -409,20 +448,26 @@ export class Soldier {
     // Both hands and a level barrel for shooting, and for a moment after.
     this.shot += dt;
     c.alert += ((this.shot < 0.6 ? 1 : 0) - c.alert) * k(this.shot < 0.6 ? 20 : 7);
-    const drop = -st.dip + breathe - 0.02 * moving + Math.abs(Math.sin(this.phase)) * 0.035 * step.bob * moving;
-    const hipZ = -st.hipBack;
+    // Lowest in the middle of a step, highest in the air.
+    const bounce = (Math.cos(this.phase * 2) * 0.034 - 0.03) * gait;
+    const drop = -st.dip + breathe - 0.02 * moving + (Math.abs(Math.sin(this.phase)) * 0.035 * (1 - gait) + bounce) * step.bob * moving;
+    const hipZ = -st.hipBack, { heading } = this;
     const lean = st.lean + (this.self ? 0 : c.dz * moving * 0.05);
-    const twist = -st.twist * h, sway = Math.sin(this.phase) * 0.06 * step.sway * moving;
+    const twist = -st.twist * h, sway = mix(Math.sin(this.phase) * 0.06, Math.cos(this.phase) * 0.13 * Math.max(-0.6, heading), gait) * step.sway * moving, dip = Math.sin(this.phase) * 0.075 * step.sway * gait;
 
     /* Going sideways, the legs turn toward the way they run instead of crossing through each other; going backwards they turn the other way. */
-    const ahead = Math.min(1, Math.max(0, (c.dz + 0.5) / 0.4)), legs = c.dx * (ahead * ahead * (3 - 2 * ahead) * 1.7 - 0.7) * step.turn * moving * (1 - c.crouch * 0.35) * (1 - c.air) * (1 - c.slide);
+    const ahead = Math.min(1, Math.max(0, (c.dz + 0.5) / 0.4)), aimed = c.dx * (ahead * ahead * (3 - 2 * ahead) * 1.7 - 0.7) * step.turn * (1 - strafe * 0.88) * moving * (1 - c.crouch * 0.35) * (1 - c.air) * (1 - c.slide);
+    // Running, they need a moment to come round when the way changes.
+    c.legs += (aimed - c.legs) * k(9);
+    const legs = mix(aimed, c.legs, gait);
     const cos = Math.cos(legs), sin = Math.sin(legs), across = c.dx * cos - c.dz * sin, along = c.dx * sin + c.dz * cos;
 
     const { hips, torso, head } = b;
-    hips.position.set(0, j.waist[1] + drop, hipZ);
-    hips.rotation.set(lean * 0.4, twist * 0.35 + sway + legs * 0.55, 0);
+    // Running, the hip of the leg in the air goes forward and sinks, and the weight moves over the other one.
+    hips.position.set(-dip * 0.2, j.waist[1] + drop, hipZ);
+    hips.rotation.set(lean * 0.4, twist * 0.35 + sway + legs * 0.55, -dip - tipped * 0.8);
     torso.position.copy(hips.position);
-    torso.rotation.set(lean - this.pitch * 0.35, twist - sway, 0, 'YXZ');
+    torso.rotation.set(lean - this.pitch * 0.35 - bounce * 0.5, twist - sway, dip * 0.45 - tipped, 'YXZ');
     torso.updateMatrix();
     const onTorso = (p: readonly number[], out: THREE.Vector3) => out.set(p[0] - j.waist[0], p[1] - j.waist[1], p[2] - j.waist[2]).applyMatrix4(torso.matrix);
     onTorso(j.neck, head.position);
@@ -445,6 +490,9 @@ export class Soldier {
       -st.gunDrop + (pistol ? -0.05 : 0.015) * rl.busy + rl.hit * 0.018 - 0.07 * arc,
       st.gunOut + (pistol ? 0.16 : 0) - this.kick * 0.045 - (pistol ? 0.1 : 0.02) * rl.busy - rl.back * 0.012 + rl.shut * 0.012 + 0.09 * arc,
     );
+    // The arms give, so the gun rocks with the shoulders and rides out part of the bounce.
+    off.x -= Math.cos(this.phase) * 0.016 * heading * gait * (1 + sprint);
+    off.y -= bounce * 0.35;
     // Turning the gun up takes a moment, too. For a reload or a shot it comes down level.
     c.tip += (Math.min(0, st.gunPitch - TIP) - c.tip) * k(8);
     const calm = (1 - rl.busy) * (1 - c.alert) * (1 - lowered), tip = c.tip * calm, base = Math.max(TIP, st.gunPitch) * (1 - Math.min(1, -c.tip / 0.4) * (1 - calm));
@@ -453,7 +501,7 @@ export class Soldier {
     // Upright in both hands it is carried lower, or the left one would reach above the head.
     off.y += 0.24 * Math.max(-1, tip) * (1 - ease(c.loose, 0, 1));
     g.position.copy(mid).add(off);
-    g.rotation.set(-aim - tip + rl.up + rl.hit * 0.05 - rl.shut * 0.03 + 0.55 * arc, Math.PI + st.gunTurn * h, (st.gunRoll + rl.roll) * h, 'YXZ');
+    g.rotation.set(-aim - tip + rl.up + rl.hit * 0.05 - rl.shut * 0.03 + 0.55 * arc, Math.PI + st.gunTurn * h, (st.gunRoll + rl.roll) * h + Math.cos(this.phase - 0.5) * 0.05 * heading * gait * (1 + sprint), 'YXZ');
     g.scale.set(SIZE * flip, SIZE, SIZE);
     if (lowered) {
       const spot = pair && !small ? this.hung(h, arc, d) : this.holster(h);
@@ -540,9 +588,24 @@ export class Soldier {
         hand.quaternion.slerp(Q3, waiting);
         reach(rig, i, from, pole);
       }
+      if (role && over) {
+        const w = planted(over.set, over.way, over.t), hand = b['hand' + i], { root } = this;
+        if (w > 0) {
+          // On the thing, fingers ahead. Too far away for the arm, it lies nearer along the top, and if the top itself is too low, only the fingers touch it.
+          const to = palm(over.set, over.way, side, R1).sub(root.position), ahead = inside(over.way.dx, 0, over.way.dz, R2);
+          inside(to.x, to.y + 0.045, to.z, R1).addScaledVector(ahead, -0.07);
+          const long = (rig.len.upper + rig.len.fore) * 0.97, high = from.y - R1.y, flat = Math.hypot(R1.x - from.x, R1.z - from.z), room = Math.max(0.12, Math.sqrt(Math.max(0, long * long - high * high)));
+          if (flat > room) { R1.x = from.x + ((R1.x - from.x) * room) / flat; R1.z = from.z + ((R1.z - from.z) * room) / flat; }
+          const short = Math.max(0, Math.hypot(high, Math.min(flat, room)) - long), down = Math.min(0.9, short / FINGERS);
+          basis(R3.copy(ahead).add(R4.set(side * 0.35, 0, 0)).normalize().multiplyScalar(Math.sqrt(1 - down * down)).add(R4.set(0, -0.12 - down, 0)), R4.copy(ahead).multiplyScalar(down).setY(1), Q3);
+          hand.position.lerp(R1, w);
+          hand.quaternion.slerp(Q3, w);
+          reach(rig, i, from, pole.lerp(R4.set(side * 0.8, 0.1, -0.7), w).normalize());
+        }
+      }
       if (role && loose > 0.001) {
         // Off the gun it swings like any runner's: forward with the leg of the other side, the elbow bent.
-        const swing = side * Math.cos(this.phase) * arm.armSwing * moving, a = swing * 0.6 - 0.15, e = a + Math.max(0.35, arm.armBend - a * 0.4), hand = b['hand' + i];
+        const swing = side * Math.cos(this.phase) * heading * arm.armSwing * moving, a = swing * 0.6 - 0.15, e = a + Math.max(0.35, arm.armBend - a * 0.4), hand = b['hand' + i];
         // The whole arm moves in one plane, tilted outwards.
         const so = Math.sin(arm.armOut), co = Math.cos(arm.armOut), el = R1.set(side * so * Math.cos(a), -co * Math.cos(a), Math.sin(a)).multiplyScalar(rig.len.upper).add(from), way = R2.set(side * so * Math.cos(e), -co * Math.cos(e), Math.sin(e));
         hand.position.lerp(R3.copy(way).multiplyScalar(rig.len.fore).add(el), loose);
@@ -578,14 +641,32 @@ export class Soldier {
       const swing = Math.cos(ph) * stride, up = Math.max(0, -Math.sin(ph)) * lift, stance = side * st.stagger * front;
       // Sideways steps stay short enough for the feet to pass without touching.
       const wide = Math.max(0, Math.abs(st.feet) - 0.07), reach = Math.min(1, wide / Math.max(1e-4, Math.abs(across) * stride));
-      const foot = turned(T2.set(side * st.feet + across * reach * swing, sole + up + hop, stance + along * swing - 0.02));
+      const toe = Math.hypot(j.toe[i][0] - j.ankle[i][0], j.toe[i][2] - j.ankle[i][2]);
+      const trod = tread(along, ph, c.speed, this.pace, step.stride, step.lift, toe, sole, FOOT);
+      // Running, the feet go in two lines beside the way the body takes. Only a step straight to the side has to keep them from meeting.
+      const free = ease(Math.abs(along), 0.25, 0.6), line = side * st.feet * Math.sign(along) * free;
+      T2.set(mix(side * st.feet + across * reach * swing, side * st.feet * (1 - free) + line * along + across * mix(reach, 1, free) * trod.z, gait), sole + mix(up, trod.y, gait) + hop, stance * (1 - gait) + mix(along * swing, along * trod.z - line * across, gait) - 0.02);
+      const foot = turned(T2);
+      if (strafe) {
+        sidestep(ph, c.speed, this.pace, step.lift, HOP);
+        // On the ground a foot stays where it is, whatever the hips do.
+        foot.lerp(T3.set((side * APART + c.dx * HOP.z) * moving + side * st.feet * (1 - moving), sole + HOP.y * moving + hop, stance + c.dz * HOP.z * moving - 0.02), strafe);
+      }
       foot.lerp(T3.set(side * air.feet, hips.position.y - 0.74 + air.footUp + side * front * air.split, side * front * air.stagger + air.footOut), c.air * 0.8);
       foot.lerp(T3.set(side * slide.feet, slide.footUp + side * front * slide.split, side * front * slide.stagger + slide.footOut), c.slide);
+      let point = 0;
+      const vaulting = over ? share(over.way, over.t) : 0;
+      if (over) {
+        const { way, t } = over, { root } = this;
+        inside(way.dx, 0, way.dz, V1);
+        inside(way.x - root.position.x, way.y - root.position.y, way.z - root.position.z, V2);
+        point = vaultFoot(over.set, way, t, side !== flip, flip, V1, V2, hips.position, sole, V3);
+        foot.lerp(V3, vaulting);
+      }
       const pole = turned(T3.set(side * 0.22, 0, 1)), knee = bend(hip, foot, rig.len.thigh, rig.len.shin, pole, T4);
       // An ankle only folds so far: past that the heel comes up and the foot stands on its toes.
-      const tilt = Math.atan2((knee.x - foot.x) * sin + (knee.z - foot.z) * cos, knee.y - foot.y), heel = Math.min(1.1, Math.max(0, tilt - 0.6)) * ground;
+      const tilt = Math.atan2((knee.x - foot.x) * sin + (knee.z - foot.z) * cos, knee.y - foot.y), heel = Math.min(1.1, Math.max(0, tilt - 0.6)) * ground * (1 - gait) * (1 - vaulting);
       if (heel > 0) {
-        const toe = Math.hypot(j.toe[i][0] - j.ankle[i][0], j.toe[i][2] - j.ankle[i][2]);
         foot.y += toe * Math.sin(heel) - sole * (1 - Math.cos(heel));
         bend(hip, foot, rig.len.thigh, rig.len.shin, pole, knee);
       }
@@ -595,8 +676,12 @@ export class Soldier {
       rig.limb('shin' + i, knee, foot, T5.subVectors(foot, knee).cross(HINGE).negate());
       const ft = b['foot' + i];
       ft.position.copy(foot);
-      ft.rotation.set(up * 2.2 + heel + c.air * air.toe + c.slide * slide.toe, side * 0.26 - 0.05 * front + legs, 0, 'YXZ');
+      ft.rotation.set(mix(mix(up * 2.2, trod.pitch, gait), HOP.pitch * moving, strafe) + heel + c.air * air.toe * (1 - vaulting) + c.slide * slide.toe + point * vaulting, side * 0.26 - 0.05 * front + legs, 0, 'YXZ');
+      if (vaulting) this.unwind(i);
     }
+    // Going over something, the knees come up so far that a long coat would stand up in front of the face.
+    rig.drape += ((over ? 1 : 0) - rig.drape) * (1 - Math.exp(-14 * dt));
+    if (rig.drape < 0.01) rig.drape = 0;
     rig.settle();
 
     if (this.fall) {

@@ -5,6 +5,7 @@ import { GRAIN, REPAINT, after, blockLight, trackSpot, type Patch } from '../ren
 interface Finish { paint: number; coat: number }
 const FINISHES: Record<string, Finish> = {
   ar: { paint: 0x7a8048, coat: 0x5f7069 },
+  ar2: { paint: 0x7a8048, coat: 0x5f7069 },
   smg: { paint: 0xe0b030, coat: 0xb48d45 },
   sniper: { paint: 0x3f7040, coat: 0x4b6b5c },
   lmg: { paint: 0xb0a078, coat: 0xa39578 },

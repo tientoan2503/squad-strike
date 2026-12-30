@@ -5,7 +5,8 @@ import { kitOf, loadAgents } from '../src/characters/kit';
 import type { Rig } from '../src/characters/rig';
 import { partDamage } from '../shared/config.js';
 import { AGENTS, F, FOE, OWN, WEAPONS } from '../src/core/defs';
-import { loadGuns, makeGun } from '../src/weapons/guns';
+import { TRIALS, loadGuns, makeGun } from '../src/weapons/guns';
+import { loadTrials, trialName } from './trials';
 import { Soldier, stands, type Stances } from '../src/characters/soldier';
 import { rayPlayer, stanceOf } from '../shared/hit.js';
 import { ZONES, zoner, type Zone } from './hits';
@@ -13,10 +14,12 @@ import { dragger } from './drag';
 import { STEPS, moments } from '../shared/execute.js';
 import { Duel } from './duel';
 import { finisher } from './finish';
+import { Hurdle } from './hurdle';
 import { COLOR, hitboxes } from './shapes';
 import { CASTS, ViewModel, type Cast } from '../src/weapons/viewmodel';
 import { PLAYER } from '../src/core/defs';
 import { OwnBody } from '../src/characters/ownbody';
+import { highness } from '../src/characters/vault';
 import { FOV, SEATS, WATCHING, seat, type Seat } from '../src/match/shoulder';
 import { seatName, seater } from './camera';
 import { Look } from './look';
@@ -56,9 +59,11 @@ const MOVES: Record<Stance, Motion & { name: string; still?: boolean; body?: Sta
   run: { name: 'Tiến', k: 1 }, back: { name: 'Lùi', k: -1 }, side: { name: 'Đi ngang', side: 1 }, sprint: { name: 'Chạy nhanh', k: 1.38, flags: F.SPRINT },
   aimWalk: { name: 'Đi ngắm', k: 0.6, flags: F.ADS }, sneak: { name: 'Ngồi đi', k: 0.5, flags: F.CROUCH }, sneakAds: { name: 'Ngồi đi ngắm', k: 0.5, flags: F.CROUCH | F.ADS },
   air: { name: 'Nhảy', flags: F.AIR }, slide: { name: 'Trượt', k: 1.6, flags: F.SLIDE },
+  vaultLow: { name: 'Vượt vật thấp', over: [0.5, 0.75] }, vaultHigh: { name: 'Vượt vật cao', over: [1.1, 1.45] },
   change: { name: 'Đổi súng', swap: true },
   fpIdle: { name: 'Cầm súng', view: { speed: 5 } }, fpAds: { name: 'Đưa lên ngắm', view: { ads: 1, speed: 3 } },
   fpSprint: { name: 'Cầm súng chạy nhanh', view: { sprint: 1, speed: 7 } }, fpSlide: { name: 'Cầm súng trượt', view: { slide: 1, speed: 9 } },
+  fpVaultLow: { name: 'Vượt vật thấp', view: {}, over: [0.5, 0.75] }, fpVaultHigh: { name: 'Vượt vật cao', view: {}, over: [1.1, 1.45] },
   // Looking down at oneself. body: what the legs can be doing.
   fpBody: { name: 'Nhìn xuống bụng, chân', view: { speed: 5 }, body: ['idle', 'run', 'back', 'side', 'sprint', 'aimWalk', 'crouch', 'sneak', 'air'] }, fpBodySlide: { name: 'Bụng, chân khi trượt', view: { slide: 1, speed: 9 }, body: ['slide'] },
   // The left hand throwing a skill; called after the skill of the agent on show.
@@ -143,7 +148,27 @@ function holding(on: boolean) {
   gun.onchange!(new Event('change'));
 }
 /** Keeps the address up to date, so a reload comes back to the same view. */
-const note = () => history.replaceState(null, '', `?agent=${agent}&move=${move}${third ? `&cam=${third}` : ''}${kind === 'edit' || kind === 'eyes' ? '' : `&tab=${kind}`}${small ? '&small=1' : ''}`);
+const note = () => history.replaceState(null, '', `?agent=${agent}&move=${move}${third ? `&cam=${third}` : ''}${kind === 'edit' || kind === 'eyes' ? '' : `&tab=${kind}`}${small ? '&small=1' : ''}${MOVES[move].over ? `&h=${hurdle.tall}&d=${hurdle.deep}` : ''}`);
+/** What there is to go over. The sets for low and high things belong together, outside as well as through the eyes. */
+const hurdle = new Hurdle(), LOWS: Stance[] = ['vaultLow', 'fpVaultLow'], HIGHS: Stance[] = ['vaultHigh', 'fpVaultHigh'];
+scene.add(hurdle.group);
+for (const [n, id] of [['tall', 'h'], ['deep', 'd']] as const) {
+  const i = $<HTMLInputElement>(n), v = q.has(id) ? Number(q.get(id)) : NaN;
+  if (v >= +i.min && v <= +i.max) hurdle[n] = v;
+  i.oninput = () => {
+    hurdle[n] = +i.value;
+    // The sliders on the right are the ones that count most for this height.
+    const to = (highness(hurdle.tall) < 0.5 ? LOWS : HIGHS)[MOVES[move].view ? 1 : 0];
+    if (to !== move) act(to); else { measure(); note(); }
+  };
+}
+function measure() {
+  hurdle.set(agent);
+  for (const n of ['tall', 'deep'] as const) { const i = $<HTMLInputElement>(n); i.value = String(hurdle[n]); i.nextElementSibling!.textContent = `${hurdle[n].toFixed(2).replace('.', ',')} m`; }
+  $('overNote').textContent = hurdle.note;
+  $('overNote').classList.toggle('no', !hurdle.way);
+  stale = true;
+}
 const tune = tuner(Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a.name])), Object.keys(MOVES) as Stance[], title);
 /** The hit zones a stance or movement uses. */
 const zoneOf = (id: Stance) => stanceOf(MOVES[id].flags ?? 0) as Zone;
@@ -255,6 +280,8 @@ function act(id: Stance, from: Seat | null = null) {
   if (third) tuneSeat(third);
   // Skills and the ways to stand in a menu are for the other tab.
   if (kind === 'view' && !DURING[MOVES[id].view ? 'eyes' : 'out'].some(([m]) => m === id)) id = MOVES[id].view ? 'fpIdle' : 'idle';
+  // Between the tabs the same thing stays on show.
+  for (const pair of [LOWS, HIGHS]) if (!from && pair.includes(id) && (kind === 'edit' || kind === 'eyes')) id = pair[kind === 'eyes' ? 1 : 0];
   if (kind === 'edit' && MOVES[id].view) id = 'idle';
   if (kind === 'eyes' && !MOVES[id].view && !from) id = 'fpIdle';
   if (kind === 'finish') id = 'idle';
@@ -271,14 +298,23 @@ function act(id: Stance, from: Seat | null = null) {
   press($('stances'), third ? '' : id);
   press($('views'), id);
   press($('casts'), id);
-  const { cast, body } = MOVES[id];
-  look.down = !!body;
+  const { cast, body, over: jumps } = MOVES[id];
+  document.body.classList.toggle('vaulting', !!jumps);
+  if (jumps) {
+    turn = 0;
+    // A height these numbers have the most to say about.
+    if (highness(hurdle.tall) < 0.5 !== LOWS.includes(id)) hurdle.tall = LOWS.includes(id) ? 0.6 : 1.1;
+    measure();
+  } else if (soldier && hurdle.group.visible) hurdle.leave({ soldier, own });
+  hurdle.group.visible = !!jumps;
+  if (jumps && !look.down) look.nod = look.home = 0; else if (!jumps) look.home = -1;
+  look.down = !!body || !!jumps;
   // Sliding, the player looks ahead.
   if (body) look.nod = body.length > 1 ? -1 : -0.25;
   $('stepping').hidden = !body || body.length < 2;
   if (body && !body.includes(doing)) doing = body.length > 1 ? 'run' : body[0];
   if (body) $('doing').replaceChildren(...body.map((m) => new Option(MOVES[m].name, m, false, m === doing)));
-  $('hint').textContent = body ? 'Kéo lên, xuống để ngẩng, cúi; cuộn để phóng to; chuột phải để dời' : 'Kéo để xoay, cuộn để phóng to, chuột phải để dời';
+  $('hint').textContent = body || jumps ? 'Kéo lên, xuống để ngẩng, cúi; cuộn để phóng to; chuột phải để dời' : 'Kéo để xoay, cuộn để phóng to, chuột phải để dời';
   if (cast) {
     player.cast = cast;
     // A throw is over in a moment, so it opens with the hand furthest out.
@@ -308,6 +344,7 @@ show(kind);
 const gun = $<HTMLSelectElement>('gun');
 for (const [id, a] of Object.entries(AGENTS)) $<HTMLSelectElement>('victim').add(new Option(a.name, id));
 for (const [id, w] of Object.entries(WEAPONS)) gun.add(new Option(`${w.name} (${w.kind})`, id));
+for (const id of Object.keys(TRIALS)) gun.add(new Option(trialName(id), id));
 gun.onchange = () => { small = !!WEAPONS[gun.value].sidearm; $('small').setAttribute('aria-pressed', String(small)); soldier?.setWeapon(gun.value, true); arm(); dress(); note(); };
 $('small').onclick = () => holding(!small);
 for (const [id, name] of [['reload', 'Nạp đạn'], ['fire', 'Bắn'], ['throw', 'Tung skill'], ['change', 'Đổi súng']] as [Clip, string][]) button($('acts'), id, name, () => player.start(id));
@@ -496,6 +533,10 @@ function below(t: number, long: number, settle: boolean, sight: typeof STILL) {
   head.position.set(0, low ? PLAYER.eyeCrouch : PLAYER.eye, 0);
   head.rotation.set(look.nod, 0, 0);
   own.settle(settle ? 9 : t, head.position, 0, 0, look.nod, !!(flags & F.SLIDE));
+  layers(() => player.hands(t, long, gun.value, { ...sight, heading: s.heading }));
+}
+/** The world as the player's own camera sees it, and over it the gun, once `hands` has moved it. */
+function layers(hands: () => void) {
   look.crop(head);
   soldier!.root.visible = false;
   const was = [boxes.group.visible, bones.visible, grips.group.visible];
@@ -508,7 +549,7 @@ function below(t: number, long: number, settle: boolean, sight: typeof STILL) {
   eyes.scene.background = null;
   r.autoClear = false;
   r.clearDepth();
-  player.hands(t, long, gun.value, sight);
+  hands();
   look.apply(eyes.camera);
   r.render(eyes.scene, eyes.camera);
   r.autoClear = true;
@@ -545,7 +586,7 @@ function frame() {
   last = now;
   const v = AGENTS[agent].speed, flags = (m.flags ?? 0) | (on.power ? F.POWER : 0) | (on.armor ? F.ARMOR : 0) | (on.slow ? F.SLOW : 0) | (lefty() ? F.LEFT : 0);
   const pose = { vx: (m.side ?? 0) * v, vz: (m.k ?? 0) * v, pitch: +pitch.value, flags }, sight = m.view && { ...STILL, ...m.view, left: lefty() };
-  const span = () => player.length(agent, gun.value, Math.hypot(pose.vx, pose.vz), sight), t = player.running ? dt * +rate.value : 0;
+  const span = () => (m.over ? hurdle.length : player.length(agent, gun.value, Math.hypot(pose.vx, pose.vz), sight)), t = player.running ? dt * +rate.value : 0;
   player.duel = duel.length(finish.times());
   if (player.step(t, span(), $<HTMLInputElement>('repeat').checked || !!m.swap)) {
     if (m.cast) player.start('throw', 0.5, false); else if (player.clip === 'die' || player.clip === 'execute') player.running = false; else player.start('loop');
@@ -555,7 +596,8 @@ function frame() {
   if (s && player.clip !== 'change') s.setWeapon(gun.value, true);
   const dueling = player.clip === 'execute' && !!duel.victim;
   if (!dueling) duel.hide(s);
-  if (stale && !player.running && !dueling) {
+  if (m.over && stale) hurdle.set(agent);
+  if (stale && !player.running && !dueling && !m.over) {
     if (s) [s.relaxed, s.rest] = [m.relaxed ?? 0, m.rest ?? ''];
     player.settle(s, long, gun.value, pose, sight);
   }
@@ -563,14 +605,15 @@ function frame() {
   stale = false;
   clock(long);
   if (s) {
-    if (on.spin) turn += dt * 0.6;
+    if (on.spin && !m.over) turn += dt * 0.6;
     s.rest = m.rest ?? '';
     s.root.rotation.y = boxes.group.rotation.y = grips.group.rotation.y = turn;
     s.relaxed += ((m.relaxed ?? 0) - s.relaxed) * (1 - Math.exp(-10 * t));
-    if (dueling) duel.show(s, player.at * long, turn, finish.times()); else player.body(s, t, long, pose);
+    if (m.over) hurdle.show({ soldier: s, own, eyes, head, nod: look.nod, left: lefty() }, player.at * long); else if (dueling) duel.show(s, player.at * long, turn, finish.times()); else player.body(s, t, long, pose);
     boxes.pose(agent, flags);
+    boxes.group.position.copy(s.root.position);
     // The camera goes along with whoever falls, and back again.
-    const mid = s.middle(new THREE.Vector3()).setY(0), to = player.clip === 'die' ? mid : new THREE.Vector3(), by = to.clone().sub(followed);
+    const mid = s.middle(new THREE.Vector3()).setY(0), to = player.clip === 'die' ? mid : m.over ? s.root.position.clone().setY(0) : new THREE.Vector3(), by = to.clone().sub(followed);
     followed.copy(to);
     cam.position.add(by);
     orbit.target.add(by);
@@ -582,6 +625,7 @@ function frame() {
       p.needsUpdate = true;
     }
   }
+  if (sight && m.over) { layers(() => {}); return; }
   if (sight && m.body && own.soldier) { below(t, long, settle, sight); return; }
   if (sight) {
     player.hands(t, long, gun.value, sight);
@@ -599,10 +643,10 @@ function frame() {
   grips.place();
   r.render(scene, cam);
 }
-await loadGuns();
+await Promise.all([loadGuns(), loadTrials()]);
 await duel.wear('bong');
 $<HTMLSelectElement>('victim').value = 'bong';
 await choose(agent);
 if (Object.hasOwn(SEATS, q.get('cam') ?? '')) over(q.get('cam') as Seat);
 r.setAnimationLoop(frame);
-Object.assign(window, { dev: { r, scene, cam, orbit, soldier: () => soldier, eyes, player, duel, own, look, head } });
+Object.assign(window, { dev: { r, scene, cam, orbit, soldier: () => soldier, eyes, player, duel, own, look, head, hurdle, frame } });

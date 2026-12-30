@@ -1,6 +1,6 @@
 // The moment a skill is used. What it leaves on the field lives in field.js, what it does to people in status.js.
 import { AGENTS, BLAZE, BUG, COMBO, DECOY, DISC, DRILL, DRUM, ECHO, F, GLOOM, KEG, LANCE, LOCK, MAGNET, PLAYER, PROJ, QUAKE, SEED, SHIELD, SLAM, STRIKE, THORNS, TURRET, VOLCANO, WIRE } from '../shared/config.js';
-import { lineOfSight, overlaps, rayWorld } from '../shared/map.js';
+import { lineOfSight, overlaps, rayShot, rayWorld } from '../shared/map.js';
 import { dir } from './bots.js';
 import { passive, r2, r3 } from './room.js';
 import { ahead as seenFrom, aimed, apart, behind, chest, clampX, clampZ, eyeOf, flat, floorAt, toward } from './space.js';
@@ -32,7 +32,7 @@ const USE = {
     room.deploy(p, 'wire', at, s.dur, now, { hp: 1, yaw: r3(p.yaw), span: [reach(-1), reach(1)] });
   },
   grapple(room, p, { s, o, d, now }) {
-    const r = rayWorld(o, d, s.reach + 1);
+    const r = rayShot(o, d, s.reach + 1);
     if (r > s.reach || r < 2.5) return false;
     p.freeUntil = now + 2200;
     p.freeCap = r + 8;

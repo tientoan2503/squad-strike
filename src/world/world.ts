@@ -4,6 +4,7 @@ import type { Probe } from '../characters/light';
 import { picture } from '../core/files';
 import { loadMapData, type MapData, type Sign } from './mapdata';
 import { mapMaterial, shared } from './mapshader';
+import { swayAt } from '../../shared/shapes.js';
 import { contacts, placeProps, type Placed } from './props';
 import { flow, water } from './water';
 import type { Quality } from '../render/quality';
@@ -106,7 +107,7 @@ export class World {
     let n = 0;
     const got = new Map<string, [THREE.Texture, THREE.Texture | null]>();
     await Promise.all(names.map(async (m) => {
-      got.set(m, await Promise.all([this.texture(m, 'c'), spec.bumps ? this.texture(m, 'n') : null]) as [THREE.Texture, THREE.Texture | null]);
+      got.set(m, await Promise.all([this.texture(m, 'c'), spec.bumps && m !== 'statue' ? this.texture(m, 'n') : null]) as [THREE.Texture, THREE.Texture | null]);
       onProgress(++n / names.length);
     }));
     if (data !== this.data) return;
@@ -248,9 +249,13 @@ export class World {
     shared.moveTexel.value = 1 / size;
   }
 
+  /** The moment by the clock of the server that the next picture shows; 0: no match is on. */
+  moment = 0;
   /** Call once per frame before drawing. lamps: the short-lived lights of shots and explosions. */
   update(cam: THREE.Camera, lamps: THREE.PointLight[] = []) {
     if (this.info?.water) flow();
+    shared.sway.value.fromArray(swayAt(this.moment || Date.now()));
+    this.moment = 0;
     const f = this.fog, e = cam.matrixWorld.elements;
     // Nearest squares first: what they hide need not be shaded.
     for (const c of this.cells) c.mesh.renderOrder = 1 + Math.round(Math.hypot(c.at.x - e[12], c.at.z - e[14]) / 4);

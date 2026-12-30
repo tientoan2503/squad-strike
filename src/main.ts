@@ -182,12 +182,14 @@ async function boot() {
     p?.catch?.(() => { if (ui.inMatch) openMenu(); });
   }
   document.addEventListener('pointerlockerror', () => { if (ui.inMatch) openMenu(); });
-  function openMenu() {
+  /** said: how the wish to change sides went. */
+  function openMenu(said = '') {
     match.paused = true;
     ui.pause(players.get(me)?.next ?? ui.agent, first, {
       refused: pressed,
       ends: LIVE && room.host === me && list().some((p) => !p.bot && p.id !== me),
       fixed: room.mode === 'squad',
+      team: room.mode === 'ffa' ? '' : players.get(me)?.team, said,
     });
     pressed = false;
   }
@@ -241,10 +243,12 @@ async function boot() {
   net.on('pj', (m) => { players.set(m.p.id, m.p); refresh(); });
   net.on('pu', (m) => {
     // Agents shown in a running match change on respawn, not when picked.
-    const old = players.get(m.p.id);
+    const old = players.get(m.p.id), turned = !!old && old.team !== m.p.team;
     if (old) Object.assign(old, m.p); else players.set(m.p.id, m.p);
+    if (turned && match.active) { match.turned(m.p.id); if (m.p.id === me && match.paused) openMenu(`Bạn đang ở ${TEAMS[m.p.team]}.`); }
     refresh();
   });
+  net.on('stay', (m) => { sound.deny(); if (match.paused) openMenu(m.why); });
   net.on('pl', (m) => { players.delete(m.id); match.forget(m.id); refresh(); });
   net.on('board', (m) => {
     room.score = match.score = m.score;

@@ -37,4 +37,4 @@ export function ahead(c, yaw, q) {
   return { along: -x * s - z * k, side: Math.abs(x * k - z * s) };
 }
 /** Whether something r wide and h high can be in the air there. */
-export const fits = (x, y, z, h, r) => y > 0 && clampX(x, 0.4) === x && clampZ(z, 0.4) === z && !overlaps(x, y, z, h, r);
+export const fits = (x, y, z, h, r) => y > 0 && clampX(x, 0.4) === x && clampZ(z, 0.4) === z && !overlaps(x, y, z, h, r, true);

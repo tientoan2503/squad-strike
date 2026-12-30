@@ -6,6 +6,9 @@ const HALF = [['spine', 'hips', 'torso'], ['neck', 'torso', 'head'], ...['0', '1
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), T = new THREE.Vector3(), M = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion();
 const vec = (a: V3) => new THREE.Vector3(...a);
 
+/** Radians a thigh takes a hanging coat along with it, and how much further it can go at the very most. */
+const LIFT = 0.45, GIVE = 0.3;
+
 /** Orientation with local +y along `y` and local +z as close to `z` as that allows. */
 export function basis(y: THREE.Vector3, z: THREE.Vector3, out: THREE.Quaternion) {
   Y.copy(y).normalize();
@@ -22,6 +25,8 @@ export class Rig {
   len: { upper: number; fore: number; thigh: number; shin: number };
   rest: Record<string, { p: THREE.Vector3; back: THREE.Quaternion }> = {};
   joints: Joints;
+  /** How much a long coat hangs by its own weight, 0 to 1. At 0 it goes wherever the thighs go. */
+  drape = 0;
   constructor(kit: Kit, root: THREE.Object3D) {
     const j = (this.joints = kit.joints), q = new THREE.Quaternion(), dist = (a: V3, b: V3) => vec(a).distanceTo(vec(b));
     const at = (n: string, p: V3, r = q.identity()) => { this.rest[n] = { p: vec(p), back: r.clone().invert() }; };
@@ -39,6 +44,7 @@ export class Rig {
       const front = new THREE.Vector3(s * 0.2, 0, 1);
       limb('thigh' + i, j.hip[i], j.knee[i], front);
       limb('shin' + i, j.knee[i], j.ankle[i], front);
+      this.rest['tail' + i] = this.rest['thigh' + i];
       at('foot' + i, j.ankle[i], basis(new THREE.Vector3(0, 1, 0), vec(j.toe[i]).sub(vec(j.ankle[i])).setY(0), q));
     }
     const joint: Record<string, V3> = { spine: j.waist, neck: j.neck };
@@ -86,6 +92,21 @@ export class Rig {
       H.quaternion.slerpQuaternions(Q1, Q2, 0.5);
       H.position.copy(B.position);
     }
+    if (!only && this.bone.tail0) for (const i of [0, 1]) this.hang(i);
+  }
+  /** The coat follows its thigh, but a raised knee lifts it only so far. */
+  private hang(i: number) {
+    const o = this.bone['tail' + i], thigh = this.bone['thigh' + i], { back } = this.rest['thigh' + i];
+    o.position.copy(thigh.position);
+    o.quaternion.copy(thigh.quaternion);
+    if (!this.drape) return;
+    // Straight down, facing the way the hips face.
+    const h = Q1.copy(this.bone.hips.quaternion), l = Math.hypot(h.y, h.w) || 1, turn = Q2.copy(thigh.quaternion).multiply(back);
+    h.set(0, h.y / l, 0, h.w / l);
+    const far = Math.acos(Math.max(-1, Math.min(1, -Y.set(0, -1, 0).applyQuaternion(turn).y)));
+    if (far <= LIFT) return;
+    const kept = LIFT + GIVE * (1 - Math.exp((LIFT - far) / GIVE));
+    o.quaternion.copy(h.slerp(turn, 1 + (kept / far - 1) * this.drape)).multiply(Q2.copy(back).invert());
   }
 }
 

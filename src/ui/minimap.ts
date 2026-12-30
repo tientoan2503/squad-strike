@@ -1,13 +1,14 @@
 import { cap } from './controls';
 import { MAPS } from '../../shared/maps.js';
 import { placeAt } from '../../shared/maps/carve.js';
+import { PROPS } from '../../shared/props.js';
 import { FOE, OWN } from '../core/defs';
 import { css, el } from '../core/dom';
 
 export interface Blip { x: number; z: number; foe: boolean; yaw?: number; name?: string }
 interface Me { x: number; y: number; z: number; yaw: number }
-interface Rect { min: number[]; max: number[]; k: string; on?: number; deck?: number }
-interface Plan { name: string; half: { x: number; z: number }; boxes: Rect[]; places: { n: string; r: number[][]; y: number; wet?: number; shape?: number[][][] }[]; bushes?: Rect[]; sites: { n: string; r: number[] }[] }
+interface Rect { min: number[]; max: number[]; k: string; on?: number; deck?: number; quad?: number[][] }
+interface Plan { name: string; half: { x: number; z: number }; boxes: Rect[]; places: { n: string; r: number[][]; y: number; wet?: number; t?: string; shape?: number[][][] }[]; objects?: { id: string; p: number[]; c?: string }[]; bushes?: Rect[]; sites: { n: string; r: number[] }[] }
 
 const SIZE = 200, ZOOM = 3.1, RIM = SIZE / 2 / ZOOM - 2.8;
 /** Pixels per metre of the picture that the radar turns around. */
@@ -65,7 +66,7 @@ export class MapView {
     }
     const top = Math.max(1, ...places.map((p) => p.y));
     for (const p of places) {
-      g.fillStyle = p.wet ? '#2f6f8f' : `hsl(196 12% ${27 + (20 * p.y) / top}%)`;
+      g.fillStyle = p.t ?? (p.wet ? '#2f6f8f' : `hsl(196 12% ${27 + (20 * p.y) / top}%)`);
       if (p.shape) for (const s of p.shape) { trace([s]); g.fill(); } else for (const [a, b, c, d] of p.r) g.fillRect(a, b, c - a, d - b);
     }
     g.fillStyle = '#4f7a45';
@@ -82,6 +83,26 @@ export class MapView {
       if (b.on === undefined) continue;
       g.fillStyle = b.max[1] - b.on > 1.5 ? '#c3cac8' : '#8b9799';
       g.fillRect(b.min[0], b.min[2], b.max[0] - b.min[0], b.max[2] - b.min[2]);
+    }
+    // Round walls: only what stands higher than the ground beside it.
+    for (const { quad, max } of boxes) {
+      if (!quad || max[1] < 4.2) continue;
+      g.fillStyle = max[1] > 5.2 ? '#c3cac8' : '#8b9799';
+      g.beginPath();
+      for (const [x, z] of quad) g.lineTo(x, z);
+      g.fill();
+    }
+    // Towers and the hearts of the bases, in the colours of their teams.
+    for (const { id, p, c } of this.info.objects ?? []) {
+      const r = PROPS[id].mark;
+      if (!r) continue;
+      g.beginPath();
+      g.arc(p[0], p[2], r, 0, 7);
+      g.fillStyle = c ?? '#c3cac8';
+      g.strokeStyle = '#f4f1e8';
+      g.lineWidth = 0.45;
+      g.fill();
+      g.stroke();
     }
     if (named) this.letter(g);
   }

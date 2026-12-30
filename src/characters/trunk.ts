@@ -28,14 +28,11 @@ function pieces(p: THREE.BufferAttribute, src: ArrayLike<number>) {
   return Uint32Array.from(up, (_, v) => root(v));
 }
 
-function cut(kit: Kit, g: THREE.BufferGeometry) {
-  const { bones, joints: j } = kit, { position, skinIndex, skinWeight } = g.attributes as Record<string, THREE.BufferAttribute>, src = g.index!.array, n = position.count, edge = g === kit.far ? EDGE_FAR : EDGE;
-  const ix = skinIndex.array, w = skinWeight.array, piece = pieces(position, src);
+/** What kind of piece a vertex belongs to: the trousers and what is strapped to the knee, or cloth hanging over them. */
+export function hanging(g: THREE.BufferGeometry, bones: string[], piece = pieces(g.attributes.position as THREE.BufferAttribute, g.index!.array)) {
+  const { position, skinIndex, skinWeight } = g.attributes as Record<string, THREE.BufferAttribute>, ix = skinIndex.array, w = skinWeight.array, n = position.count;
   const share = (v: number, on: boolean[]) => { let s = 0; for (let k = v * 4; k < v * 4 + 4; k++) if (on[ix[k]]) s += w[k]; return s / 255; };
-  const those = (r: RegExp) => bones.map((b) => r.test(b));
-  const gone = those(/^(head|fore|hand|wrist)/), calf = those(/^(knee|shin|foot)/), thigh = those(/^(groin|thigh)/), upper = those(/^(upper|shoulder|elbow)/);
-
-  /* What kind of piece is it: the trousers and what is strapped to the knee, or cloth hanging over them? */
+  const those = (r: RegExp) => bones.map((b) => r.test(b)), calf = those(/^(knee|shin|foot)/), thigh = those(/^(groin|thigh|tail)/), upper = those(/^(upper|shoulder|elbow)/);
   const sum = new Map<number, { n: number; calf: number; thigh: number; arm: number; lo: number; hi: number }>();
   for (let v = 0; v < n; v++) {
     let s = sum.get(piece[v]);
@@ -44,13 +41,21 @@ function cut(kit: Kit, g: THREE.BufferGeometry) {
     s.n++; s.calf += share(v, calf); s.thigh += share(v, thigh); s.arm += share(v, upper);
     s.lo = Math.min(s.lo, y); s.hi = Math.max(s.hi, y);
   }
-  const kind = (v: number) => { const s = sum.get(piece[v])!; return s.calf > s.n * 0.03 ? 'leg' : s.thigh > s.n * 0.25 && s.arm < s.n * 0.01 && s.hi - s.lo > 0.2 ? 'cloth' : ''; };
+  return (v: number) => { const s = sum.get(piece[v])!; return s.calf > s.n * 0.03 ? 'leg' : s.thigh > s.n * 0.25 && s.arm < s.n * 0.01 && s.hi - s.lo > 0.2 ? 'cloth' : ''; };
+}
+
+function cut(kit: Kit, g: THREE.BufferGeometry) {
+  const { bones, joints: j } = kit, { position, skinIndex, skinWeight } = g.attributes as Record<string, THREE.BufferAttribute>, src = g.index!.array, n = position.count, edge = g === kit.far ? EDGE_FAR : EDGE;
+  const ix = skinIndex.array, w = skinWeight.array, piece = pieces(position, src);
+  const share = (v: number, on: boolean[]) => { let s = 0; for (let k = v * 4; k < v * 4 + 4; k++) if (on[ix[k]]) s += w[k]; return s / 255; };
+  const those = (r: RegExp) => bones.map((b) => r.test(b));
+  const gone = those(/^(head|fore|hand|wrist)/), hangs = hanging(g, bones, piece);
 
   /* Everything a vertex has, in lists that can grow. */
   const names = Object.keys(g.attributes).filter((k) => !k.startsWith('skin')), lists = names.map((k) => Array.from(g.attributes[k].array as List)), sizes = names.map((k) => g.attributes[k].itemSize);
   const pos = lists[names.indexOf('position')], skin: Map<number, number>[] = [], leg: boolean[] = [], lift: number[] = [], hip = j.hip[0][1];
   for (let v = 0; v < n; v++) {
-    const m = new Map<number, number>(), what = kind(v);
+    const m = new Map<number, number>(), what = hangs(v);
     for (let k = v * 4; k < v * 4 + 4; k++) if (w[k]) m.set(ix[k], (m.get(ix[k]) ?? 0) + w[k] / 255);
     skin.push(m);
     leg.push(what === 'leg');

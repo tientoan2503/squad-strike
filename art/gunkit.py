@@ -37,23 +37,26 @@ class Outline(list):
             at = c[i] + n * k if abs(x) < 1e-3 else p + e * (((q - p)[0] * g[1] - (q - p)[1] * g[0]) / x)
             r = self.pts[i][2] if len(self.pts[i]) > 2 else 0
             out.append((*at, r and (max(r - max(k, l), 1e-9) if x * turn > 0 else r + min(k, l))))
-        return poly(*out, turn=self.turn)
+        return poly(*out, turn=self.turn, steps=self.steps)
 
 
-def poly(*pts, turn=None):
-    """Outline from (f, u) or (f, u, r) corners; r rounds the corner."""
+def poly(*pts, turn=None, steps=None):
+    """Outline from (f, u) or (f, u, r) corners; r rounds the corner. steps: pieces per corner, to match another outline point for point."""
     out = Outline()
-    out.pts, out.turn = pts, turn or TURN[0]
+    out.pts, out.turn, out.steps = pts, turn or TURN[0], []
     for i, p in enumerate(pts):
         r = p[2] if len(p) > 2 else 0
         a, b, c = np.array(pts[i - 1][:2], float), np.array(p[:2], float), np.array(pts[(i + 1) % len(pts)][:2], float)
         if not r:
+            out.steps.append(0)
             out.append(tuple(b))
             continue
         d, e = a - b, c - b
         ld, le = np.linalg.norm(d), np.linalg.norm(e)
         if min(ld, le) < 1e-7:
-            out.append(tuple(b))
+            n = steps[i] if steps else 0
+            out.steps.append(n)
+            out += [tuple(b)] * (n + 1)
             continue
         d, e = d / ld, e / le
         half = math.acos(np.clip(d @ e, -1, 1)) / 2
@@ -64,8 +67,9 @@ def poly(*pts, turn=None):
         s, f = b + d * t - o, b + e * t - o
         a0, a1 = math.atan2(s[1], s[0]), math.atan2(f[1], f[0])
         da = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
-        n = max(1, math.ceil(abs(math.degrees(da)) / out.turn - .01))
-        for k in range(n + 1): out.append((o[0] + r * math.cos(a0 + da * k / n), o[1] + r * math.sin(a0 + da * k / n)))
+        n = steps[i] if steps else max(1, math.ceil(abs(math.degrees(da)) / out.turn - .01))
+        out.steps.append(n)
+        for k in range(n + 1): out.append((o[0] + r * math.cos(a0 + da * k / max(n, 1)), o[1] + r * math.sin(a0 + da * k / max(n, 1))))
     return out
 
 
@@ -668,14 +672,22 @@ def spread(px, mask, n=12):
     return px
 
 
+CWEBP = '/opt/homebrew/bin/cwebp'
+
 def write(path, rgb, q):
     h, w, _ = rgb.shape
     im = bpy.data.images.new('out', w, h, is_data=True)
     im.pixels.foreach_set(np.dstack([np.clip(rgb, 0, 1), np.ones((h, w))]).astype(np.float32).ravel())
+    if not os.path.exists(CWEBP):
+        # Blender's own WebP: a little softer in the colours, but nothing to install.
+        im.filepath_raw, im.file_format = path + '.webp', 'WEBP'
+        im.save(quality=min(100, q + 8))
+        bpy.data.images.remove(im)
+        return
     im.filepath_raw, im.file_format = path + '.png', 'PNG'
     im.save()
     bpy.data.images.remove(im)
-    subprocess.run(['/opt/homebrew/bin/cwebp', '-quiet', '-q', str(q), '-m', '6', '-sharp_yuv', path + '.png', '-o', path + '.webp'], check=True)
+    subprocess.run([CWEBP, '-quiet', '-q', str(q), '-m', '6', '-sharp_yuv', path + '.png', '-o', path + '.webp'], check=True)
     os.remove(path + '.png')
 
 

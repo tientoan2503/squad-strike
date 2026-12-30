@@ -3,6 +3,7 @@
 //
 // An area is { n, y | slope, o: [oct, ...], m, c, look, wet, solid }; a later area wins where two overlap.
 //   oct    [x0, z0, x1, z1, s0, s1, d0, d1]: a rectangle whose corners are cut off by s0 <= x + z <= s1 and d0 <= x - z <= d1
+//   t      its colour on the small map
 //   slope  [height at from, height at to, x, z, from, to]: rises along [x, z], which has length 1; from and to are metres along it
 //   solid  true puts rock back
 //   edge   { colour } of a stone rim where the ground drops off from it
@@ -183,6 +184,6 @@ export function terrain({ half, areas, roofs = [], looks, wall, cap }) {
 
   const floorAt = (x, z) => { const a = areas.findLast((l) => inArea(l, x, z)); return a && !a.solid ? heightOf(a, x, z) : null; };
   const bounds = (o) => { const p = outline(o, half), xs = p.map((q) => q[0]), zs = p.map((q) => q[1]); return [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)]; };
-  const places = [...areas.filter((a) => !a.solid), ...roofs].map((a) => ({ n: a.n, r: a.o.map(bounds), o: a.o, shape: a.o.map((o) => outline(o, half)), y: a.slope ? Math.min(a.slope[0], a.slope[1]) : a.y, ...(a.wet ? { wet: 1 } : {}) }));
+  const places = [...areas.filter((a) => !a.solid), ...roofs].map((a) => ({ n: a.n, r: a.o.map(bounds), o: a.o, shape: a.o.map((o) => outline(o, half)), y: a.slope ? Math.min(a.slope[0], a.slope[1]) : a.y, ...(a.wet ? { wet: 1 } : {}), ...(a.t ? { t: a.t } : {}) }));
   return { boxes, decor, floorAt, places };
 }

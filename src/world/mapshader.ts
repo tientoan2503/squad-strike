@@ -17,6 +17,8 @@ export const shared = {
   moveMap: { value: null as THREE.Texture | null },
   moveMat: { value: new THREE.Matrix4() },
   moveTexel: { value: 1 / 1024 },
+  /** Where statues are in their idle: cos t, sin t, cos 2t, sin 2t (shared/shapes.js). */
+  sway: { value: new THREE.Vector4(1, 0, 1, 0) },
   skyLow: { value: new THREE.Color() },
   skyMid: { value: new THREE.Color() },
   skyTop: { value: new THREE.Color() },
@@ -41,6 +43,9 @@ attribute vec2 luv; centroid varying vec2 vL;
 attribute vec3 light; centroid varying vec3 vLight;
 #endif
 uniform float range, uvK; uniform mat4 sunMat;
+#ifdef SWAYS
+attribute vec4 swayX, swayY, swayZ; uniform vec4 sway;
+#endif
 varying vec2 vUv2; centroid varying vec4 vTint; varying vec3 vN, vP; varying vec4 vSun;
 #ifdef MOVING
 uniform mat4 moveMat; varying vec4 vMove;
@@ -49,7 +54,11 @@ void main(){
   vec3 n = vec3(oct.x, 1. - abs(oct.x) - abs(oct.y), oct.y);
   if (n.y < 0.) n.xz = (1. - abs(n.zx)) * vec2(n.x < 0. ? -1. : 1., n.z < 0. ? -1. : 1.);
   vN = normalize(n);
-  vec4 w = modelMatrix * vec4(position, 1.);
+  // The drawn shadows stand still, so a statue looks up its own at the place it breathes around.
+  vec4 w = modelMatrix * vec4(position, 1.), s = vec4(w.xyz + vN * .05, 1.);
+#ifdef SWAYS
+  w.xyz += vec3(dot(swayX, sway), dot(swayY, sway), dot(swayZ, sway));
+#endif
   vP = w.xyz;
   vUv2 = uv * uvK;
   vTint = vec4(pow(tint.rgb, vec3(2.2)), tint.a);
@@ -58,7 +67,6 @@ void main(){
 #else
   vLight = pow(light, vec3(2.2)) * range;
 #endif
-  vec4 s = vec4(w.xyz + vN * .05, 1.);
   vSun = sunMat * s;
 #ifdef MOVING
   vMove = moveMat * s;
@@ -232,11 +240,12 @@ export function mapMaterial(kind: string, o: Look) {
   if (kind === 'leaf') defines.CUT = '';
   if (kind === 'glass') defines.CLEAR = '';
   // One picture with many different things on it, for maps built from blocks (art/atlas.py).
-  if (kind === 'facade') defines.PRINTED = '';
+  if (kind === 'facade' || kind === 'statue') defines.PRINTED = '';
+  if (kind === 'statue') defines.SWAYS = '';
   const see = kind === 'glass' || kind === 'sign';
   const m = new THREE.ShaderMaterial({
     name: `map-${kind}`, defines, vertexShader: VERT, fragmentShader: FRAG,
-    uniforms: { ...shared, map: { value: o.map ?? null }, bumps: { value: o.bumps ?? null }, metal: { value: METAL[kind] ?? 0 }, bumpK: { value: 1 }, uvK: { value: kind === 'sign' ? 1 : 1 / 512 } },
+    uniforms: { ...shared, map: { value: o.map ?? null }, bumps: { value: o.bumps ?? null }, metal: { value: METAL[kind] ?? 0 }, bumpK: { value: 1 }, uvK: { value: kind === 'sign' ? 1 : kind === 'statue' ? 1 / 8192 : 1 / 512 } },
     transparent: see, depthWrite: !see, side: kind === 'leaf' ? THREE.DoubleSide : THREE.FrontSide,
     ...(kind === 'sign' ? { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 } : {}),
   });

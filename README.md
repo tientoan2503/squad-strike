@@ -29,10 +29,13 @@ Gói miễn phí cho Durable Object 100.000 request mỗi ngày. Cứ 20 tin ng�
 
 ## Thung Lũng Rồng
 
-Hai nhà ở hai góc, ba đường nối nhau; đường giữa chạy thẳng qua cầu vòm, sông chảy bên dưới, lội và chui qua gầm cầu được. Trời đêm tông xanh tím, tường đất. Hang Rồng và hang Mãng Xà sát mép nước (điểm A, B, chỗ mọc ngọc), trên nóc hang là đất cao.
+Hai nhà ở hai góc, ba đường nối nhau; đường giữa chạy thẳng qua cầu vòm, sông chảy bên dưới, lội và chui qua gầm cầu được. Trời chạng vạng: đường đất vàng, rừng xanh, bóng tối tím. Hang Rồng và hang Baron sát mép nước (điểm A, B, chỗ mọc ngọc). Hang là hố tròn lộ thiên, quanh miệng là đất cao và một vòng tường cổ đổ nát: đứng sau tường bắn xuống qua khe, nhảy qua khe xuống hang, hoặc từ trong hang trèo hai cầu bậc vỡ lên khe.
 
 - **Sảnh hồi sinh** là phế tích mở, nền màu của đội: hai cột La Mã còn đứng, một cột gãy, hai cột đổ. Chúng che hết đường ngắm từ ngoài nhà vào điểm hồi sinh. Địch bước vào mất 25 máu mỗi 0,4 giây.
 - **Bụi cỏ** cao ngang ngực, đi xuyên qua được. Ngồi trong bụi thì bot cách hơn 4 m không thấy, đứng thì phải cách hơn 14 m.
+- **Tảng đá lớn giữa cầu** che đường giữa, để hai nhà không bắn tỉa thẳng sang nhau.
+- **Không đứng được trên đỉnh** vách đá, trụ, cột, cây và tảng đá cao. Đá thấp, thùng, lan can vẫn nhảy lên được.
+- **Cây thông** chặn người và đạn, mọc thành cụm 2–3 cây sát vách.
 - Bot rời nhà thì chọn một trong ba đường mà đi.
 
 ## Chiêu cuối
@@ -46,7 +49,7 @@ Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc)
 | Phím | Việc |
 | --- | --- |
 | W A S D, chuột | Di chuyển, ngắm |
-| Shift, Space | Chạy nhanh (lúc chạy nhanh không bắn được, thả Shift, ngắm hoặc trượt thì bắn được), nhảy |
+| Shift, Space | Chạy nhanh (lúc chạy nhanh không bắn được, thả Shift, ngắm hoặc trượt thì bắn được), nhảy; đang tiến sát vật thấp và mỏng (cao tới 1,5 m, dày tới 1,45 m) thì vượt qua; bắn lúc đó thì đạn bay theo hướng nòng súng |
 | Ctrl hoặc Z | Ngồi, bấm lúc đang chạy nhanh thì trượt, vừa trượt vừa bắn được |
 | Chuột trái, chuột phải | Bắn; giữ để ngắm, thả ra để thôi. Súng nào cũng ngắm được và vẫn ngắm trong lúc nạp đạn (trừ súng có ống ngắm, hạ xuống rồi tự đưa lên lại). Riêng súng chính của Strix và Falcon có ống ngắm phóng to |
 | R, 1, 2, con lăn | Nạp đạn, đổi súng |
@@ -58,7 +61,7 @@ Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc)
 | P | Đổi giữa góc nhìn thứ nhất và thứ ba (sau vai), game nhớ cho lần sau. Đạn và kỹ năng đi tới chỗ tâm ngắm chỉ; dấu X đỏ là chỗ đạn bị vật gần chắn lại. Ngắm bằng ống ngắm thì tự vào góc nhìn thứ nhất. Khi xem đồng đội luôn là góc nhìn thứ ba |
 | Caps Lock | Chuyển súng sang vai trái, vai phải (góc nhìn thứ nhất và thứ ba); mất nửa giây, lúc đó chưa bắn được |
 | V | Kết liễu bằng dao: áp sát sau lưng địch, hoặc từ mọi phía khi địch đang choáng hay bị giữ chân. Hai người bị giữ tại chỗ tới khi xong; người ra đòn vẫn trúng đạn được. Thành công được 50 giáp trong 10 giây |
-| Tab, Esc | Bảng điểm, tạm dừng |
+| Tab, Esc | Bảng điểm, tạm dừng (đổi đội cũng ở đây) |
 
 Trong phòng, game chặn các phím tắt của trình duyệt như Ctrl + R (tải lại), Ctrl + S. Riêng Ctrl + W (đóng tab), Ctrl + T, Ctrl + N thì trình duyệt chỉ nhường khi chơi toàn màn hình trên Chrome hoặc Edge: tick **Tự vào toàn màn hình khi chơi** ở màn hình tạm dừng, hoặc dùng Z để ngồi.
 
@@ -106,7 +109,7 @@ Map ngoài trời (`shared/maps/terrain.js`, hiện có `rift`) cũng dựng nh�
 
 Đồ vật rời (thùng, xe hoa quả, ban công, đài phun nước...) không dính vào map và dùng lại được ở mọi map:
 
-- `shared/props.json`: tên, kích thước và vật nào chặn người, chặn đạn. `art/props.py` dựng hình (chạy bằng Python có numpy, không cần Blender), ghi ra `public/props.json`.
+- `shared/props.json`: tên, kích thước và vật nào chặn người, chặn đạn. `art/props.py` dựng hình (chạy bằng Python có numpy, không cần Blender), ghi ra `public/props.json` và `shared/shapes.json` (hình thật để tính đạn và tầm nhìn).
 - Đặt vật vào map: thêm vào `objects` của map một dòng `{ "id": "cart", "p": [x, y, z], "turn": 90, "s": [1, 1, 1], "c": "#c8573a" }`. `p` là giữa chân vật, tính bằng mét từ giữa map; `turn` là độ xoay, `s` là tỉ lệ, `c` là màu sơn; ba số sau bỏ trống cũng được. Vật treo tường có lưng quay về tường.
 - Danh sách của Toscana khối: `shared/maps/toscana_blocks.objects.json`. Thêm, bớt, dời vật không cần nướng lại ánh sáng. `art/objects.py` tạo danh sách này lần đầu từ map gốc; chạy lại sẽ ghi đè những chỗ đã sửa tay.
 - Cửa sổ và cửa chính được chia thành các cột đều nhau trong `spots()` của `art/blocks.py`. Sửa cách chia thì nướng lại map, rồi chạy `python art/objects.py <thư mục tạm> toscana toscana_blocks walls` để ban công, mái hiên và đèn theo kịp; các vật khác giữ nguyên.
