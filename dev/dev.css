@@ -92,7 +92,11 @@ canvas { display: block; position: absolute; inset: 0; }
 #line output { font-variant-numeric: tabular-nums; white-space: nowrap; }
 #play #time { flex: 1; width: auto; }
 #play input[type=range] { width: 110px; }
-body.fp .out, body:not(.fp) .in { display: none !important; }
+#overNote { position: absolute; z-index: 1; left: 14px; bottom: 32px; margin: 0; font-size: 13px; pointer-events: none; text-shadow: 0 1px 2px #000; }
+#overNote.no { color: #ff8a70; }
+label.over output { width: 48px; font-variant-numeric: tabular-nums; }
+body.vaulting label:has(> #pitch), body.vaulting #small { display: none; }
+body.fp .out, body:not(.fp) .in, body:not(.vaulting) .over { display: none !important; }
 
 @media (max-width: 880px) {
   body { height: auto; grid: "top top" auto "view view" 60vh "pick edit" auto / 1fr 1fr; }

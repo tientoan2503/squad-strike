@@ -4,6 +4,7 @@ import { file, picture } from '../core/files';
 import { blades } from './blades';
 import { coil } from './coil';
 import { finish } from './finishes';
+import { shownAs } from './reload';
 import { glow, sketch } from './sketch';
 
 /** Guns point along -z. The origin is the pistol grip, where the right hand holds. */
@@ -38,7 +39,17 @@ export async function loadGuns(onProgress?: (k: number) => void) {
     if (!kits.has(id)) await fetchKit(id).then((k) => kits.set(id, k), (e) => console.warn(String(e)));
     onProgress?.(++n / ids.length);
   }));
+  // While developing, ?gun=ar2 shows a weapon on trial in place of the one it is meant for. Nobody else sees it.
+  const id = import.meta.env.DEV ? new URLSearchParams(location.search).get('gun') : null, old = id && TRIALS[id];
+  if (old) { await loadTrial(id); shownAs.set(old, id); }
 }
+
+/** Weapons on trial (made by art/guns_new.py), and the one each would replace. */
+export const TRIALS: Record<string, string> = { ar2: 'ar' };
+
+/** Fetches a weapon on trial under its own name. */
+export async function loadTrial(id: string) { kits.set(id, await fetchKit(id, 'dev/guns_new')); }
+
 
 async function texture(path: string, space: string) {
   const t = new THREE.Texture(await picture(path) as unknown as HTMLImageElement);
@@ -48,10 +59,10 @@ async function texture(path: string, space: string) {
   t.needsUpdate = true;
   return t;
 }
-async function fetchKit(id: string): Promise<Kit> {
+async function fetchKit(id: string, folder = 'guns'): Promise<Kit> {
   const [text, map, normalMap, surface] = await Promise.all([
-    file(`guns/${id}.json`).then((r) => r.json() as Promise<string[]>), texture(`guns/${id}_c.webp`, THREE.SRGBColorSpace),
-    texture(`guns/${id}_n.webp`, THREE.NoColorSpace), texture(`guns/${id}_m.webp`, THREE.NoColorSpace)]);
+    file(`${folder}/${id}.json`).then((r) => r.json() as Promise<string[]>), texture(`${folder}/${id}_c.webp`, THREE.SRGBColorSpace),
+    texture(`${folder}/${id}_n.webp`, THREE.NoColorSpace), texture(`${folder}/${id}_m.webp`, THREE.NoColorSpace)]);
   const s = atob(text.join('')), zip = new Uint8Array(s.length);
   for (let i = 0; i < s.length; i++) zip[i] = s.charCodeAt(i);
   const buf = await new Response(new Blob([zip]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
@@ -108,7 +119,7 @@ const vec = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
 /** The master copy of a weapon. Copies share its geometry and textures. */
 export function buildGun(id: string): Gun {
-  const kit = kits.get(id);
+  const kit = kits.get(shownAs.get(id) ?? id);
   if (DRAWN[id]) return DRAWN[id]();
   return kit ? assemble(kit) : sketch(id);
 }

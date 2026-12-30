@@ -29,7 +29,7 @@ export class Drone {
     for (const k of ['x', 'y', 'z'] as const) {
       const old = this.p[k];
       this.p[k] += this.v[k] * dt;
-      if (this.p.y > 0.05 && this.p.y < this.top - 0.05 && !overlaps(this.p.x, this.p.y - 0.02, this.p.z, OWL.h + 0.04, OWL.r + 0.02)) continue;
+      if (this.p.y > 0.05 && this.p.y < this.top - 0.05 && !overlaps(this.p.x, this.p.y - 0.02, this.p.z, OWL.h + 0.04, OWL.r + 0.02, true)) continue;
       this.p[k] = old;
       this.v[k] = 0;
     }

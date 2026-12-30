@@ -63,7 +63,7 @@ export class Hub {
         case 'fly': fly(room, me, m, now); break;
         case 'dart': dart(room, me, m.d, m.at, now); break;
         case 'agent': room.setAgent(me, m.agent); break;
-        case 'team': room.setTeam(me, m.team); break;
+        case 'team': room.setTeam(me, m.team, now); break;
         case 'mode': if (room.host === me.id) room.setMode(m.mode); break;
         case 'map': if (room.host === me.id) room.setMap(m.map); break;
         case 'lock': room.lock(me); break;

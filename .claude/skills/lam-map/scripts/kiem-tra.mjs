@@ -11,7 +11,7 @@ console.log(`${id}: ${m.half.x * 2} x ${m.half.z * 2} m, ${m.boxes.length} khố
 // 1. Vật kẹt vào tường, vào đất hay vào nhau
 let stuck = 0;
 for (const a of m.boxes.filter((b) => b.prop)) for (const b of m.boxes) {
-  if (a === b || b.ramp || a.max[1] <= b.min[1] + 0.03 || a.min[1] >= b.max[1] - 0.03) continue;
+  if (a === b || b.ramp || (a.quad && (!b.prop || b.quad)) || a.max[1] <= b.min[1] + 0.03 || a.min[1] >= b.max[1] - 0.03) continue;
   const lo = [0, 2].map((i) => Math.max(a.min[i], b.min[i]) + 0.03), hi = [0, 2].map((i) => Math.min(a.max[i], b.max[i]) - 0.03);
   if (lo[0] >= hi[0] || lo[1] >= hi[1]) continue;
   let hit = false;

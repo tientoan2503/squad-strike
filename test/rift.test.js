@@ -80,6 +80,74 @@ test('people glide over the bridge both ways without a jolt', () => {
   }
 });
 
+test('the round dens: people climb out over the broken steps, drop in through the gaps and shoot through them', () => {
+  useMap('rift');
+  for (const k of [1, -1]) {
+    // A spot of the den: degrees from x towards z, and metres from its middle
+    const at = (deg, r) => [k * (10 + r * Math.cos((deg * Math.PI) / 180)), k * (22 + r * Math.sin((deg * Math.PI) / 180))];
+    // Runs from spot to spot, and jumps when something is in the way
+    const run = (y, ...spots) => {
+      const [x, z] = at(...spots[0]), p = { x, y, z }, v = { x: 0, y: 0, z: 0 };
+      let ground = false, n = 0;
+      for (const s of spots.slice(1)) for (const [tx, tz] = at(...s); n < 1200; n++) {
+        const dx = tx - p.x, dz = tz - p.z, l = Math.hypot(dx, dz), bx = p.x, bz = p.z;
+        if (l < 0.25 && ground) break;
+        const speed = Math.min(4, l * 20);
+        v.x = (dx / (l || 1)) * speed; v.z = (dz / (l || 1)) * speed; v.y -= 20 / 60;
+        const up = ground;
+        ground = moveBody(p, v, 1 / 60, 1.75);
+        if (up && l > 0.3 && Math.hypot(p.x - bx, p.z - bz) < 0.02) v.y = 7;
+      }
+      return { ...p, n };
+    };
+    for (const steps of [[[16, 3.4], [16, 4.85], [30, 4.85], [44, 4.85], [56, 5.4], [58, 6.2], [58, 7.4]], [[268, 3.4], [268, 4.85], [254, 4.85], [240, 4.85], [228, 5.4], [226, 6.2], [226, 7.4]]]) {
+      const out = run(0.001, ...steps);
+      assert.ok(out.n < 1200 && Math.abs(out.y - 3.6) < 0.02, `stuck on the steps ${steps[0][0]} at ${JSON.stringify(out)}`);
+    }
+    // The gaps, the window with its lintel among them
+    for (const deg of [16, 58, 116, 142, 184, 226]) {
+      const p = run(3.601, [deg, 7.4], [deg, 3.4]), a = at(deg, 7.4), b = at(deg, 2.4);
+      assert.ok(p.n < 1200 && p.y < 1, `gap at ${deg}: ${JSON.stringify(p)}`);
+      assert.ok(lineOfSight([a[0], 5.2, a[1]], [b[0], 1.7, b[1]]), `no shot through the gap at ${deg}`);
+    }
+    // Between them the wall hides who stands behind it
+    for (const deg of [2, 30, 72, 86, 100, 128, 156, 198, 212, 240, 268]) { const a = at(deg, 7.4), b = at(deg, 3); assert.ok(!lineOfSight([a[0], 5.2, a[1]], [b[0], 1.2, b[1]]), `${deg}`); }
+  }
+});
+
+test('nothing stands in front of the people shown in the lobby', () => {
+  useMap('rift');
+  // stage.ts puts the camera up to 9.3 m in front of them and up to five side by side
+  const { at: [x, y, z], yaw } = map.stage, at = (a, h, b) => [x + a * Math.cos(yaw) + b * Math.sin(yaw), y + h, z - a * Math.sin(yaw) + b * Math.cos(yaw)];
+  for (let a = -4; a <= 4; a += 0.5) {
+    const [px, , pz] = at(a, 0, 0);
+    assert.ok(!overlaps(px, y + 0.01, pz, 1.8, 0.4), `something stands at ${a}`);
+    for (const h of [0.2, 1, 1.9]) assert.ok(lineOfSight(at(0, 1.45, 9.3), at(a, h, 0.8)), `hidden at ${a}, ${h}`);
+  }
+});
+
+test('nobody can stand on the rock or on anything tall', () => {
+  useMap('rift');
+  const tops = map.boxes.filter((b) => b.sky);
+  assert.ok(tops.some((b) => b.rock) && ['tower', 'column', 'boulder', 'pine', 'golem'].every((id) => tops.some((b) => b.prop === id)));
+  // Coming down from high above a tower, a column and the rock beside the lane, pushed towards their middle all the time
+  const widest = (id) => tops.filter((q) => q.prop === id).sort((a, c) => c.max[0] - c.min[0] - a.max[0] + a.min[0])[0];
+  for (const b of [widest('tower'), widest('column'), widest('boulder'), tops.filter((q) => q.rock && [0, 2].every((i) => q.min[i] > -42 && q.max[i] < 42)).sort((a, c) => Math.abs(a.min[0] + a.max[0]) - Math.abs(c.min[0] + c.max[0]))[0]]) {
+    const m = [(b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2], from = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([x, z]) => ({ x: x ? (x > 0 ? b.max[0] : b.min[0]) + x * 0.5 : m[0], y: b.max[1] + 1, z: z ? (z > 0 ? b.max[2] : b.min[2]) + z * 0.5 : m[1] })).filter((p) => !overlaps(p.x, p.y, p.z, 1.75));
+    assert.ok(from.length || b.rock, `${b.prop}`);
+    for (const p of from) {
+      const v = { x: 0, y: 0, z: 0 };
+      for (let i = 0; i < 240; i++) { v.x = Math.sign(m[0] - p.x) * 4; v.z = Math.sign(m[1] - p.z) * 4; v.y -= 20 / 60; moveBody(p, v, 1 / 60, 1.75); }
+      assert.ok(p.y < b.max[1] - 0.5, `${b.prop ?? 'rock'}: ends at ${JSON.stringify(p)}`);
+    }
+  }
+  // Shots, grenades and drones still pass above
+  const t = tops.find((b) => b.prop === 'column'), x = (t.min[0] + t.max[0]) / 2, z = (t.min[2] + t.max[2]) / 2;
+  assert.ok(overlaps(x, 12, z, 1.75) && !overlaps(x, 12, z, 0.4, 0.3, true) && lineOfSight([x - 2, 9.3, z], [x + 2, 9.3, z]));
+  // What one can jump onto stays that way
+  assert.ok(map.boxes.some((b) => b.prop === 'rock' && !b.sky) && map.boxes.some((b) => b.k === 'arch' && b.rail && !b.sky));
+});
+
 test('tall grass lets people through and hides who crouches in it from bots', () => {
   useMap('rift');
   const { min, max } = map.bushes[0], q = { x: (min[0] + max[0]) / 2, y: min[1], z: (min[2] + max[2]) / 2, f: F.CROUCH };

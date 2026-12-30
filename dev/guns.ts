@@ -1,8 +1,9 @@
-// Weapon viewer. ?guns=ar,smg &mode=views (side, three-quarter, first person) | fp (one large first-person picture each) | rig (animation steps) &ads=1 &far=1 (views only: the simple meshes) &agent=loi &w=600 &h=380
+// Weapon viewer. ?guns=ar,smg &at=0.1,0.3 (rig: up to four moments, 0..1) &mode=views (side, three-quarter, first person) | fp (one large first-person picture each) | rig (animation steps) &ads=1 &far=1 (views only: the simple meshes) &agent=loi &w=600 &h=380
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { WEAPONS } from '../src/core/defs';
 import { loadGuns, makeGun } from '../src/weapons/guns';
+import { loadTrials } from './trials';
 import { loadAgents } from '../src/characters/kit';
 import { Light, relight } from '../src/characters/light';
 import { ViewModel } from '../src/weapons/viewmodel';
@@ -14,7 +15,7 @@ r.toneMapping = THREE.ACESFilmicToneMapping;
 r.setSize(W * cols, H * rows);
 document.body.append(r.domElement);
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
-await Promise.all([loadGuns(), mode === 'views' ? null : loadAgents([agent])]);
+await Promise.all([loadGuns(), loadTrials(ids), mode === 'views' ? null : loadAgents([agent])]);
 r.setScissorTest(true);
 const show = (n: number, s: THREE.Scene, c: THREE.PerspectiveCamera) => {
   const x = (n % cols) * W, y = H * (rows - 1 - Math.floor(n / cols));
@@ -53,6 +54,6 @@ ids.forEach((id, row) => {
   if (mode === 'fp') { show(row, v.scene, v.camera); return; }
   const ms = (id === 'sniper' ? 1050 : WEAPONS[id].reload * 1000);
   if (id === 'sniper') v.bolt(ms); else v.reload(ms);
-  [0.3, 0.22, 0.2, 0.15].forEach((k, i) => { run(v, (ms / 1000) * k, 0); show(row * 4 + i, v.scene, v.camera); });
+  (q.get('at') ?? '0.3,0.52,0.72,0.87').split(',').map(Number).forEach((u, i, all) => { run(v, (ms / 1000) * (u - (all[i - 1] ?? 0)), 0); show(row * 4 + i, v.scene, v.camera); });
 });
 Object.assign(window, { out: 1 });

@@ -38,11 +38,15 @@ interface Script {
   bolt: { hand: 0 | 1; at: THREE.Vector3; way: Way; far: number; t: [number, number, number, number]; turns?: boolean };
   /** How the gun is held meanwhile, at most: muzzle up, turned over to the left. */
   up: number; roll: number;
+  /** How far it is pushed out in front, in metres, for a magazine near the shoulder that would stay out of the picture. */
+  out?: number;
 }
 const RIFLE: Script = { mag: [0.1, 0.19, 0.35, 0.43, 0.6, 0.68], pull: V(0, -0.15, -0.01), tip: 0.3, hold: V(0, -0.1, -0.02), way: MAG, up: 0.3, roll: -0.5, bolt: { hand: 1, at: V(-0.044, 0.078, -0.03), way: KNOB, far: 0.06, t: [0.79, 0.865, 0.885, 0.905] } };
 const PISTOL: Script = { ...RIFLE, mag: [0.07, 0.1, 0.27, 0.35, 0.56, 0.65], pull: V(0, -0.13, 0.03), tip: 0, hold: V(0, -0.06, 0.03), drops: true, up: 0.36, roll: -0.42, bolt: { hand: 1, at: V(0, 0.088, 0.03), way: SLIDE, far: 0.036, t: [0.78, 0.86, 0.88, 0.9] } };
 const SCRIPTS: Record<string, Script> = {
   ar: RIFLE,
+  // The magazine sits behind the grip, so the gun comes further up and turns over more; the knob rides in the open fore-end.
+  ar2: { ...RIFLE, pull: V(0, -0.15, 0.02), tip: -0.25, hold: V(0, -0.095, -0.005), up: 0.36, roll: -0.6, out: 0.14, bolt: { ...RIFLE.bolt, at: V(-0.042, 0.079, -0.186) } },
   br: { ...RIFLE, bolt: { ...RIFLE.bolt, at: V(-0.049, 0.08, -0.034) } },
   dmr: { ...RIFLE, hold: V(0, -0.075, -0.01), bolt: { ...RIFLE.bolt, at: V(-0.043, 0.077, -0.026) } },
   smg: { ...RIFLE, tip: 0.12, hold: V(0, -0.11, -0.015), bolt: { ...RIFLE.bolt, at: V(-0.041, 0.079, -0.062) } },
@@ -59,7 +63,9 @@ const SCRIPTS: Record<string, Script> = {
   // Shells go in from below; then the left hand works the pump it always holds.
   shotgun: { ...RIFLE, mag: [0, 0, 0.1, 0.1, 0.78, 0.78], shells: 4, pull: V(0, -0.075, 0.02), tip: 0, hold: V(0, -0.012, 0.012), way: SHELL, up: 0.24, roll: -0.62, bolt: { hand: 1, at: V(), way: KNOB, far: 0.075, t: [0.86, 0.905, 0.915, 0.955] } },
 };
-const of = (weapon: string) => SCRIPTS[weapon] ?? RIFLE;
+/** Weapons that are reloaded the way of another for now, because they are shown as that one. */
+export const shownAs = new Map<string, string>();
+const of = (weapon: string) => SCRIPTS[shownAs.get(weapon) ?? weapon] ?? RIFLE;
 /** When the four sounds of a reload are due. A shotgun ticks for every shell. */
 export function clicks(weapon: string): { u: number; f: number }[] {
   const { mag, bolt, shells } = of(weapon), end = [{ u: bolt.t[1], f: 2600 }, { u: bolt.t[3], f: 1900 }];
@@ -69,12 +75,12 @@ export function clicks(weapon: string): { u: number; f: number }[] {
 
 /** How the gun itself is moved during a reload: busy 0..1, high: how far it is lifted into view, 0..1, muzzle up and rolled to the left in radians, and short knocks, up and back, 0..1. */
 export function lean(weapon: string, u: number) {
-  const { mag, bolt, up, roll, shells } = of(weapon), knock = (t: number, w: number) => (u > t - w * 0.35 && u < t + w ? Math.sin(((u - t + w * 0.35) / (w * 1.35)) * Math.PI) : 0);
+  const { mag, bolt, up, roll, shells, out = 0 } = of(weapon), knock = (t: number, w: number) => (u > t - w * 0.35 && u < t + w ? Math.sin(((u - t + w * 0.35) / (w * 1.35)) * Math.PI) : 0);
   const busy = ease(u, 0, 0.1) - ease(u, 0.91, 1), work = ease(u, mag[5], bolt.t[0]);
   let hit = shells ? 0 : knock(mag[5], 0.05) - 0.5 * knock(mag[0] + 0.02, 0.05);
   if (shells) for (const c of clicks(weapon).slice(0, shells)) hit += 0.35 * knock(c.u, 0.035);
   // Level again for the action, and a jolt when it closes.
-  return { busy, high: busy * (1 - 0.7 * work), up: busy * up * (1 - 0.45 * work), roll: busy * roll * (1 - (bolt.hand ? 0.35 : 0.75) * work), hit, back: ease(u, bolt.t[0], bolt.t[1]) - ease(u, bolt.t[2], bolt.t[3]), shut: knock(bolt.t[3], 0.035) };
+  return { busy, high: busy * (1 - 0.7 * work), out: busy * out * (1 - work), up: busy * up * (1 - 0.45 * work), roll: busy * roll * (1 - (bolt.hand ? 0.35 : 0.75) * work), hit, back: ease(u, bolt.t[0], bolt.t[1]) - ease(u, bolt.t[2], bolt.t[3]), shut: knock(bolt.t[3], 0.035) };
 }
 
 /** Where a hand is: the point it holds, in the gun's frame, and how. */

@@ -42,7 +42,7 @@ function beside(a, b) {
 }
 for (const map of Object.values(MAPS).filter((m) => m.objects?.length)) test(`${map.id}: objects are not stuck in walls or in each other`, () => {
   const things = map.boxes.filter((b) => b.prop), into = (a, b) => Math.min(...[0, 1, 2].map((i) => Math.min(a.max[i], b.max[i]) - Math.max(a.min[i], b.min[i])));
-  for (const a of things) for (const b of map.boxes) if (a !== b && !b.ramp) assert.ok(into(a, b) < 0.03 || (b.cuts && beside(a, b)), `${a.prop} at ${a.min} is in ${b.prop ?? 'a wall'} at ${b.min}`);
+  for (const a of things) for (const b of map.boxes) if (a !== b && !b.ramp && !(a.quad && (!b.prop || b.quad)) && !(b.quad && !a.prop)) assert.ok(into(a, b) < 0.03 || (b.cuts && beside(a, b)), `${a.prop} at ${a.min} is in ${b.prop ?? 'a wall'} at ${b.min}`);
 });
 
 for (const map of Object.values(MAPS).filter((m) => m.blocks && !m.water)) test(`${map.id}: nobody walks through the stones of an archway`, () => {

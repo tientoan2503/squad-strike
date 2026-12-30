@@ -2,13 +2,13 @@
 import { AGENTS, F, WEAPONS } from '../src/core/defs';
 import { FALL, type Fall } from '../src/characters/fall';
 import { posesOf, type Pose, type Soldier } from '../src/characters/soldier';
-import type { Cast, ViewModel, ViewState } from '../src/weapons/viewmodel';
+import { stepping, type Cast, type ViewModel, type ViewState } from '../src/weapons/viewmodel';
 
 /** loop: the stance or movement itself. The others run once on top of it. */
 export type Clip = 'loop' | 'fire' | 'reload' | 'throw' | 'die' | 'execute' | 'change';
 interface Timer { t: number; d: number }
 /** The clocks inside a soldier and inside the first-person gun. */
-interface Body { phase: number; time: number; kick: number; shot: number; reload: Timer; dead: number; fall: Fall | null; swap: number; paired: boolean }
+interface Body { phase: number; time: number; kick: number; shot: number; reload: Timer; dead: number; fall: Fall | null; swap: number; paired: boolean; pace: number }
 interface Hands { bob: number; kick: number; kickR: number; r: Timer; b: Timer; flT: number; fl: { visible: boolean }; flash: { intensity: number } }
 
 /** Seconds each gun is held between two changes, for a look at it. */
@@ -20,6 +20,8 @@ export class Player {
   /** How much of the clip has passed, 0..1. */
   at = 0;
   running = true;
+  /** How fast the figure on show steps, in radians a second. */
+  private pace = 0;
   cast: Cast = 'fpQ';
   /** Which way a shot throws the figure, in the figure's own frame: -z is forward. */
   push = { x: 0, z: 1 };
@@ -39,7 +41,7 @@ export class Player {
     if (this.clip === 'die') return this.down;
     if (this.clip === 'execute') return this.duel;
     if (this.clip === 'change') return 2 * (posesOf(agent).change.changeTime + HOLD);
-    return TURN / (view ? view.speed * 1.55 || BREATH : speed > 0.2 ? 2.6 + speed * 1.75 : BREATH);
+    return TURN / (view ? stepping(view.speed) || BREATH : speed > 0.2 ? this.pace || 2.6 + speed * 1.75 : BREATH);
   }
 
   /** Moves on by dt seconds. Returns true when a clip that does not loop has just ended. */
@@ -56,7 +58,7 @@ export class Player {
   body(s: Soldier, dt: number, length: number, p: Pose) {
     const c = s as unknown as Body, t = this.at * length, speed = Math.hypot(p.vx, p.vz);
     if (this.clip === 'loop') {
-      if (speed > 0.2) c.phase = this.at * TURN - dt * (2.6 + speed * 1.75);
+      if (speed > 0.2) c.phase = this.at * TURN - dt * c.pace;
       else c.time = (this.at * TURN) / BREATH - dt;
     }
     c.kick = this.clip === 'fire' ? Math.max(0, 1 - t * 9) + dt * 9 : 0;
@@ -75,6 +77,7 @@ export class Player {
       c.dead = Math.max(0, t - dt);
     } else if (c.dead >= 0) s.revive();
     s.update(dt, p);
+    this.pace = c.pace;
   }
   /** The sidearm drawn in place of the long gun. */
   sidearm = '';
@@ -90,7 +93,7 @@ export class Player {
   moment(agent: string, part: 'hung' | 'aside' | 'draw') { const long = posesOf(agent).change.changeTime; return (part === 'hung' ? long + HOLD / 2 : long * (part === 'aside' ? 0.4 : 0.64)) / (2 * (long + HOLD)); }
   hands(dt: number, length: number, gun: string, s: ViewState) {
     const { eyes } = this, h = eyes as unknown as Hands, t = this.at * length, shot = this.clip === 'fire';
-    if (this.clip === 'loop') h.bob = this.at * TURN - dt * s.speed * 1.55;
+    if (this.clip === 'loop') h.bob = this.at * TURN - dt * stepping(s.speed);
     h.kick = shot ? (0.55 + WEAPONS[gun].up * 14) * Math.exp(-13 * (t - dt)) : 0;
     h.kickR = 0.6;
     h.r = this.clip === 'reload' && this.at < 1 ? { t: t - dt, d: length } : { t: 0, d: 0 };

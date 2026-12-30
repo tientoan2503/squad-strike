@@ -2,6 +2,8 @@
 
 export const TICK_MS = 50;
 export const RESPAWN_MS = 8000;
+/** Changing sides in a match: how long since the last hit, and until one may change again. */
+export const TURN = { calm: 5000, again: 15000 };
 export const MATCH_MS = 10 * 60 * 1000;
 export const END_MS = 14000;
 export const PICK_MS = 45000;
@@ -305,9 +307,11 @@ export const AGENTS = {
 export const nadeCount = (agent) => (AGENTS[agent].passive.id === 'bandolier' ? 2 : 1);
 
 // Bit flags carried in each player snapshot. CLOAK and everything from SLOW on are set by the server.
-export const F = { MOVING: 1, CROUCH: 2, ADS: 4, CLOAK: 8, AIR: 16, SPRINT: 32, SLIDE: 64, SLOW: 128, BLIND: 256, POWER: 512, ARMOR: 1024, BURN: 2048, FRAIL: 4096, WARD: 8192, CHARGED: 16384, COLD: 32768, REEL: 65536, CONJURED: 131072, BOUND: 262144, AWAY: 524288, /** Gun at the left shoulder. Like the first seven, set by the player. */ LEFT: 1048576, /** Dazed or held fast, so that they can be finished off from any side. */ STUN: 2097152 };
+export const F = { MOVING: 1, CROUCH: 2, ADS: 4, CLOAK: 8, AIR: 16, SPRINT: 32, SLIDE: 64, SLOW: 128, BLIND: 256, POWER: 512, ARMOR: 1024, BURN: 2048, FRAIL: 4096, WARD: 8192, CHARGED: 16384, COLD: 32768, REEL: 65536, CONJURED: 131072, BOUND: 262144, AWAY: 524288, /** Gun at the left shoulder. Like the first seven, set by the player. */ LEFT: 1048576, /** Dazed or held fast, so that they can be finished off from any side. */ STUN: 2097152, /** On the way over something low. Set by the player. */ VAULT: 4194304 };
 
 export const MOVE = { sprint: 1.38, crouch: 0.5, aimed: 0.6, slide: 9.2, slideTime: 0.65, jump: 7, grav: 20, slow: 0.5, glide: 2.4 };
+/** Going over low, thin things. min, max: how high they are above the feet; reach: from how far away; deep: how thick at most; drop: how much lower the ground behind may be; square: how head-on, 1 is straight; speed: across the top. */
+export const MANTLE = { min: 0.47, max: 1.5, reach: 0.7, deep: 1.45, drop: 1.2, square: 0.6, speed: 6 };
 
 /** Damage multiplier by distance: full inside `range`, down to 50% at twice the range. */
 export function falloff(w, dist) {

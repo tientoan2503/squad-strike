@@ -5,8 +5,8 @@ import { packed } from '../core/files';
 
 /** An object in a map; see shared/props.js. */
 export interface Placed { id: string; p: number[]; turn?: number; s?: number[]; c?: string }
-interface Part { m: string; pos: Int16Array; oct: Int8Array; uv: Int16Array; tint: Uint8Array; look: Uint8Array; ix: Uint16Array }
-interface Head { scale: number; props: Record<string, { m: string; v: number; i: number }[]> }
+interface Part { m: string; pos: Int16Array; oct: Int8Array; uv: Int16Array; tint: Uint8Array; look: Uint8Array; ix: Uint16Array; sway?: Int8Array; k: number }
+interface Head { scale: number; props: Record<string, { m: string; v: number; i: number; k?: number }[]> }
 
 let library: Promise<{ scale: number; props: Map<string, Part[]> }> | undefined;
 /** The models written by art/props.py, fetched once for all maps. */
@@ -16,7 +16,7 @@ function models() {
     const buf = bytes.slice().buffer, props = new Map<string, Part[]>();
     // Copied, because numbers of two bytes must start at an even place.
     const cut = <T>(A: new (b: ArrayBuffer) => T, n: number) => new A(buf.slice(at, (at += n)));
-    for (const [id, groups] of Object.entries(head.props)) props.set(id, groups.map(({ m, v, i }) => ({ m, pos: cut(Int16Array, v * 6), oct: cut(Int8Array, v * 2), uv: cut(Int16Array, v * 4), tint: cut(Uint8Array, v * 4), look: cut(Uint8Array, v * 2), ix: cut(Uint16Array, i * 2) })));
+    for (const [id, groups] of Object.entries(head.props)) props.set(id, groups.map(({ m, v, i, k = 0 }) => ({ m, k, pos: cut(Int16Array, v * 6), oct: cut(Int8Array, v * 2), uv: cut(Int16Array, v * 4), tint: cut(Uint8Array, v * 4), look: cut(Uint8Array, v * 2), ix: cut(Uint16Array, i * 2), sway: k ? cut(Int8Array, v * 12) : undefined })));
     return { scale: head.scale, props };
   }, (e) => { library = undefined; throw e; }));
 }
@@ -32,6 +32,8 @@ export async function placeProps(list: Placed[], light: (x: number, y: number, z
   return [...bins].map(([m, items]) => {
     const n = items.reduce((k, { part }) => k + part.pos.length / 3, 0), ni = items.reduce((k, { part }) => k + part.ix.length, 0);
     const pos = new Float32Array(n * 3), oct = new Float32Array(n * 2), uv = new Int16Array(n * 2), tint = new Uint8Array(n * 4), lit = new Uint8Array(n * 4), ix = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
+    // How corners sway, four numbers per axis; only statues do.
+    const sways = items.some(({ part }) => part.sway) ? [0, 1, 2].map(() => new Float32Array(n * 4)) : [];
     const c = new THREE.Color(), up = new THREE.Color();
     let v = 0, i = 0;
     for (const { o: { id, p, turn = 0, s = [1, 1, 1], c: hex }, part } of items) {
@@ -43,6 +45,10 @@ export async function placeProps(list: Placed[], light: (x: number, y: number, z
         const x = (part.pos[k * 3] / scale) * s[0], y = (part.pos[k * 3 + 1] / scale) * s[1], z = (part.pos[k * 3 + 2] / scale) * s[2];
         const wx = p[0] + x * co + z * si, wy = p[1] + y, wz = p[2] - x * si + z * co;
         pos[v * 3] = wx; pos[v * 3 + 1] = wy; pos[v * 3 + 2] = wz;
+        if (part.sway) for (let j = 0; j < 4; j++) {
+          const [dx, dy, dz] = [0, 1, 2].map((q) => part.sway![k * 12 + j * 3 + q] * part.k * s[q]);
+          sways[0][v * 4 + j] = dx * co + dz * si; sways[1][v * 4 + j] = dy; sways[2][v * 4 + j] = dz * co - dx * si;
+        }
         let nx = part.oct[k * 2] / 127, nz = part.oct[k * 2 + 1] / 127, ny = 1 - Math.abs(nx) - Math.abs(nz);
         if (ny < 0) [nx, nz] = [(1 - Math.abs(nz)) * (nx < 0 ? -1 : 1), (1 - Math.abs(nx)) * (nz < 0 ? -1 : 1)];
         nx /= s[0]; ny /= s[1]; nz /= s[2];
@@ -66,8 +72,10 @@ export async function placeProps(list: Placed[], light: (x: number, y: number, z
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     geo.setAttribute('tint', new THREE.BufferAttribute(tint, 4, true));
     geo.setAttribute('light', new THREE.BufferAttribute(lit, 4, true));
+    sways.forEach((a, j) => geo.setAttribute(['swayX', 'swayY', 'swayZ'][j], new THREE.BufferAttribute(a, 4)));
     geo.setIndex(new THREE.BufferAttribute(ix, 1));
     geo.computeBoundingSphere();
+    if (sways.length) geo.boundingSphere!.radius += 0.5;
     return { m, geo };
   });
 }

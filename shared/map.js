@@ -1,6 +1,8 @@
 // Collision against the map in play. Rooms on different maps share this module, so each selects its map first.
 import { PLAYER } from './config.js';
 import { MAPS, MAP_IDS } from './maps.js';
+import { PROPS } from './props.js';
+import { rayObject, targets } from './shapes.js';
 
 /**
  * ramp: ['x' | 'z', height at the low end of that axis, height at the high end]. The top of such a box is a slope.
@@ -8,13 +10,21 @@ import { MAPS, MAP_IDS } from './maps.js';
  * from and to are distances along that way.
  * vault: the same six numbers without the 'd', for an underside that slopes, as below an arch.
  * cuts: [[x, z, c], ...] upright planes that cut parts off a box; only where x * px + z * pz <= c is it solid. [x, z] has length 1.
- * @typedef {{min:number[], max:number[], k:string, ramp?:any[], cuts?:number[][], vault?:number[]}} Box
+ * sky: nobody can get on top of it: for people it goes on upwards without end. Shots, grenades and drones pass above it.
+ * @typedef {{min:number[], max:number[], k:string, ramp?:any[], cuts?:number[][], vault?:number[], sky?:number}} Box
  */
 export let MAP = MAPS[MAP_IDS[0]];
 export let HALF = MAP.half;
 /** @type {Box[]} */
 export let BOXES = MAP.boxes;
 export let SPAWNS = MAP.spawns;
+/** What bullets and eyes meet: the boxes that belong to no object, and the true shapes of the objects. Made when a map is first asked for. */
+const sights = new Map();
+export function sight() {
+  let s = sights.get(MAP.id);
+  if (!s) sights.set(MAP.id, s = { boxes: BOXES.filter((b) => !b.prop), objects: targets(MAP.objects ?? [], (id) => PROPS[id].solid || !!PROPS[id].parts) });
+  return s;
+}
 
 /** Selects the map that every function below works with. */
 export function useMap(id) {
@@ -106,7 +116,17 @@ function rayCut(o, d, b) {
   return t0;
 }
 
-/** Nearest world hit along a normalised ray, including the ground plane. */
+/** Nearest thing a bullet meets along a normalised ray. Like rayWorld, but objects are as round as they look. */
+export function rayShot(o, d, maxDist = 300) {
+  const { boxes, objects } = sight();
+  let best = maxDist;
+  if (d[1] < -1e-9) best = Math.min(best, Math.max(0, -o[1] / d[1]));
+  for (const b of boxes) best = Math.min(best, raySolid(o, d, b));
+  for (const b of objects) best = rayObject(o, d, b, best);
+  return best;
+}
+
+/** Nearest place along a normalised ray where people and gadgets are stopped, including the ground plane. */
 export function rayWorld(o, d, maxDist = 300) {
   let best = maxDist;
   if (d[1] < -1e-9) best = Math.min(best, Math.max(0, -o[1] / d[1]));
@@ -118,13 +138,14 @@ export function lineOfSight(a, b) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const len = Math.hypot(d[0], d[1], d[2]);
   if (len < 1e-6) return true;
-  return rayWorld(a, d.map((v) => v / len), len) >= len - 1e-3;
+  return rayShot(a, d.map((v) => v / len), len) >= len - 1e-3;
 }
 
-export function overlaps(x, y, z, h, r = PLAYER.r) {
+/** The box that something r wide and h high is in, or null. flies: it may pass above what people cannot get onto. */
+export function overlaps(x, y, z, h, r = PLAYER.r, flies = false) {
   for (const b of BOXES) {
     if (!clear(b, x, z, r)
-      && y + h > b.min[1] && y < b.max[1] && (!b.ramp || y < topAt(b, x, z, r)) && (!b.vault || y + h > bottomAt(b, x, z, r))) return b;
+      && y + h > b.min[1] && (y < b.max[1] || (b.sky && !flies)) && (!b.ramp || y < topAt(b, x, z, r)) && (!b.vault || y + h > bottomAt(b, x, z, r))) return b;
   }
   return null;
 }
@@ -162,7 +183,7 @@ function subMove(p, v, dt, h) {
     p[axis] += v[axis] * dt;
     const hit = overlaps(p.x, p.y, p.z, h);
     if (!hit) continue;
-    let top = topAt(hit, p.x, p.z, r);
+    let top = hit.sky ? Infinity : topAt(hit, p.x, p.z, r);
     // Where two slopes meet, the higher one counts.
     for (let n = 0, b; n < 2 && top - p.y <= STEP && (b = overlaps(p.x, top + EPS, p.z, h)) && topAt(b, p.x, p.z, r) > top; n++) top = topAt(b, p.x, p.z, r);
     if ((v.y <= 0.01 || hit.ramp) && top - p.y <= STEP && !overlaps(p.x, top + EPS, p.z, h)) {
