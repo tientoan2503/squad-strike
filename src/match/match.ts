@@ -18,7 +18,7 @@ import { OwnBody } from '../characters/ownbody';
 import { Soldier, posesOf } from '../characters/soldier';
 import { Things } from '../effects/things';
 import { handling } from '../weapons/handling';
-import { recoilOf, spreadOf } from '../weapons/gunplay';
+import { countered, recoilOf, spreadOf } from '../weapons/gunplay';
 import { CASTS, ViewModel } from '../weapons/viewmodel';
 import { newProbe, type World } from '../world/world';
 import { Drone } from './drone';
@@ -354,16 +354,14 @@ export class Match {
   }
   look(dx: number, dy: number) {
     const half = (fov: number) => Math.tan((fov * Math.PI) / 360), k = (0.0021 * this.sens * half(this.camera.fov)) / half(FOV);
-    this.yaw -= dx * k;
-    let down = dy * k;
-    if (down > 0 && this.recTo.y > 0) {
-      // Pulling down first cancels what the gun has pushed up, so the view does not dive once it settles.
-      const eaten = Math.min(this.recTo.y, down);
-      this.recTo.y -= eaten;
-      this.rec.y -= eaten;
-      down -= eaten;
-    }
-    this.pitch = Math.max(-1.52, Math.min(1.52, this.pitch - down));
+    // Pulling against the recoil first cancels what the gun has thrown, so the view does not dive or swing away once it settles.
+    const turn = -dx * k, tilt = -dy * k, x = countered(this.recTo.x, turn), y = this.recTo.y > 0 ? countered(this.recTo.y, tilt) : 0;
+    this.recTo.x += x;
+    this.rec.x += x;
+    this.recTo.y += y;
+    this.rec.y += y;
+    this.yaw += turn - x;
+    this.pitch = Math.max(-1.52, Math.min(1.52, this.pitch + tilt - y));
     this.lookX += dx * k;
     this.lookY += dy * k;
   }
@@ -1120,7 +1118,10 @@ export class Match {
     this.recTo.x += side * calm;
   }
   private settle(dt: number) {
-    const w = WEAPONS[this.wid], idle = performance.now() > this.nextShot + 40;
+    const w = WEAPONS[this.wid], t = performance.now();
+    // A late frame in the middle of a burst is not the end of it: the view must not fall back while the trigger is still held.
+    const spraying = w.auto && this.fireHeld && !this.reloadAt && !this.sprinting && this.burst > 0 && t - this.firedAt < 600 && (this.special ? this.loaded : this.conjured ? 1 : this.ammo[this.slot]) > 0;
+    const idle = !spraying && t > this.nextShot + 40;
     if (idle) {
       const k = Math.exp(-(w.bolt ? 4.5 : 7.5) * dt);
       this.recTo.x *= k;
