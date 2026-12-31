@@ -217,7 +217,8 @@ function subMove(p, v, dt, h) {
     const top = (next < 0 ? topAt(slope, p.x, p.z, r) : next) + EPS;
     if (p.y > top && !overlaps(p.x, top, p.z, h)) p.y = top;
   }
-  p.y += v.y * dt;
+  // In a very short frame the fall is smaller than the gap kept to the floor: somebody standing would count as in the air, and land again in the next one.
+  p.y += v.y < 0 ? Math.min(v.y * dt, -2 * EPS) : v.y * dt;
   let grounded = false;
   const hit = overlaps(p.x, p.y, p.z, h);
   if (hit) {
