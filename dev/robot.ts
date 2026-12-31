@@ -18,9 +18,11 @@ import { HP } from './cathit.js';
 import { CAT, Walker } from './robotwalk';
 import { World, newProbe } from '../src/world/world';
 import { Dummies, floorAt, type Dummy } from './dummies';
-import { AGENTS } from '../src/core/defs';
-import { MEOWCHANIC } from './meowchanic.js';
+import { BOXES } from '../shared/map.js';
+import { Panel, leaveSpot, takeSpot, testMap } from './panel';
 import { Range, STAND } from './range';
+import { boxLines, hitboxes } from './shapes';
+
 import { GUN, gun, spread, stray, turnGun } from './minigun.js';
 import { Motes } from './motes';
 import { Pilot } from './pilot';
@@ -254,7 +256,7 @@ function arrive() {
 const again = () => { start(); fresh(); };
 /** from: where the shot came from. The shield stops it, or the glass shows where it hit. */
 function hurt(n: number, from?: THREE.Vector3) {
-  if (mode !== 'in' || call.safe > 0) return;
+  if (mode !== 'in' || call.safe > 0 || (from && panel.on.god)) return;
   if (from && !(n = skills.guard(n, from))) return;
   me.armour = Math.max(0, me.armour - n);
   const spot = from ? Glass.meet(eye.worldToLocal(from.clone()).normalize()) : null;
@@ -299,7 +301,7 @@ const strays = () => spread(zoom, leap.brace, leap.ground ? Math.min(1, Math.hyp
 function send(from: THREE.Vector3, m: THREE.Object3D, rocket: boolean, hot: boolean) {
   // On the way over something the guns point up, and so the shots go up
   const off_ = stray(strays());
-  const d = eye.getWorldDirection(v()).applyAxisAngle(A.set(1, 0, 0).applyQuaternion(eye.quaternion), leap.tilt + (rocket ? 0 : off_[1])).applyAxisAngle(A.set(0, 1, 0).applyQuaternion(eye.quaternion), rocket ? 0 : off_[0]), o = eye.position, wall = rayShot([o.x, o.y, o.z], [d.x, d.y, d.z], 120), who = foes.ray(o, d, wall), far = who ? who.t : wall, to = o.clone().addScaledVector(d, far), line = to.clone().sub(from), n = line.length();
+  const d = eye.getWorldDirection(v()).applyAxisAngle(A.set(1, 0, 0).applyQuaternion(eye.quaternion), leap.tilt + (rocket ? 0 : off_[1])).applyAxisAngle(A.set(0, 1, 0).applyQuaternion(eye.quaternion), rocket ? 0 : off_[0]), o = eye.position, wall = rayShot([o.x, o.y, o.z], [d.x, d.y, d.z], 120), who = rocket ? foes.ray(o, d, wall) : foes.aim(o, d, wall), far = who ? who.t : wall, to = o.clone().addScaledVector(d, far), line = to.clone().sub(from), n = line.length();
   if (!rocket) range.shot([o.x, o.y, o.z], [[d.x, d.y, d.z]]);
   m.position.copy(from);
   world.scene.add(m);
@@ -364,7 +366,7 @@ function shotAt(from: THREE.Vector3) {
     snd.shot(from);
     for (let i = 0; i < 9; i++) fire.add(from.clone().addScaledVector(way, (i / 8) * n), way.clone().multiplyScalar(6), 0.07, 0.09, 0.05, GOLD, 3);
     fire.add(from.clone(), v(), 0.06, 0.4, 0.6, GOLD, 3);
-    if (!hit) return;
+    if (!hit || panel.on.god) return;
     me.hp = Math.max(0, me.hp - partDamage(DART as never, hit.part as never));
     fire.add(from.clone().addScaledVector(way, n), v(), 0.1, 0.12, 0.3, RED, 3);
     me.shake = Math.min(1, me.shake + 0.3);
@@ -678,7 +680,6 @@ function smash() {
 
 // ---------------------------------------------------------------- every frame
 
-let zoned = false;
 let gripped = false, swung = 0, fired = 0;
 /** What goes on for as long as something lasts: the barrels, the fire of the gun, the shield, the chain, flames and the alarm. */
 function noises(dt: number, seated: boolean, firing: boolean, turning: number, speed: number) {
@@ -1017,13 +1018,12 @@ canvas.addEventListener('mousemove', (e) => {
 });
 addEventListener('mouseup', () => { if (drag >= 0 && drag < 5 && !locked()) grab(); drag = -1; });
 canvas.addEventListener('wheel', (e) => { if (outer()) round.far = clamp(round.far * Math.exp(e.deltaY * 0.001), 2.6, 11); }, { passive: true });
-const flip = () => { outside = !outside; $('viewBy').textContent = outside ? 'Góc nhìn thứ nhất' : 'Nhìn từ ngoài'; };
+const flip = () => { outside = !outside; $('viewBy').textContent = outside ? 'Nhìn từ trong' : 'Nhìn từ ngoài'; };
 $('viewBy').onclick = flip;
 canvas.addEventListener('mousedown', (e) => { if (!locked()) { if (outer()) drag = 0; else grab(); return; } if (e.button === 0) held.gun = true; if (e.button === 2) held.zoom = true; });
 addEventListener('mouseup', (e) => { if (e.button === 0) held.gun = false; if (e.button === 2) held.zoom = false; });
 addEventListener('contextmenu', (e) => e.preventDefault());
 document.addEventListener('pointerlockchange', () => {
-  $('bar').hidden = $('seat').hidden = locked();
   if (!locked()) { drop(); keys.clear(); } });
 function steer(x: number, y: number) {
   if (mode === 'in' || mode === 'fuse') {
@@ -1066,11 +1066,9 @@ $<HTMLInputElement>('setArmour').oninput = (e) => { if (mode === 'in') { me.armo
 $<HTMLInputElement>('setHeat').oninput = (e) => { mini.lock = 0; mini.calm = 1.5; mini.heat = +(e.target as HTMLInputElement).value; };
 $<HTMLInputElement>('setTurn').oninput = (e) => { const n = +(e.target as HTMLInputElement).value; aim.top = n * Math.PI / 180; $('outTurn').textContent = String(n); };
 $('onFoot').onclick = () => { onFoot(); if (!outside) flip(); };
-$('zones').onclick = () => { zoned = !zoned; walker.outline(zoned); $('zones').textContent = zoned ? 'Ẩn hitbox mèo' : 'Hiện hitbox mèo'; };
-$('angry').onclick = () => { foes.angry = !foes.angry; $('angry').textContent = foes.angry ? 'Bia thôi bắn' : 'Bia bắn trả'; };
 $('hurt').onclick = () => { if (mode !== 'in') fresh(); hurt(Math.max(0, me.armour - 22)); };
 $('blow').onclick = () => { if (mode !== 'in') fresh(); hurt(100); };
-for (const b of document.querySelectorAll<HTMLButtonElement>('.panel button')) b.addEventListener('click', () => b.blur());
+for (const b of document.querySelectorAll<HTMLButtonElement>('#own button')) b.addEventListener('click', () => b.blur());
 
 // The sliders for the arms: seen at once, kept only with the button
 const kept = { ...at }, rows = Object.entries(ARMS.range) as [keyof Seat, { name: string; min: number; max: number }][];
@@ -1114,20 +1112,78 @@ $('setDrop').dispatchEvent(new Event('input'));
 
 // The shooting range: the same boards as for everybody else, who are chosen here too
 const line = () => { if (mode !== 'in') fresh(); me.p.set(STAND.at[0], STAND.at[1], STAND.at[2]); me.v.set(0, 0, 0); me.yaw = STAND.yaw; me.pitch = 0; leap.way = null; leap.floor = leap.peak = me.p.y; };
-const range = new Range(world.scene, {
-  stand: line, cone: strays, gun: () => ({ name: 'Minigun', dmg: BULLET, head: 1, pellets: 1, range: Infinity, rpm: 60 / GUN.every }),
-  who: { list: [...Object.entries(AGENTS).map(([id, a]) => [id, a.name] as [string, string]), ['robot', MEOWCHANIC.name]], now: () => 'robot', pick: (id) => { if (id !== 'robot') location.href = `/?try=${id}&map=yard&range`; } },
-});
-setInterval(() => range.update(), 300);
+const range = new Range(world.scene, { stand: line, cone: strays, gun: () => ({ name: 'Minigun', dmg: BULLET, head: 1, pellets: 1, range: Infinity, rpm: 60 / GUN.every }) });
+
+/* ---------- The panel of the test map ---------- */
+const marks: ReturnType<typeof hitboxes>[] = [];
+let walls: THREE.LineSegments | null = null, frames = 0, told = performance.now();
+const ready = () => { for (const s of SKILLS) skills.wait[s] = 0; };
+/** Another figure beside the last one, walking to and fro like the rest. */
+const more = () => {
+  if (foes.list.length > 10) return;
+  const [agent] = FOES[foes.list.length % FOES.length], n = foes.list.length + 1, a = me.yaw + (n % 2 ? 0.3 : -0.3), at = me.p.clone().add(v(-Math.sin(a) * 6, 0, -Math.cos(a) * 6));
+  if (rayShot([me.p.x, me.p.y + 1, me.p.z], [-Math.sin(a), 0, -Math.cos(a)], 6.6) < 6.5) at.copy(me.p);
+  foes.add({ agent, at: [at.x, me.p.y, at.z], way: [Math.cos(me.yaw), -Math.sin(me.yaw)] });
+  foes.list.at(-1)!.yaw = a + Math.PI;
+};
+const panel: Panel = new Panel({
+  who: 'robot', gun: 'Minigun, cờ lê',
+  pick: (id) => { if (id !== 'robot') { leaveSpot({ p: me.p.toArray(), yaw: me.yaw, pitch: me.pitch }); location.href = testMap(id); } },
+  set: (on) => {
+    foes.frozen = !!on.freeze;
+    foes.angry = !on.freeze;
+    walker.outline(!!on.hit);
+    walls?.geometry.dispose();
+    walls?.removeFromParent();
+    walls = on.solid ? boxLines((BOXES as { min: number[]; max: number[] }[]).map((b) => ({ min: b.min, max: b.max, color: 0x7dffb0 }))) : null;
+    if (walls) world.scene.add(walls);
+  },
+  act: (what) => ({
+    front: () => foes.fetch(me.p, me.yaw, 7, false), backs: () => foes.fetch(me.p, me.yaw, 3, true), seized: () => {},
+    heal: () => { if (mode === 'out') me.hp = HP; else if (mode === 'in') { me.armour = 100; glass.set(100); harm.set(100); } else if (mode === 'dead') again(); },
+    ult: ready, kill: () => { for (const d of foes.up) foes.hurt(d, 9999); }, more, less: () => foes.drop(),
+  })[what](),
+  without: { endless: 'Chơi một mình với Meowchanic thì trận vốn không kết thúc', seized: 'Meowchanic chưa có động tác bị kết liễu' },
+}, true);
+panel.el.lastElementChild!.before($('own'));
+/** What the switches do from moment to moment. */
+function switches() {
+  const { on } = panel;
+  if (on.ammo) { load = 0; mini.heat = mini.lock = 0; }
+  if (on.cd) { ready(); earned = true; }
+  while (marks.length > (on.hit ? foes.list.length : 0)) marks.pop()!.group.removeFromParent();
+  if (on.hit) foes.list.forEach((d, i) => {
+    if (!marks[i]) world.scene.add((marks[i] = hitboxes()).group);
+    const { group, pose } = marks[i], z = foes.zones(d);
+    group.visible = d.hp > 0;
+    group.position.copy(d.p);
+    group.rotation.y = z.yaw;
+    pose(d.agent, z);
+  });
+  frames++;
+  const now = performance.now();
+  if (now - told < 400) return;
+  const i = r.info, f = (n: number) => n.toFixed(2), deg = (n: number) => Math.round((n * 180) / Math.PI);
+  panel.say(`${Math.round((frames * 1000) / (now - told))} fps, chạy trên máy này\nĐồ hoạ ${quality.level}, ${Math.round(quality.scale * 100)}%\nLệnh vẽ ${i.render.calls}\nTam giác ${i.render.triangles.toLocaleString('vi')}\nTexture ${i.memory.textures}, geo ${i.memory.geometries}\nVị trí ${f(me.p.x)} ${f(me.p.y)} ${f(me.p.z)}\nHướng ${deg(me.yaw)}°, ngẩng ${deg(me.pitch)}°\nMap yard, bot ${foes.list.length}`);
+  told = now;
+  frames = 0;
+  range.update();
+}
+panel.apply();
 
 let still = false, last = performance.now();
 start();
-if (q.has('range')) line();
+{
+  // On from where the last one stood, if the robot has room there
+  const spot = takeSpot(), at = spot && dropSpot({ x: spot.p[0], y: spot.p[1], z: spot.p[2] }, spot.yaw, TALL, 0);
+  if (at) { me.p.set(at.x, at.y, at.z); me.yaw = spot!.yaw; me.pitch = spot!.pitch; settle(); leap.floor = leap.peak = at.y; } else if (q.has('range')) line();
+}
 r.setAnimationLoop((t) => {
   const dt = clamp((t - last) / 1000, 0.001, 0.05);
   last = t;
   if (still) return;
   step(dt);
+  switches();
   draw();
 });
 /** One moment, for pictures and checks: sets things, runs the given seconds, draws. */
@@ -1143,7 +1199,7 @@ const pose = (o: Partial<Record<'yaw' | 'pitch' | 'armour' | 'heat', number>> & 
   if (o.at) me.p.set(o.at[0], o.at[1], o.at[2]);
   for (const k of ['yaw', 'pitch', 'armour'] as const) if (o[k] !== undefined) me[k] = o[k]!;
   if (o.armour !== undefined) { glass.set(me.armour); harm.set(me.armour); }
-  if (o.angry !== undefined) foes.angry = o.angry;
+  if (o.angry !== undefined) { foes.angry = o.angry; foes.frozen = !o.angry; }
   if (o.heat !== undefined) { mini.heat = o.heat; mini.lock = 0; }
   if (o.yaw !== undefined || o.pitch !== undefined) settle();
   held.rocket = !!o.fire?.includes('l'); held.gun = !!o.hit || !!o.fire?.includes('r'); held.zoom = !!o.zoom;
@@ -1151,9 +1207,9 @@ const pose = (o: Partial<Record<'yaw' | 'pitch' | 'armour' | 'heat', number>> & 
   if (o.skill) cast(o.skill);
   keys.clear();
   for (const k of o.keys ?? (o.walk ? ['KeyW'] : [])) keys.add(k);
-  for (let s = 0; s < secs; s += 1 / 60) { if (o.turn) steer(o.turn / 60 / HEAVY, 0); step(1 / 60); }
+  for (let s = 0; s < secs; s += 1 / 60) { switches(); if (o.turn) steer(o.turn / 60 / HEAVY, 0); step(1 / 60); }
   drop();
   draw();
   return { mode, at: me.p.toArray(), hp: me.hp, earned, heat: mini.heat, armour: me.armour };
 };
-Object.assign(window, { leap, worn, walker, call, summon, onFoot, hands, paint, squeeze, stuck, moveBody, dropIt, pose, foes, skills, glass, harm, snd, pilot, me, mini, held, step, eye, shell, aim, steer, play: () => { still = false; }, r, ready: true });
+Object.assign(window, { panel, leap, worn, walker, call, summon, onFoot, hands, paint, squeeze, stuck, moveBody, dropIt, pose, foes, skills, glass, harm, snd, pilot, me, mini, held, step, eye, shell, aim, steer, play: () => { still = false; }, r, ready: true });

@@ -6,13 +6,12 @@ import { BOARD, BOARDS, STAND, TOUGH, across, group, harm, landing, solidsOf } f
 export interface Gun { name: string; dmg: number; head: number; pellets: number; range: number; rpm: number }
 interface Hit { u: number; w: number; points: number; fresh: boolean }
 interface Sheet { hits: Hit[]; paint: CanvasRenderingContext2D; map: THREE.CanvasTexture }
-export interface Setup { /** Goes to the line. */ stand: () => void; /** Whoever can be chosen here, and who it is now. */ who: { list: [string, string][]; now: () => string; pick: (id: string) => void }; /** The guns, where they can be changed. */ guns?: { list: [string, string][]; pick: (id: string) => void }; gun: () => Gun; /** Half-angle of the cone right now. */ cone: () => number }
+export interface Setup { /** Goes to the line. */ stand: () => void; gun: () => Gun; /** Half-angle of the cone right now. */ cone: () => number }
 
 const CSS = `
-#range { position: fixed; z-index: 49; width: 226px; box-sizing: border-box; padding: 10px 12px; background: rgba(24,36,43,.92); color: #eef0ea; font: 13px/1.4 system-ui, sans-serif; border-radius: 4px; pointer-events: auto; max-height: calc(100vh - 24px); overflow-y: auto; }
-#range label { display: grid; grid-template-columns: 64px 1fr; align-items: center; margin-bottom: 5px; }
-#range select, #range button { font: inherit; color: inherit; background: #2b3b44; border: 1px solid #43565f; border-radius: 3px; padding: 3px 6px; min-width: 0; cursor: pointer; }
-#range .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 6px 0; }
+#range { position: fixed; left: 12px; top: 12px; z-index: 49; width: 226px; box-sizing: border-box; padding: 10px 12px; background: rgba(24,36,43,.92); color: #eef0ea; font: 13px/1.4 system-ui, sans-serif; border-radius: 4px; pointer-events: auto; max-height: calc(100vh - 24px); overflow-y: auto; }
+#range button { font: inherit; color: inherit; background: #2b3b44; border: 1px solid #43565f; border-radius: 3px; padding: 3px 6px; min-width: 0; cursor: pointer; }
+#range .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 0 0 6px; }
 #range canvas { display: block; width: 132px; height: 132px; margin: 6px auto; }
 #range p { margin: 0 0 5px; font-variant-numeric: tabular-nums; }
 #range b { color: #ffd166; font-weight: 600; }
@@ -59,9 +58,7 @@ export class Range {
   private view: CanvasRenderingContext2D;
   private info = document.createElement('div');
   private rows = document.createElement('table'); private foot = document.createElement('p');
-  private gunPick: HTMLSelectElement | null = null;
-  private whoPick: HTMLSelectElement;
-  private on = 0; private missed = 0; private last = 0; private was = '';
+  private on = 0; private missed = 0; private last = 0; private was = ''; private held = '';
 
   constructor(scene: THREE.Scene, private o: Setup) {
     useMap('yard');
@@ -95,8 +92,6 @@ export class Range {
     document.head.append(style);
     this.el.id = 'range';
     this.el.setAttribute('aria-label', 'Trường bắn');
-    this.whoPick = this.select('Nhân vật', o.who.list, o.who.pick);
-    if (o.guns) this.gunPick = this.select('Súng', o.guns.list, o.guns.pick);
     const acts = document.createElement('div'), c = document.createElement('canvas');
     acts.className = 'acts';
     for (const [name, f] of [['Ra vạch (F7)', () => o.stand()], ['Xoá điểm (F8)', () => this.clear()]] as const) { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { f(); b.blur(); }; acts.append(b); }
@@ -112,14 +107,6 @@ export class Range {
     this.update(true);
   }
 
-  private select(name: string, list: [string, string][], pick: (id: string) => void) {
-    const l = document.createElement('label'), s = document.createElement('select');
-    for (const [id, text] of list) s.add(new Option(text, id));
-    s.onchange = () => { pick(s.value); this.clear(); s.blur(); };
-    l.append(name, s);
-    this.el.append(l);
-    return s;
-  }
   /** Its number and distance above a board, the larger the further away it stands. */
   private sign(b: (typeof BOARDS)[number]) {
     const c = document.createElement('canvas'), g = c.getContext('2d')!;
@@ -141,8 +128,6 @@ export class Range {
     return s;
   }
 
-  /** Which gun the list shows, once somebody else is chosen. */
-  gun(id: string) { if (this.gunPick) this.gunPick.value = id; }
   clear() {
     for (const s of this.sheets) { if (!s.hits.length) continue; s.hits = []; paintBoard(s); s.map.needsUpdate = true; }
     this.on = this.missed = this.last = 0;
@@ -169,8 +154,10 @@ export class Range {
 
   /** Every now and then, for the spread of the moment. */
   update(all = false) {
-    const g = this.o.gun(), cone = this.o.cone(), b = BOARDS[(this.on || 4) - 1], s = this.sheets[b.n - 1], who = this.o.who.now();
-    if (this.whoPick.value !== who) this.whoPick.value = who;
+    const g = this.o.gun();
+    // Another gun, another table
+    if (g.name !== this.held) { this.held = g.name; all = true; }
+    const cone = this.o.cone(), b = BOARDS[(this.on || 4) - 1], s = this.sheets[b.n - 1];
     const { bodyKill, headKill } = harm(g, b.far), mean = s.hits.length ? s.hits.reduce((n, h) => n + h.points, 0) / s.hits.length : 0;
     const kill = (k: { shots: number; secs: number }) => `<b>${k.shots}</b> phát (${num(k.secs, 2)} giây)`;
     const text = `<p>Bia <b>${b.n}</b>, ${b.far} m: ${s.hits.length ? `<b>${s.hits.at(-1)!.points}</b> điểm, TB <b>${num(mean)}</b>` : 'chưa có vết đạn'}</p>`

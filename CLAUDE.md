@@ -13,7 +13,7 @@ Game bắn súng 3D trên trình duyệt, làm cho vui, phi thương mại. Tr�
 - Không commit, push hay deploy khi chưa được bảo.
 - Chỉ làm đúng bước được yêu cầu. Câu nào hiểu được hai cách thì chọn cách nhỏ. Không tự thêm súng, nhân vật hay bảng chọn mới.
 - Làm xong đưa link để thử. Việc cần gu thẩm mỹ thì gửi ảnh cho chọn. Động tác trong trận phải nhanh, không bắt chờ lâu.
-- Thử trong trận thì dùng map `toscana_blocks`; di chuyển, robot, mèo và bắn bia thì dùng `yard`. Cơ chế mới thử trên từng vật thể, đừng quét cả map vì map sẽ làm lại.
+- Thử trong trận thì dùng map `toscana_blocks`; di chuyển, robot, mèo và bắn bia thì dùng map test `yard`: `/?try=<mã>&map=yard`. Map test phải có đủ mọi nhân vật và cùng một bộ tuỳ chọn (`dev/panel.ts`). Cơ chế mới thử trên từng vật thể, đừng quét cả map vì map sẽ làm lại.
 - Đồ đang thử chỉ nằm trong trang dev, chưa cho vào game.
 - Muốn nhân vật đẹp hơn thì sửa chuyển động trước, nhất là chân; không dựng lại model khi chưa được bảo.
 - Sửa động tác thì hỏi lại có cập nhật hitbox theo không. Hitbox phải bám từng phần: đầu, cổ, ngực, bụng, bắp tay, cẳng tay, đùi, cẳng chân, bàn chân.
@@ -23,8 +23,8 @@ Game bắn súng 3D trên trình duyệt, làm cho vui, phi thương mại. Tr�
 
 ## Đang ở đâu (1/1/2027)
 
-- **Meowchanic** (đang thử, `/?try=robot`): mèo lái robot Tuna Can. Bắt đầu trong robot; robot hỏng thì mèo văng ra, cầm cờ lê 120 sát thương; đập chết một địch thì bấm R gọi robot mới rơi xuống trong 0,9 giây (`CALL` trong `dev/robotkit.js`).
-- **Số 7** (đang thử): chỉ xem được ở `/dev/`.
+- **Meowchanic** (đang thử, `/?try=robot&map=yard`): mèo lái robot Tuna Can. Bắt đầu trong robot; robot hỏng thì mèo văng ra, cầm cờ lê 120 sát thương; đập chết một địch thì bấm R gọi robot mới rơi xuống trong 0,9 giây (`CALL` trong `dev/robotkit.js`).
+- **Số 7** (đang thử): có ở `/dev/` và map test, đánh như Volt.
 - **Trường bắn:** `/?try=loi&map=yard&range`.
 - **Chưa làm:** đưa robot vào trận thật (cần chiêu cuối có nạp, hitbox từng phần cho robot, phần server).
 - Model gốc dùng để dựng lại mèo và Số 7 không nằm trong repo; chơi và sửa code không cần tới.

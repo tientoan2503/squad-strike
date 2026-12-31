@@ -87,3 +87,10 @@ test('another gun in the same hands, until the agent changes', (t) => {
   send({ do: 'gun' });
   assert.equal(room.wid(me, 0), AGENTS.sen.weapons[0]);
 });
+
+test('somebody on trial can be played on the dev server, but is not offered', (t) => {
+  const { me, send } = match(t, { debug });
+  assert.ok(!Object.keys(AGENTS).includes('so7'));
+  send({ do: 'agent', agent: 'so7' });
+  assert.deepEqual([me.agent, me.hp], ['so7', AGENTS.loi.hp]);
+});

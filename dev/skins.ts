@@ -96,7 +96,7 @@ function list() {
     return b;
   }));
   for (const b of $('agents').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.id === agent));
-  $<HTMLAnchorElement>('try').href = `/?try=${agent}`;
+  $<HTMLAnchorElement>('try').href = `/?try=${agent}&map=yard`;
   history.replaceState(null, '', `?agent=${agent}&skin=${skin}`);
 }
 function rows() {

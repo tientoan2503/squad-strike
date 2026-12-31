@@ -21,7 +21,7 @@ Sửa code giao diện thì trang tự cập nhật. Sửa `server/` hoặc các
 
 ## Bố cục trang Dáng
 
-- **Trên cùng:** đổi trang, nhân vật, súng, vào phòng tập, trang súng và bản đồ.
+- **Trên cùng:** đổi trang, nhân vật, súng, vào map test, trang súng và bản đồ.
 - **Bên trái:** bốn tab, dưới cùng là dòng báo khớp có bị vặn không.
   - **Chỉnh dáng:** những thứ có số để chỉnh: tư thế, động tác. Thanh kéo và **Lưu vào game** ở bên phải.
   - **Góc nhìn:** những gì người chơi thấy: góc nhìn thứ nhất, tung skill, rồi góc nhìn thứ ba.
@@ -36,7 +36,7 @@ Bấm ô có ảnh và tên ở trên cùng để mở bảng chọn. Gõ để 
 Danh sách nằm ở `dev/roster.ts`, trang Dáng và trang Skin dùng chung:
 
 - **Nhân vật trong game:** tự hiện dưới vai trò của mình, không phải khai gì thêm.
-- **Đang thử, có xương như người:** thêm một dòng vào `NEW` trong `dev/trials.ts`.
+- **Đang thử, có xương như người:** thêm một dòng vào `NEWCOMERS` trong `dev/newcomers.js` và màu vào `LOOK` trong `dev/trials.ts`.
 - **Đang thử, không phải người (Meowchanic):** thêm một dòng vào `GUESTS` trong `dev/roster.ts` và cách dựng, động tác trong `dev/guests.ts`. Một nhân vật có thể có nhiều dạng (`forms`). Loại này chỉ xem, không có thanh kéo: `/dev/?agent=robot`, `/dev/?agent=meo`.
 
 Ảnh trong bảng: mở `/dev/faces.html?agent=<mã>`, bấm ảnh để lưu, bỏ vào `public/agents/<mã>_face.webp`, hoặc `dev/cast/<mã>.webp` cho loại không phải người. Chưa có ảnh thì hiện chữ cái đầu.
@@ -224,11 +224,17 @@ Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng** ho
 
 Ví dụ: `/?try=sen&map=medina&bots=5`. Không ghi `map` thì vào Toscana khối (`toscana_blocks`).
 
+### Map test: một chỗ cho mọi nhân vật
+
+`/?try=<mã>&map=yard`, ví dụ `loi`, `so7`, `robot` (Meowchanic). Bảng "Map test" bên phải giống nhau cho mọi người: chọn nhân vật (kể cả nhóm "Đang thử"), súng, các ô bật tắt và nút như mục "Bảng debug" dưới đây. Đổi sang Meowchanic hay đổi về thì trang tải lại vài giây, vẫn đứng đúng chỗ cũ.
+
+Meowchanic chạy riêng trên máy, chưa qua server, nên có hai chỗ bị mờ: "Trận không kết thúc" (vốn không có giờ) và "Bị bot kết liễu" (chưa có động tác). Bỏ tick "Bot đứng yên" thì bot đi lại hoặc bắn trả. Mục "Riêng Meowchanic" ở cuối bảng có giáp, nhiệt, góc nhìn, tay súng, thả rơi. Bảng ở `dev/panel.ts`.
+
 ### Trường bắn trong Sân Thử
 
 `/?try=loi&map=yard&range` vào thẳng vạch bắn; bỏ `range` thì bấm F7. Bảng "Trường bắn" chỉ hiện ở map `yard`.
 
-- **Nhân vật, súng:** đổi ngay tại chỗ, súng nào cũng cầm được. Chọn Meowchanic thì sang trang của robot, có cùng dãy bia.
+- **Nhân vật, súng:** đổi ở bảng "Map test", súng nào cũng cầm được; Meowchanic chỉ có minigun.
 - **9 bia** cách vạch 5, 10, 15, 20, 25, 30, 40, 50, 60 m, mỗi bia 9 vòng, mỗi vòng 5 cm, tâm 9 điểm.
 - **Bảng tính:** độ toả tâm lúc này và bề rộng của nó ở bia vừa bắn, bề rộng cụm đạn, dame thân và đầu ở từng khoảng cách, số phát và thời gian để hạ 150 máu. F8 xoá điểm.
 
@@ -319,7 +325,7 @@ Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src
 
 ## Nhân vật thử
 
-"Số 7" (nhóm "Đang thử") chỉ có ở `/dev/`, khai báo trong `dev/trials.ts`, chưa chọn được trong game. Thân và mặt lấy từ Universal Base Characters của Quaternius (CC0, https://quaternius.com); tóc, áo, quần, giày dựng trong `art/agentseven.py`. Muốn dựng lại thì tải gói miễn phí, rồi đặt `SEVEN_BODY` trỏ tới `Male.glb`.
+"Số 7" (nhóm "Đang thử") có ở `/dev/` và trong map test (đánh như Volt), khai báo trong `dev/newcomers.js`, chưa chọn được trong game. Thân và mặt lấy từ Universal Base Characters của Quaternius (CC0, https://quaternius.com); tóc, áo, quần, giày dựng trong `art/agentseven.py`. Muốn dựng lại thì tải gói miễn phí, rồi đặt `SEVEN_BODY` trỏ tới `Male.glb`.
 
 ## Tay nữ (thử)
 
@@ -329,7 +335,7 @@ Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src
 
 Một nhân vật ở nhóm "Đang thử" như Số 7: có tên, vai trò, máu, bốn chiêu, nội tại, combo trong `dev/meowchanic.js`, nhưng game không thấy nên chưa chọn được. Tên, câu nói và mô tả chiêu sửa ở file đó; số của chiêu ở `dev/robotkit.js`.
 
-Thử trong map test Sân Thử: `/?try=robot`, hoặc bấm "Vào map test" khi đang xem hai nhân vật này ở `/dev/`. Chưa có gì trong game: chạy trên máy mình, không qua server, nên không có người chơi khác. Có ba bia người đi qua lại để thử, máu bằng đúng nhân vật thật; nút "Bia bắn trả" cho họ bắn robot.
+Thử trong map test Sân Thử: `/?try=robot&map=yard`, hoặc bấm "Vào map test" khi đang xem hai nhân vật này ở `/dev/`. Chưa có gì trong game: chạy trên máy mình, không qua server, nên không có người chơi khác. Có ba bia người đi qua lại để thử, máu bằng đúng nhân vật thật; nút "Bia bắn trả" cho họ bắn robot.
 
 - Bấm vào hình để lái: W A S D đi, giữ chuột trái bắn minigun, giữ chuột phải zoom, G bắn rocket (nạp 6 giây một quả). Esc để thả chuột.
 - Ngồi trong robot thì chuột chậm và nặng: chuột chỉ kéo vòng vàng nhỏ, robot lấy đà rồi quay theo, tối đa 110 độ mỗi giây (thanh "Xoay" để chỉnh). Nhảy ra ngoài thì chuột về bình thường.
@@ -353,8 +359,8 @@ Thử trong map test Sân Thử: `/?try=robot`, hoặc bấm "Vào map test" khi
 - Màn hình giữa khoang nứt từ mức giáp 60, thêm một vết ở mỗi mức sau, và lâu lâu chập chờn: trung bình 6 giây một lần ở mức 60, 3 giây ở 40, 1,4 giây ở 20, 0,7 giây khi sắp nổ (`FAULT` trong `dev/robotkit.js`).
 - Kính ngoài trong suốt, thấy phi công, ghế và hai cần (`cockpit()` trong `art/mech.py`, phi công trong `dev/robotseat.ts`). Kính nứt đúng chỗ như nhìn từ trong.
 - Nhảy ra rồi thì cầm cờ lê, giữ chuột trái để đập: 120 sát thương mỗi phát (khoảng 80% máu người chơi, ai cũng gục ở phát thứ hai), mỗi 0,55 giây, với tới 2,4 m. Mèo cao 0,8 m, mắt ở 0,6 m, chạy nhanh hơn mức trung bình của người 15%, giữ Shift thì nhanh thêm như người. Chạy tới thì lao người, hai tay ném ra sau, chân cuốn khói. Tay góc nhìn thứ nhất là đôi tay chung, skin `meo`.
-- Hitbox của mèo: `ZONES` trong `dev/cathit.js`, đủ các phần như người, gắn vào xương nên động tác nào cũng đi theo. Bật ô "Vùng trúng đạn" ở `/dev/?agent=meo`, hoặc nút "Hiện hitbox mèo" trong map test. Mèo có 100 máu; bật "Bia bắn trả" để thử. Robot chưa có hitbox theo từng phần.
-- Giáp dưới 35 thì khoang bốc khói, toé lửa, nháy đỏ. Còn 5% giáp trở xuống thì có tiếng bíp và chữ THOÁT NGAY, bấm F là nhảy ra được. Hết giáp thì 2 giây sau nổ; không bấm F thì lúc nổ mèo cũng tự văng ra. Vào trận và mỗi lần sống lại đều bắt đầu trong robot; nút "Mèo đi bộ" để thử thẳng con mèo. Phải đập chết một địch bằng cờ lê thì mới bấm R gọi được robot mới; địch chết vì vụ nổ không tính. Robot rơi từ trên trời xuống đón mèo trong 0,9 giây; trong lúc đó mèo và robot không bị thương, địch ở dưới ăn tới 60 sát thương và bị hất ra. Vướng mái thì robot rơi ở chỗ trống gần nhất trong 2,5 m, không có thì báo. Số ở `CALL` trong `dev/robotkit.js`, tìm chỗ rơi là `dropSpot` trong `dev/robotmove.js`. Mèo gục thì R là chơi lại, trong robot mới. Hai mức này là `OUT` và `FUSE` trong `dev/robot.ts`.
+- Hitbox của mèo: `ZONES` trong `dev/cathit.js`, đủ các phần như người, gắn vào xương nên động tác nào cũng đi theo. Bật ô "Vùng trúng đạn" ở `/dev/?agent=meo`, hoặc ô "Hiện vùng trúng đạn" trong map test. Mèo có 100 máu; bỏ tick "Bot đứng yên" để bị bắn thử. Robot chưa có hitbox theo từng phần.
+- Giáp dưới 35 thì khoang bốc khói, toé lửa, nháy đỏ. Còn 5% giáp trở xuống thì có tiếng bíp và chữ THOÁT NGAY, bấm F là nhảy ra được. Hết giáp thì 2 giây sau nổ; không bấm F thì lúc nổ mèo cũng tự văng ra. Vào trận và mỗi lần sống lại đều bắt đầu trong robot; nút "Thành mèo" để thử thẳng con mèo. Phải đập chết một địch bằng cờ lê thì mới bấm R gọi được robot mới; địch chết vì vụ nổ không tính. Robot rơi từ trên trời xuống đón mèo trong 0,9 giây; trong lúc đó mèo và robot không bị thương, địch ở dưới ăn tới 60 sát thương và bị hất ra. Vướng mái thì robot rơi ở chỗ trống gần nhất trong 2,5 m, không có thì báo. Số ở `CALL` trong `dev/robotkit.js`, tìm chỗ rơi là `dropSpot` trong `dev/robotmove.js`. Mèo gục thì R là chơi lại, trong robot mới. Hai mức này là `OUT` và `FUSE` trong `dev/robot.ts`.
 - Thanh "Giáp", "Nhiệt" và hai nút "Giáp thấp", "Sắp nổ" để xem nhanh từng cảnh.
 
 | File | Việc |

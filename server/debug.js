@@ -1,5 +1,6 @@
 // Test commands for the dev server (npm run dev). The normal server never loads this file, so players cannot use them.
 import { AGENTS, F, ULT, WEAPONS, nadeCount } from '../shared/config.js';
+import '../dev/newcomers.js';
 import { STAND } from '../dev/targets.js';
 import { charge } from './charge.js';
 import { execute } from './execute.js';
@@ -34,8 +35,8 @@ export function command(room, p, m, now) {
       break;
     case 'stand': {
       if (room.map !== 'yard') return;
-      const [x, y, z] = STAND.at;
-      if (p.alive) room.place(p, STAND.at, now); else room.spawn(p, now, { x, y, z });
+      const at = Array.isArray(m.at) && m.at.length === 3 && m.at.every(Number.isFinite) ? m.at : STAND.at, [x, y, z] = at;
+      if (p.alive) room.place(p, at, now); else room.spawn(p, now, { x, y, z });
       break;
     }
     case 'front': case 'backs':

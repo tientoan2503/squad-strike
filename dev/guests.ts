@@ -84,7 +84,7 @@ async function robot(r: THREE.WebGLRenderer): Promise<Guest> {
       root.position.set(-me.p.x, 0, -me.p.z).applyAxisAngle(v(0, 1, 0), root.rotation.y);
     },
     info: `Tuna Can, robot của Meowchanic (robot)\nCao 3 m, chạy ${SPEED} m/s\nTam giác: ${tris(body.root)}\n"Le Epic Mech" của Jungle Jim, CC-BY-4.0`,
-    page: { url: '/?try=robot', name: 'Vào map test' },
+    page: { url: '/?try=robot&map=yard', name: 'Vào map test' },
   };
 }
 
@@ -119,7 +119,7 @@ async function meo(): Promise<Guest> {
       walker.smoke.update(dt, go.clone().negate());
     },
     info: `Meowchanic (meo)\nCao ${CAT.tall.toLocaleString('vi')} m, người thường 1,75 m\nChạy ${CAT.speed.toLocaleString('vi', { maximumFractionDigits: 1 })} m/s, hơn người thường 15%\nTam giác: ${tris(walker.root)}\nTừ "Cat with jet pack" của Muru, CC-BY-4.0`,
-    page: { url: '/?try=robot', name: 'Vào map test' },
+    page: { url: '/?try=robot&map=yard', name: 'Vào map test' },
   };
 }
 

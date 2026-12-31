@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi">
-<meta charset="utf-8"><title>Meowchanic trong map test · Squad Strike dev</title><base href="/">
+<meta charset="utf-8"><title>Meowchanic · Squad Strike</title><base href="/">
 <style>
   :root { --ink: #eaf6ff; --ice: #6fe3ff; --gold: #ffc64a; --hot: #ff5a36; }
   body { margin: 0; overflow: hidden; background: #0c1220; font: 14px/1.45 system-ui, sans-serif; color: var(--ink); }
@@ -25,7 +25,7 @@
   #say small { font-size: 2.5vh; color: #ffb52e; }
   #say kbd { font: inherit; color: #4fdcff; }
   #say kbd::before { content: '['; } #say kbd::after { content: ']'; }
-  .panel kbd { display: inline-block; min-width: 20px; padding: 1px 7px; border-radius: 5px; background: var(--gold); color: #231500; font: 700 13px/1.5 system-ui, sans-serif; text-align: center; }
+  #own kbd { display: inline-block; min-width: 14px; padding: 0 5px; border-radius: 3px; background: var(--gold); color: #231500; font: 700 12px/1.5 system-ui, sans-serif; text-align: center; }
   #red, #white { position: fixed; inset: 0; pointer-events: none; opacity: 0; }
   #red { box-shadow: inset 0 0 22vh 3vh #ff2a12; }
   #white { background: #fff6e0; }
@@ -33,24 +33,15 @@
   #slots canvas { display: block; width: min(40vh, 44vw); filter: drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px #000c); }
   #life { position: fixed; inset: auto 22px 22px auto; padding: .25em .6em; border-radius: 6px; background: #05080f80; font: 600 3.4vh/1 Tektur, sans-serif; color: #4dff86; text-shadow: 0 0 .3em currentColor; }
   #life[data-low] { color: #ff3d22; }
-  .panel { position: fixed; inset: 12px auto auto 12px; display: grid; gap: 10px; width: 236px; padding: 14px; border-radius: 10px; background: #101a2ee6; }
-  .panel a, .panel button { min-height: 32px; padding: 0 10px; border: 1px solid #3a4f78; border-radius: 7px; background: #1c2a48; color: inherit; font: inherit; display: grid; place-items: center; text-decoration: none; cursor: pointer; }
-  .panel a:hover, .panel button:hover { background: #28395f; }
-  .panel .row { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
-  .panel label { display: grid; grid-template-columns: 44px 1fr 32px; gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
-  .panel input { min-width: 0; accent-color: var(--gold); }
-  #seat { inset: 12px 12px auto auto; gap: 8px; z-index: 50; }
-  #range { inset: 66px 12px auto auto; }
-  #seat:not([open]) { display: block; }
-  #seat summary { cursor: pointer; }
-  #seat > :not(summary) { margin-top: 8px; }
-  #seat h2 { margin: 0; font-size: 14px; }
-  #sliders { display: grid; gap: 6px; }
-  .panel .wide { grid-template-columns: 1fr auto; gap: 0 8px; }
-  .panel .wide input { grid-column: 1 / -1; margin: 0; }
-  .panel button:disabled { opacity: .5; cursor: default; }
-  .panel p { margin: 0; color: #b9c8e2; }
-  .panel :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  #own { display: grid; gap: 6px; margin: 8px 0; }
+  #own summary { cursor: pointer; font-weight: 600; }
+  #own details > :not(summary) { margin-top: 6px; }
+  #own .row { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  #own label { display: grid; grid-template-columns: 38px 1fr 28px; gap: 6px; align-items: center; font-variant-numeric: tabular-nums; }
+  #own input { min-width: 0; margin: 0; accent-color: var(--gold); }
+  #own .wide { grid-template-columns: 1fr auto; gap: 0 8px; }
+  #own .wide input { grid-column: 1 / -1; }
+  #own p { margin: 0; color: #b9c8d0; }
 </style>
 <canvas id="view"></canvas>
 <div id="red"></div>
@@ -68,28 +59,29 @@
 <div id="say" role="status"></div>
 <div id="white"></div>
 <div id="life" hidden></div>
-<div id="bar" class="panel">
-  <a href="/dev/">Trang dev</a>
-  <label>Giáp<input id="setArmour" type="range" min="0" max="100" value="100"><output id="outArmour">100</output></label>
-  <label>Nhiệt<input id="setHeat" type="range" min="0" max="100" value="0"><output id="outHeat">0</output></label>
-  <label>Xoay<input id="setTurn" type="range" min="40" max="300" step="5" value="110"><output id="outTurn">110</output></label>
-  <label>Tiếng<input id="setSound" type="range" min="0" max="100"><output id="outSound"></output></label>
-  <button id="viewBy" type="button">Nhìn từ ngoài</button>
-  <div class="row"><button id="hurt" type="button">Giáp thấp</button><button id="blow" type="button">Sắp nổ</button></div>
-  <button id="angry" type="button">Bia bắn trả</button>
-  <div class="row"><button id="onFoot" type="button">Mèo đi bộ</button><button id="zones" type="button">Hiện hitbox mèo</button></div>
-  <p>Bấm vào hình để lái, Esc để thả chuột.<br><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> đi <kbd>Shift</kbd> giữ để trụ chân: đứng yên, đạn gọn nhất, 60 viên mới nóng <kbd>Space</kbd> nhảy; vừa đi vừa nhảy vào tường thấp thì trèo qua<br>Giữ chuột trái: minigun, quay 1 giây rồi mới bắn<br>Giữ chuột phải: zoom, đi chậm lại, nòng tự quay sẵn, bấm chuột trái là bắn ngay<br><kbd>G</kbd> rocket<br><kbd>C</kbd> Bộc Phá <kbd>Q</kbd> Thành Lũy<br><kbd>E</kbd> Đoạt Hồn <kbd>X</kbd> Hỏa Vũ<br><kbd>V</kbd> đổi góc nhìn. Ở ngoài: kéo chuột để xoay quanh, lăn để xa gần<br><kbd>F</kbd> nhảy ra sớm khi giáp còn 5% trở xuống; hết giáp thì tự văng ra. Thành mèo rồi thì chuột trái đập cờ lê; mèo đi bộ thì <kbd>Shift</kbd> chạy nhanh, <kbd>Space</kbd> nhảy<br><kbd>R</kbd> gọi robot mới, sau khi đập chết một địch bằng cờ lê</p>
+<div id="own">
+  <details open>
+    <summary>Riêng Meowchanic</summary>
+    <label>Giáp<input id="setArmour" type="range" min="0" max="100" value="100"><output id="outArmour">100</output></label>
+    <label>Nhiệt<input id="setHeat" type="range" min="0" max="100" value="0"><output id="outHeat">0</output></label>
+    <label>Xoay<input id="setTurn" type="range" min="40" max="300" step="5" value="110"><output id="outTurn">110</output></label>
+    <label>Tiếng<input id="setSound" type="range" min="0" max="100"><output id="outSound"></output></label>
+    <div class="row"><button id="viewBy" type="button">Nhìn từ ngoài</button><button id="onFoot" type="button">Thành mèo</button></div>
+    <div class="row"><button id="hurt" type="button">Giáp thấp</button><button id="blow" type="button">Sắp nổ</button></div>
+  </details>
+  <details>
+    <summary>Phím</summary>
+    <p>Bấm vào hình để lái, Esc để thả chuột.<br><kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> đi <kbd>Shift</kbd> giữ để trụ chân: đứng yên, đạn gọn nhất, 60 viên mới nóng <kbd>Space</kbd> nhảy; vừa đi vừa nhảy vào tường thấp thì trèo qua<br>Giữ chuột trái: minigun, quay 1 giây rồi mới bắn<br>Giữ chuột phải: zoom, đi chậm lại, nòng tự quay sẵn, bấm chuột trái là bắn ngay<br><kbd>G</kbd> rocket<br><kbd>C</kbd> Bộc Phá <kbd>Q</kbd> Thành Lũy<br><kbd>E</kbd> Đoạt Hồn <kbd>X</kbd> Hỏa Vũ<br><kbd>V</kbd> đổi góc nhìn. Ở ngoài: kéo chuột để xoay quanh, lăn để xa gần<br><kbd>F</kbd> nhảy ra sớm khi giáp còn 5% trở xuống; hết giáp thì tự văng ra. Thành mèo rồi thì chuột trái đập cờ lê; mèo đi bộ thì <kbd>Shift</kbd> chạy nhanh, <kbd>Space</kbd> nhảy<br><kbd>R</kbd> gọi robot mới, sau khi đập chết một địch bằng cờ lê</p>
+  </details>
+  <details>
+    <summary>Chỉnh tay súng, thả rơi</summary>
+    <div id="sliders"></div>
+    <div class="row"><button id="keep" type="button">Lưu</button><button id="back" type="button">Về ban đầu</button></div>
+    <p id="note" role="status"></p>
+    <label class="wide"><span>Thả từ độ cao (m)</span><output id="outDrop"></output><input id="setDrop" type="range" min="1" max="12" step="0.5" value="5"></label>
+    <p id="dropNote"></p>
+    <button id="dropIt" type="button">Thả rơi</button>
+  </details>
 </div>
-<details id="seat" class="panel">
-  <summary>Chỉnh tay súng, thả rơi</summary>
-  <h2>Hai tay súng</h2>
-  <div id="sliders"></div>
-  <div class="row"><button id="keep" type="button">Lưu</button><button id="back" type="button">Về ban đầu</button></div>
-  <p id="note" role="status"></p>
-  <h2>Thả rơi</h2>
-  <label class="wide"><span>Thả từ độ cao (m)</span><output id="outDrop"></output><input id="setDrop" type="range" min="1" max="12" step="0.5" value="5"></label>
-  <p id="dropNote"></p>
-  <button id="dropIt" type="button">Thả rơi</button>
-</details>
 <script type="module" src="/dev/robot.ts"></script>
 </html>
