@@ -21,9 +21,6 @@ export function spreadOf(w: Weapon, s: Stance) {
   return ((first + spray) * (s.crouched ? LOW.spread : 1) * steady(w, s.aimed, AIMED.spread) + w.run * moving) * (s.dazed ? 2 : 1);
 }
 
-/** How much of a turn of the mouse only takes back what the gun has thrown the view (both in radians): that part must not come back once the recoil settles. */
-export const countered = (thrown: number, turn: number) => (thrown * turn < 0 ? Math.sign(turn) * Math.min(Math.abs(thrown), Math.abs(turn)) : 0);
-
 /** How far shot number `burst` throws the view: the first ones climb, later ones wander to the side `sway` (1 or -1) and back. */
 export function recoilOf(w: Weapon, burst: number, crouched: boolean, aimed: number, sway: number, random = Math.random) {
   const rnd = (a: number, b: number) => a + random() * (b - a), n = burst, calm = steady(w, aimed, AIMED.kick);

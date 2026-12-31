@@ -18,7 +18,7 @@ import { OwnBody } from '../characters/ownbody';
 import { Soldier, posesOf } from '../characters/soldier';
 import { Things } from '../effects/things';
 import { handling } from '../weapons/handling';
-import { countered, recoilOf, spreadOf } from '../weapons/gunplay';
+import { recoilOf, spreadOf } from '../weapons/gunplay';
 import { CASTS, ViewModel } from '../weapons/viewmodel';
 import { newProbe, type World } from '../world/world';
 import { Drone } from './drone';
@@ -94,7 +94,7 @@ export class Match {
   private p = V(); private v = V();
   private yaw = 0; private pitch = 0;
   /** How far recoil has thrown the view, where it is heading, and how many shots into the burst we are. */
-  private rec = { x: 0, y: 0 }; private recTo = { x: 0, y: 0 }; private burst = 0; private sway = 0;
+  /** What the last shots have yet to throw the view, in radians. */ private thrown = { x: 0, y: 0 }; private burst = 0; /** Shots since the trigger was pulled. */ private pulls = 0; private sway = 0;
   private eye = PLAYER.eye;
   /** How far the camera still trails behind a step the feet have taken. */
   private stepLag = 0;
@@ -184,14 +184,12 @@ export class Match {
   private ill(id: string) { return (this.ills.get(id)?.until ?? 0) > this.net.now(); }
   private boost(stat: 'speed' | 'slide' | 'rate' | 'reload') { return boost([...this.buffs.keys()].filter((id) => this.has(id)), stat); }
   private eyePos() { return V(this.p.x, this.p.y + this.eye, this.p.z); }
-  private get aimPitch() { return Math.max(-1.52, Math.min(1.52, this.pitch + this.rec.y)); }
-  private get aimYaw() { return this.yaw + this.rec.x; }
   /** The takedown this player is held by. */
   private get caught() { return this.takedowns.find((x) => x.holds(this.me())); }
   private get outside() { return (this.third || !!this.caught) && this.alive && !this.drone; }
   /** The way shots and skills go: along the view, or from the eyes to what the crosshair of the camera behind the shoulder is on. */
   private forward() {
-    const d = V(0, 0, -1).applyEuler(new THREE.Euler(this.aimPitch, this.aimYaw, 0, 'YXZ'));
+    const d = V(0, 0, -1).applyEuler(new THREE.Euler(this.pitch, this.yaw, 0, 'YXZ'));
     if (!this.outside || this.arm.back < 0.05) return d;
     const eye = this.eyePos(), cam = this.shoulder();
     // What is beside or behind the player does not count.
@@ -200,7 +198,7 @@ export class Match {
     return from.addScaledVector(d, far).sub(eye).normalize();
   }
   /** Where the camera behind the shoulder is. */
-  private shoulder() { return this.seat(this.eyePos().setY(this.p.y + this.eye - this.stepLag), this.aimYaw, this.aimPitch); }
+  private shoulder() { return this.seat(this.eyePos().setY(this.p.y + this.eye - this.stepLag), this.yaw, this.pitch); }
   private seat(at: THREE.Vector3, yaw: number, pitch: number) { return seat(this.arm, at, yaw, pitch); }
   /** Moves the camera out to its place, as far as the walls let it. */
   private reachOut(at: THREE.Vector3, yaw: number, pitch: number, { back, side, up }: Place, dt: number, haste = 7) {
@@ -352,16 +350,11 @@ export class Match {
     if (!a) return;
     this.keys.delete(a);
   }
+  private tilt(by: number) { this.pitch = Math.max(-1.52, Math.min(1.52, this.pitch + by)); }
   look(dx: number, dy: number) {
     const half = (fov: number) => Math.tan((fov * Math.PI) / 360), k = (0.0021 * this.sens * half(this.camera.fov)) / half(FOV);
-    // Pulling against the recoil first cancels what the gun has thrown, so the view does not dive or swing away once it settles.
-    const turn = -dx * k, tilt = -dy * k, x = countered(this.recTo.x, turn), y = this.recTo.y > 0 ? countered(this.recTo.y, tilt) : 0;
-    this.recTo.x += x;
-    this.rec.x += x;
-    this.recTo.y += y;
-    this.rec.y += y;
-    this.yaw += turn - x;
-    this.pitch = Math.max(-1.52, Math.min(1.52, this.pitch + tilt - y));
+    this.yaw -= dx * k;
+    this.tilt(-dy * k);
     this.lookX += dx * k;
     this.lookY += dy * k;
   }
@@ -472,13 +465,13 @@ export class Match {
     if (!s?.hold) {
       // Rounded like the message to the server, so both work out the very same throw.
       const o = brief(arr(this.eyePos())) as V3, id = s?.id ?? 'nade', d = brief(this.sight(id)) as V3;
-      const end = this.things.target({ id, o, d, yaw: this.aimYaw, reach: s?.reach, prey: id === 'strike' ? this.prey(s!.reach!) : undefined, gap: id === 'slam' && this.has('bulwark') ? SLAM.gap : undefined }, this.eyePos());
+      const end = this.things.target({ id, o, d, yaw: this.yaw, reach: s?.reach, prey: id === 'strike' ? this.prey(s!.reach!) : undefined, gap: id === 'slam' && this.has('bulwark') ? SLAM.gap : undefined }, this.eyePos());
       this.hud.aiming(`${s?.name ?? 'Lựu đạn'} · ${Math.round(Math.hypot(end![0] - o[0], end![2] - o[2]))} m`, 'Chuột trái', s ? 'dùng' : 'ném');
       return;
     }
     this.hud.aiming(s.name, 'Giữ chuột trái', 'lấy đà, thả ra để dùng');
     const drum = [...this.things.ents.values()].some((e) => e.kind === 'drum' && e.by === this.me() && this.p.distanceTo(V(e.x, e.y, e.z)) < DRUM.radius);
-    this.things.aim(arr(this.p), this.aimYaw, QUAKE.half * (drum ? COMBO.reach : 1), QUAKE.near + (QUAKE.far - QUAKE.near) * this.gathered);
+    this.things.aim(arr(this.p), this.yaw, QUAKE.half * (drum ? COMBO.reach : 1), QUAKE.near + (QUAKE.far - QUAKE.near) * this.gathered);
   }
   /** The way something is sent. With an enemy in the crosshair it comes down at their feet and not on the ground far behind them; what flies straight goes straight. */
   private sight(id: string): V3 {
@@ -545,7 +538,7 @@ export class Match {
   /** The enemy within reach of the knife, by number, or minus the number of a copy; 0 for nobody. */
   private prone() {
     if (!this.alive || this.caught || this.drone || this.busy || this.has('phase') || !this.ground || this.slideT > 0 || this.dashT > 0 || this.pull || ['daze', 'snare', 'bound'].some((k) => this.ill(k))) return 0;
-    const me = { x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.aimYaw }, chest: V3 = [me.x, me.y + 1.1, me.z];
+    const me = { x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.yaw }, chest: V3 = [me.x, me.y + 1.1, me.z];
     let near = Infinity, found = 0;
     const weigh = (id: number, q: { x: number; y: number; z: number; yaw: number }, stunned: boolean) => {
       const l = Math.hypot(q.x - me.x, q.z - me.z);
@@ -623,7 +616,7 @@ export class Match {
       if (m.heal) { this.hud.healed(); return; }
       if (!m.dmg) return;
       const to = Math.atan2(-(m.x - this.p.x), -(m.z - this.p.z));
-      this.hud.damaged(this.aimYaw - to, m.dmg);
+      this.hud.damaged(this.yaw - to, m.dmg);
       this.fx.shake = Math.max(this.fx.shake, Math.min(0.5, m.dmg / 90));
       sound.hurt();
     });
@@ -805,7 +798,7 @@ export class Match {
     if (m.skill !== 'slam') sound.skill(m.skill, pos);
     const r = this.remotes.get(m.id);
     // A ring opening at your own feet on every small boost would only be in the way.
-    if (!mine || m.skill !== 'adrenaline') cast(fx, m.skill, { at, yaw: mine ? this.aimYaw : r?.yaw ?? 0 });
+    if (!mine || m.skill !== 'adrenaline') cast(fx, m.skill, { at, yaw: mine ? this.yaw : r?.yaw ?? 0 });
     if (m.skill === 'warcry') for (const q of this.everyone()) { const p = q.id === m.id || !this.hostileTo(q.id, m.id) ? this.where(q.id) : null; if (p) rally(fx, p); }
     if (m.skill === 'grapple' && r) {
       const d = V(0, 0, -1).applyEuler(new THREE.Euler(r.pitch, r.yaw, 0, 'YXZ')), o = V(at[0], at[1] + 1.5, at[2]), l = Math.min(24, rayWorld(arr(o), arr(d), 25));
@@ -878,8 +871,7 @@ export class Match {
     this.p.set(m.x, m.y, m.z);
     this.v.set(0, 0, 0);
     Object.assign(this, { yaw: m.yaw, pitch: 0, hp: m.hp, armor: 0, seq: m.seq, alive: true, slot: 0, loaded: 0, reloadAt: 0, boltAt: 0, burst: 0, ads: 0, eye: PLAYER.eye, slideT: 0, dashT: 0, wing: 0, soaring: false, crouched: false, pull: null });
-    this.rec = { x: 0, y: 0 };
-    this.recTo = { x: 0, y: 0 };
+    this.thrown = { x: 0, y: 0 };
     const now = this.net.now();
     this.readyAt = m.cd.map((c: number) => now + c);
     this.rang = m.cd.map((c: number) => c <= 0);
@@ -1097,7 +1089,7 @@ export class Match {
     if (!force && t - this.sentAt < 33) return;
     this.sentAt = t;
     const r = (v: number) => Math.round(v * 1000) / 1000;
-    const { drone } = this, body = drone?.rest ?? { yaw: this.aimYaw, pitch: this.aimPitch };
+    const { drone } = this, body = drone?.rest ?? { yaw: this.yaw, pitch: this.pitch };
     this.net.send({ t: 'st', s: this.seq, x: r(this.p.x), y: r(this.p.y), z: r(this.p.z), yaw: r(body.yaw), pitch: r(body.pitch), f: this.flags(), w: this.slot });
     if (drone) this.net.send({ t: 'fly', x: r(drone.p.x), y: r(drone.p.y), z: r(drone.p.z), yaw: r(this.yaw), pitch: r(this.pitch) });
   }
@@ -1109,28 +1101,28 @@ export class Match {
     });
   }
 
-  /** Recoil throws the view; it fades once the trigger is released. */
+  /** Recoil throws the view, and there it stays: only the mouse brings it back. */
   private kick() {
-    const n = this.burst++, calm = this.has('bulwark') ? 0.5 : 1;
+    // Every pull of the trigger kicks afresh: carrying on with the last one's swing would bring the view back by itself.
+    const n = this.pulls++, calm = this.has('bulwark') ? 0.5 : 1;
+    this.burst++;
     if (n < 1) this.sway = Math.random() < 0.5 ? 1 : -1;
     const { up, side } = recoilOf(WEAPONS[this.wid], n, this.crouched && this.ground, this.ads, this.sway);
-    this.recTo.y += up * calm;
-    this.recTo.x += side * calm;
+    this.thrown.y += up * calm;
+    this.thrown.x += side * calm;
   }
   private settle(dt: number) {
     const w = WEAPONS[this.wid], t = performance.now();
-    // A late frame in the middle of a burst is not the end of it: the view must not fall back while the trigger is still held.
-    const spraying = w.auto && this.fireHeld && !this.reloadAt && !this.sprinting && this.burst > 0 && t - this.firedAt < 600 && (this.special ? this.loaded : this.conjured ? 1 : this.ammo[this.slot]) > 0;
-    const idle = !spraying && t > this.nextShot + 40;
-    if (idle) {
-      const k = Math.exp(-(w.bolt ? 4.5 : 7.5) * dt);
-      this.recTo.x *= k;
-      this.recTo.y *= k;
-      this.burst = Math.max(0, this.burst - dt * 16);
-    }
-    const k = 1 - Math.exp(-30 * dt);
-    this.rec.x += (this.recTo.x - this.rec.x) * k;
-    this.rec.y += (this.recTo.y - this.rec.y) * k;
+    if (!this.fireHeld) this.pulls = 0;
+    // A late frame in the middle of a burst is not the end of it.
+    const spraying = w.auto && this.fireHeld && !this.reloadAt && !this.sprinting && t - this.firedAt < 600;
+    if (!spraying && t > this.nextShot + 40) this.burst = Math.max(0, this.burst - dt * 16);
+    // Not all at once, so that the view does not jump.
+    const k = 1 - Math.exp(-30 * dt), { thrown } = this;
+    this.yaw += thrown.x * k;
+    this.tilt(thrown.y * k);
+    thrown.x -= thrown.x * k;
+    thrown.y -= thrown.y * k;
   }
 
   /** Hands that hold a skill hold no gun. */
@@ -1155,9 +1147,8 @@ export class Match {
 
   /** The player's eyes leave their body, which others and the owl itself can still see. */
   private board(m: Msg['e']) {
-    this.drone = new Drone(m.id, [m.x, m.y, m.z], { yaw: this.aimYaw, pitch: this.aimPitch }, m.until);
-    this.rec = { x: 0, y: 0 };
-    this.recTo = { x: 0, y: 0 };
+    this.drone = new Drone(m.id, [m.x, m.y, m.z], { yaw: this.yaw, pitch: this.pitch }, m.until);
+    this.thrown = { x: 0, y: 0 };
     this.reloadAt = this.reloadAt && performance.now() + 1;
     this.shell = new Soldier(this.self.agent, OWN, { weapon: this.wid });
     this.world.scene.add(this.shell.root);
@@ -1329,7 +1320,7 @@ export class Match {
       cam.position.set(this.p.x, this.p.y + this.eye - this.stepLag + Math.cos((steps ?? 0) * 2) * 0.012 * bob, this.p.z);
       // The head tips toward the hand and nods as the legs pass. Seen from outside only the figure does: the view stays where the mouse points.
       const { nod, tip } = this.climb && !this.outside ? headOver(this.climb.view, this.climb.way, this.climb.t) : { nod: 0, tip: 0 };
-      cam.rotation.set(this.aimPitch + nod + Math.sin(this.time * 5.1) * 0.03 * dizzy, this.aimYaw + Math.sin(this.time * 3.7) * 0.045 * dizzy, (this.slideT > 0 ? 0.05 : 0) + tip * this.hand + Math.sin(this.time * 2.9) * 0.09 * dizzy, 'YXZ');
+      cam.rotation.set(this.pitch + nod + Math.sin(this.time * 5.1) * 0.03 * dizzy, this.yaw + Math.sin(this.time * 3.7) * 0.045 * dizzy, (this.slideT > 0 ? 0.05 : 0) + tip * this.hand + Math.sin(this.time * 2.9) * 0.09 * dizzy, 'YXZ');
       const a = scoped ? 1 : this.ads * (w.sight ? 1 : 0.35), quick = this.boost('speed') > 1;
       fov = FOV + ((w.scope?.fov ?? w.sight ?? FOV) - FOV) * a + this.sprint * 5 + (this.dashT > 0 || this.pull ? 14 : 0) + (quick ? 5 : 0) + dizzy * 8;
       this.vm.visible = !scoped && !this.drone;
@@ -1342,10 +1333,10 @@ export class Match {
       this.mine.sun = this.sunny * Math.min(1.1, power / 4.4);
       this.vm.setLight(this.mine);
       this.vm.update(dt, { ads: this.ads, sprint: this.sprint, speed: Math.hypot(this.v.x, this.v.z), ground: this.ground, lookX: this.lookX, lookY: this.lookY, vy: this.v.y, slide: this.slideT > 0 ? 1 : 0, stowed: !!this.held, left: this.hand < 0, steps, heading, vault: this.reaching() });
-      const { x, z } = this.v, sin = Math.sin(this.aimYaw), cos = Math.cos(this.aimYaw);
+      const { x, z } = this.v, sin = Math.sin(this.yaw), cos = Math.cos(this.yaw);
       const flags = this.flags() | (['storm', 'pierce', 'feather', 'warcry', 'bulwark'].some((k) => this.has(k)) ? F.POWER : 0) | (this.armor > 0 ? F.ARMOR : 0) | (this.ill('slow') ? F.SLOW : 0);
       this.own.look(this.mine, this.world.plain, this.has('phase'));
-      this.own.update(dt, cam.position, this.p.y, this.aimYaw, this.aimPitch, { vz: -x * sin - z * cos, vx: -x * cos + z * sin, flags });
+      this.own.update(dt, cam.position, this.p.y, this.yaw, this.pitch, { vz: -x * sin - z * cos, vx: -x * cos + z * sin, flags });
       if (scoped || this.drone) this.own.root.visible = false;
       if (this.outside) {
         // Through a scope one looks from the eyes. It is a cut both ways: a camera on its way there would pass through the head.
@@ -1354,9 +1345,9 @@ export class Match {
         const { caught } = this;
         if (caught) this.film(caught, dt);
         else {
-          this.reachOut(cam.position, this.aimYaw, this.aimPitch, this.over(place, this.vm.side.to), dt, this.glass && !scoped ? 1e6 : undefined);
+          this.reachOut(cam.position, this.yaw, this.pitch, this.over(place, this.vm.side.to), dt, this.glass && !scoped ? 1e6 : undefined);
           if (scoped) this.arm = { back: 0, side: 0, up: 0 };
-          this.seat(cam.position, this.aimYaw, this.aimPitch);
+          this.seat(cam.position, this.yaw, this.pitch);
         }
         this.own.root.visible = false;
         this.pose(dt, { vz: -x * sin - z * cos, vx: -x * cos + z * sin, flags }, !caught && (scoped || this.arm.back < Math.min(0.75, place.back * 0.65)));
@@ -1394,7 +1385,7 @@ export class Match {
   private film(x: Takedown, dt: number) {
     const cam = this.camera, [px, py, pz] = x.middle;
     this.stage += (1 - this.stage) * (1 - Math.exp(-7 * dt));
-    const yaw = this.aimYaw + STAGE.around * this.stage, pitch = Math.max(-0.5, Math.min(0.35, this.aimPitch)) - 0.12 * this.stage;
+    const yaw = this.yaw + STAGE.around * this.stage, pitch = Math.max(-0.5, Math.min(0.35, this.pitch)) - 0.12 * this.stage;
     cam.position.set(px, py + 1.4, pz);
     this.reachOut(cam.position, yaw, pitch, STAGE, dt, 12);
     this.seat(cam.position, yaw, pitch);
@@ -1410,12 +1401,12 @@ export class Match {
   private pose(dt: number, how: { vx: number; vz: number; flags: number }, away: boolean) {
     const f = this.shape(), spot = this.caught?.spot(this.me());
     if (spot) { f.root.position.set(...spot.p); f.root.rotation.y = spot.yaw; how = { vx: 0, vz: 0, flags: how.flags & ~STILL }; }
-    else { f.root.position.set(this.p.x, this.p.y - this.stepLag, this.p.z); f.root.rotation.y = this.aimYaw; }
+    else { f.root.position.set(this.p.x, this.p.y - this.stepLag, this.p.z); f.root.rotation.y = this.yaw; }
     f.root.visible = !away;
     f.setWeapon(this.wid);
     f.setCloak(this.has('phase') ? 2 : 0);
     f.setLight(this.world.probe(this.p.x, this.p.y + 1.1, this.p.z, this.light));
-    f.update(dt, { ...how, pitch: spot ? 0 : this.aimPitch });
+    f.update(dt, { ...how, pitch: spot ? 0 : this.pitch });
   }
 
   /** Fog and overlays: the map's own haze, plus smoke, snow, darkness and flashes around this player. */
@@ -1551,7 +1542,7 @@ export class Match {
     }
     hud.map.orbs = [...this.things.ents.values()].filter((e) => e.kind === 'orb');
     const at = this.alive ? undefined : this.remotes.get(this.watched);
-    hud.map.update(at ?? { x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.aimYaw }, blips);
+    hud.map.update(at ?? { x: this.p.x, y: this.p.y, z: this.p.z, yaw: this.yaw }, blips);
     if (this.keys.has('board') !== this.boardUp || (this.boardUp && t > this.boardAt)) {
       this.boardUp = this.keys.has('board');
       this.boardAt = t + 500;

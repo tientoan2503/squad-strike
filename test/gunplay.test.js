@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AGENTS, WEAPONS } from '../shared/config.js';
-import { countered, recoilOf, spreadOf } from '../src/weapons/gunplay.ts';
+import { recoilOf, spreadOf } from '../src/weapons/gunplay.ts';
 
 const still = { speed: 0, crouched: false, air: false, aimed: 0, burst: 0 };
 const guns = [...new Set(Object.values(AGENTS).flatMap((a) => a.weapons))].map((id) => [id, WEAPONS[id]]);
@@ -27,12 +27,4 @@ test('crouching takes away part of the recoil, and every gun can be aimed', () =
   }
   assert.deepEqual(guns.filter(([, w]) => w.scope).map(([id]) => id).sort(), ['dmr', 'sniper']);
   assert.ok(spreadOf(WEAPONS.sniper, { ...still, aimed: 1 }) < 0.001 && spreadOf(WEAPONS.sniper, still) > 0.05);
-});
-
-test('the mouse takes back recoil first, both ways, and never more than there is', () => {
-  assert.equal(countered(0.03, -0.01), -0.01);
-  assert.equal(countered(0.03, -0.05), -0.03);
-  assert.equal(countered(-0.03, 0.05), 0.03);
-  assert.equal(countered(0.03, 0.01), 0);
-  assert.equal(countered(0, 0.01), 0);
 });
