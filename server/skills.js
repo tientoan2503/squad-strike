@@ -9,6 +9,7 @@ import { land, takeOff } from './drone.js';
 import { release, swoop } from './hawk.js';
 import { mend, rest } from './mend.js';
 import { push, tie } from './status.js';
+import { softly } from './fall.js';
 import { drumroll } from './ultimate.js';
 
 /** Skills that carry their user somewhere: no use while the feet are held. */
@@ -18,7 +19,7 @@ const MOVES = ['dash', 'jet', 'grapple', 'drift'];
 const USE = {
   adrenaline: self, storm: self,
   bolt: launch, molotov: launch, flash: launch, thorns: launch, magnet: launch, rocket: launch, disc: launch, lance: launch, keg: launch,
-  dash: leap,
+  dash(room, p, { s, now }) { leap(room, p, { now }); softly(p, now + s.dur * 1000 + 100); },
   pierce: arm, feather: arm,
 
   gloom(room, p, { now }) { room.deploy(p, 'gloom', { x: r2(p.x), y: r2(p.y), z: r2(p.z) }, GLOOM.reach / GLOOM.speed, now, { yaw: r3(p.yaw), hit: new Set() }); },
@@ -36,6 +37,7 @@ const USE = {
     if (r > s.reach || r < 2.5) return false;
     p.freeUntil = now + 2200;
     p.freeCap = r + 8;
+    softly(p, now + (r / s.speed) * 1000 + 250);
     p.budget = r + 6;
   },
 

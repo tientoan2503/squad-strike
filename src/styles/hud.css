@@ -18,6 +18,7 @@
 .kitbar { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); display: grid; gap: 8px; justify-items: center; }
 #boot { position: fixed; inset: 0; margin: 0; display: grid; place-items: center; font: 700 20px/1.4 var(--display, sans-serif); color: #e9ece6; background: #1b2a33; }
 .skills { display: flex; gap: 8px; align-items: end; }
+.guns .skills, .guns .arms .nades { display: none; }
 .skill { position: relative; width: 68px; height: 68px; background: rgba(12, 20, 25, 0.66); overflow: hidden; }
 .skill > i { position: absolute; inset: 0; background: var(--hero); transform-origin: 50% 100%; opacity: 0.4; }
 .skill.ready > i { opacity: 1; }
@@ -87,7 +88,7 @@
 .pops span { position: absolute; left: var(--x); top: var(--y); font: 900 27px/1 var(--display); white-space: nowrap; animation: pop 0.75s ease-out forwards; }
 .pops i { font: 600 13px/1 'Be Vietnam Pro', sans-serif; margin-left: 5px; }
 .pops .head { color: #ffc23c; font-size: 36px; }
-.pops .leg, .pops .arm { color: #c3ced2; font-size: 23px; }
+.pops :is(.upper, .fore, .thigh, .shin, .foot) { color: #c3ced2; font-size: 23px; }
 @keyframes pop { 60% { opacity: 1; } to { opacity: 0; translate: 0 -46px; } }
 .blocked { position: absolute; left: calc(50% - 7px); top: calc(50% - 7px); width: 14px; height: 14px; filter: drop-shadow(0 0 1px #0a1014); background: linear-gradient(45deg, transparent 43%, var(--foe) 43% 57%, transparent 57%), linear-gradient(-45deg, transparent 43%, var(--foe) 43% 57%, transparent 57%); }
 .jammed { position: absolute; left: 50%; top: 50%; translate: -50% -50%; color: var(--foe); }

@@ -244,7 +244,7 @@ export function thinkBot(room, p, now) {
   if (!foe && b.path.length && moved < 0.03) b.repath = 0;
   p.f = (moved > 0.03 ? F.MOVING : 0) | (foe || b.lost ? F.ADS : 0) | (ground ? 0 : F.AIR);
 
-  if (now > b.skillAt) {
+  if (!room.guns && now > b.skillAt) {
     b.skillAt = now + rnd(700, 1600);
     useSkills(room, p, eye, foe, fd, now);
   }

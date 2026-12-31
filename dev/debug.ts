@@ -8,13 +8,16 @@ import type { Match, Player, RoomInfo } from '../src/match/match';
 import type { Net } from '../src/net/net';
 import type { Quality } from '../src/render/quality';
 import type { World } from '../src/world/world';
+import { MEOWCHANIC } from './meowchanic.js';
+import { Range, STAND } from './range';
 import { boxLines, hitboxes } from './shapes';
 
 interface Game { match: Match; net: Net; world: World; players: Map<number, Player>; quality: Quality; room: () => RoomInfo; me: () => number; renderer: THREE.WebGLRenderer; MAPS: object }
 /** Private parts of the match that the panel reads or tops up. */
 interface Inside {
+  wid: string; spread(): number; dropFigure(): void; vm: { agent: string };
   p: THREE.Vector3; yaw: number; pitch: number; alive: boolean; ammo: number[]; nades: number; readyAt: number[];
-  remotes: Map<number, { x: number; y: number; z: number; yaw: number; f: number; dead: boolean; s: { root: THREE.Object3D } }>;
+  remotes: Map<number, { x: number; y: number; z: number; yaw: number; f: number; pitch: number; dead: boolean; s: { root: THREE.Object3D } }>;
 }
 
 const CSS = `
@@ -70,7 +73,7 @@ export function attach(g: Game) {
   button('Bớt bot', () => g.net.send({ t: 'bot' }));
   pick.add(new Option('Đổi nhân vật ngay…', ''));
   for (const [id, a] of Object.entries(AGENTS)) pick.add(new Option(a.name, id));
-  pick.onchange = () => { if (pick.value) act('agent', { agent: pick.value }); pick.value = ''; pick.blur(); };
+  pick.onchange = () => { if (pick.value) swap(pick.value); pick.value = ''; pick.blur(); };
   head.after(text);
   box.append(acts, pick, back);
   document.head.append(style);
@@ -85,6 +88,36 @@ export function attach(g: Game) {
   // The game asks before leaving a match; here that would stop every reload after a code change.
   addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), { capture: true });
 
+  /* ---------- The shooting range, in the test map only ---------- */
+  let range: Range | null = null, toLine = q.has('range'), own: { id: string; weapons: string[] } | null = null;
+  /** Everything here asks AGENTS which guns somebody carries, so another gun is put in there for as long as it is held. */
+  const arm = (gun: string) => {
+    if (own) { AGENTS[own.id].weapons = own.weapons; own = null; }
+    const a = g.players.get(g.me())?.agent;
+    if (!a) return;
+    if (gun) { own = { id: a, weapons: AGENTS[a].weapons }; AGENTS[a].weapons = [gun, own.weapons[1]]; }
+    m.vm.agent = '';
+    m.dropFigure();
+  };
+  const stand = () => { act('stand'); m.yaw = STAND.yaw; m.pitch = 0; };
+  const swap = (id: string) => {
+    if (id === 'robot') { location.href = '/?try=robot&range'; return; }
+    arm('');
+    range?.gun('');
+    act('agent', { agent: id });
+  };
+  const setUp = () => new Range(scene, {
+    stand, cone: () => m.spread(), gun: () => WEAPONS[m.wid],
+    who: { list: [...Object.entries(AGENTS).map(([id, a]) => [id, a.name] as [string, string]), ['robot', MEOWCHANIC.name]], now: () => g.players.get(g.me())?.agent ?? '', pick: swap },
+    guns: { list: [['', 'Của nhân vật'], ...Object.entries(WEAPONS).filter(([id]) => id !== 'beam' && id !== 'blade').map(([id, w]) => [id, w.name] as [string, string])], pick: (id) => { arm(id); act('gun', { gun: id }); } },
+  });
+  const send = g.net.send.bind(g.net);
+  g.net.send = (msg: Parameters<Net['send']>[0]) => {
+    const s = msg as { t: string; o: number[]; d: number[][] };
+    if (range && s.t === 'shoot' && g.room().map === 'yard') range.shot(s.o, s.d);
+    return send(msg);
+  };
+
   /* ---------- Straight into a practice match ---------- */
   g.net.on('welcome', () => {
     push();
@@ -98,7 +131,7 @@ export function attach(g: Game) {
   g.net.onOpen = () => {
     open();
     const map = q.get('map') ?? '';
-    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : 'toscana_blocks' });
+    if (trying) g.net.send({ t: 'join', name: load('ss.name') || 'Dev', agent: trying, mode: q.get('mode') === 'guns' ? 'guns' : 'tdm', map: Object.hasOwn(g.MAPS, map) ? map : 'toscana_blocks' });
   };
 
   /* ---------- Every frame ---------- */
@@ -123,7 +156,12 @@ export function attach(g: Game) {
       if (walls) scene.add(walls);
       drawn = list;
     }
+    const there = live && !!self && g.room().map === 'yard';
+    if (range) range.el.hidden = !there;
+    if (!live && own) { arm(''); range?.gun(''); }
     if (!live || !self) return;
+    if (there && !range) range = setUp();
+    if (there && toLine && m.alive) { toLine = false; stand(); }
     if (m.alive) {
       if (on.ammo) { m.ammo = AGENTS[self.agent].weapons.map((w) => WEAPONS[w].mag); m.nades = nadeCount(self.agent); }
       if (on.cd) m.readyAt = [0, 0, 0, 0];
@@ -134,13 +172,14 @@ export function attach(g: Game) {
       b.group.visible = !o.dead && o.s.root.visible;
       b.group.position.set(o.x, o.y, o.z);
       b.group.rotation.y = o.yaw;
-      b.pose((o.s as unknown as { agent: string }).agent, o.f);
+      b.pose((o.s as unknown as { agent: string }).agent, o);
     }
     const now = performance.now();
     if (now - last < 400) return;
     fps = Math.round((frames * 1000) / (now - last));
     last = now;
     frames = 0;
+    if (there) range?.update();
     const i = g.renderer.info, f = (v: number) => v.toFixed(2), deg = (v: number) => Math.round((v * 180) / Math.PI);
     text.textContent = `${fps} fps, ping ${Math.round(g.net.ping)} ms\nĐồ hoạ ${g.quality.level}, ${Math.round(g.quality.scale * 100)}%\nLệnh vẽ ${i.render.calls}\nTam giác ${i.render.triangles.toLocaleString('vi')}\nTexture ${i.memory.textures}, geo ${i.memory.geometries}\nVị trí ${f(m.p.x)} ${f(m.p.y)} ${f(m.p.z)}\nHướng ${deg(m.yaw)}°, ngẩng ${deg(m.pitch)}°\nMap ${g.room().map}, bot ${[...g.players.values()].filter((p) => p.bot).length}`;
   };

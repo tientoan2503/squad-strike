@@ -3,6 +3,7 @@ import { GRAIN, REPAINT, after, blockLight, swap, trackSpot } from '../render/su
 import type { Kit } from './kit';
 import { MAPS, PARS, type Light } from './light';
 import { dress } from './looks';
+import type { Sleeves } from './sleeves';
 
 /** Looks that change while playing. rim: colour and strength of an edge glow, chill: 0..1 cold tint. */
 export class Mood {
@@ -61,6 +62,30 @@ export function bodyMaterial(kit: Kit, light: Light, mood: Mood, self = false) {
     s.fragmentShader = swap(f, '#include <lights_fragment_maps>', MAPS);
   };
   m.customProgramCacheKey = () => (self ? 'agent self' : 'agent');
+  return m;
+}
+
+/** For the arms of first person. Their picture is shown as it is painted; where it is half see-through there is bare skin instead of cloth. */
+export function armMaterial(arms: Sleeves, light: Light, mood: Mood) {
+  const m = new THREE.MeshStandardMaterial({ map: arms.color, normalMap: arms.detail, metalness: 0 });
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, light.u, mood.u);
+    let f = after(blockLight(s.fragmentShader, 'bare * 0.75'), 'common', `${PARS}uniform vec3 rim;\nuniform float rimK, chill;\nfloat bare = 0.0;\n`);
+    f = swap(f, '#include <map_fragment>', `vec4 painted = texture2D( map, vMapUv );
+      diffuseColor.rgb = painted.rgb;
+      bare = smoothstep( 0.9, 0.6, painted.a );`);
+    f = swap(f, '#include <roughnessmap_fragment>', 'float roughnessFactor = mix( texture2D( normalMap, vNormalMapUv ).b, 0.62, bare );');
+    f = swap(f, '#include <normal_fragment_maps>', `vec3 mapN;
+      mapN.xy = ( texture2D( normalMap, vNormalMapUv ).xy * 2.0 - 1.0 ) * ( 1.0 - bare );
+      mapN.z = sqrt( saturate( 1.0 - dot( mapN.xy, mapN.xy ) ) );
+      normal = normalize( tbn * mapN );`);
+    f = swap(f, '#include <emissivemap_fragment>', `float grazing = 1.0 - saturate( dot( normal, normalize( vViewPosition ) ) ), edge = grazing * grazing * grazing;
+      diffuseColor.rgb = mix( diffuseColor.rgb, vec3( 0.35, 0.62, 0.85 ) * ( 0.25 + dot( diffuseColor.rgb, vec3( 0.5 ) ) ), chill * 0.6 );
+      vec3 contour = probeUp * ( diffuseColor.rgb + 0.08 ) * smoothstep( 0.55, 0.8, grazing ) * smoothstep( -0.3, 0.6, inverseTransformDirection( normal, viewMatrix ).y ) * 0.9;
+      totalEmissiveRadiance = contour + rim * edge * rimK;`);
+    s.fragmentShader = swap(f, '#include <lights_fragment_maps>', MAPS);
+  };
+  m.customProgramCacheKey = () => 'arms';
   return m;
 }
 

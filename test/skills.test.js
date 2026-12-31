@@ -678,8 +678,10 @@ test('Each part of the body takes its own damage', (t) => {
   assert.equal(at(1.62), Math.round(w.dmg * w.head), 'head');
   assert.equal(at(1.25), w.dmg, 'chest');
   assert.equal(at(0.95), Math.round(w.dmg * PARTS.belly), 'belly');
-  assert.equal(at(0.4), Math.round(w.dmg * PARTS.leg), 'leg');
-  assert.equal(at(1.25, 0.29), Math.round(w.dmg * PARTS.arm), 'arm');
+  assert.equal(at(0.4, 0.15), Math.round(w.dmg * PARTS.shin), 'shin');
+  // Down one side of the body: past the chest comes an arm, and past that nothing.
+  const arm = Array.from({ length: 30 }, (_, i) => at(1.4, -0.2 - i * 0.01));
+  assert.ok(arm.includes(Math.round(w.dmg * PARTS.upper)) && arm.at(-1) === 0, `upper: ${arm}`);
   assert.equal(at(1.25, 0.6), 0, 'past the body');
 });
 test('a shooter hears what they hit, and health is told to team mates only', (t) => {
@@ -689,7 +691,7 @@ test('a shooter hears what they hit, and health is told to team mates only', (t)
   g.fire(g.p);
   g.run(100);
   const row = (id) => g.got('snap', 'a').at(-1).ps.find((r) => r[0] === id);
-  assert.ok(row(mate.id)[8] >= 100 && row(g.q.id).length === 8 && g.q.hp < full(g.q));
+  assert.ok(row(mate.id)[9] >= 100 && row(g.q.id).length === 9 && g.q.hp < full(g.q));
   const [hit] = g.got('hm', 'a');
   assert.ok(hit.dmg === full(g.q) - g.q.hp && hit.part && !hit.kill && !('hp' in hit));
   g.room.damage(g.q, g.p, 999, 'ar', true, g.now(), 'head');

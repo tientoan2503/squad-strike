@@ -4,10 +4,11 @@ Portraits for the menus, from the detailed parts rather than the game mesh: <id>
 poses.json comes from the game itself: open art/poses.html on the dev server. Per character it holds `bones` (4x4, column by column, rest to pose) and
 `gun` (triangles, plain colours or the name of a texture set in public/guns). Render again after changing characters or guns.
 """
-import bpy, json, os, subprocess, sys, time
+import bpy, json, os, sys, time
 import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agentkit as K, agentbuild as B, agentlooks
+from agentbake import webp
 from agentkit import V
 
 to_blender = lambda v: np.stack([v[:, 0], -v[:, 2], v[:, 1]], 1)
@@ -69,7 +70,7 @@ def lamps(k=1):
 def save(path, size, samples=72):
     png = path + '.png'
     B.render(png, 'CYCLES', samples, transparent=True)
-    subprocess.run(['/opt/homebrew/bin/cwebp', '-quiet', '-q', '86', '-alpha_q', '92', '-m', '6', png, '-o', path + '.webp'], check=True)
+    webp(path, 86, 92)
     os.remove(png)
 
 

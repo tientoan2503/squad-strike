@@ -5,12 +5,12 @@ import { css, el } from '../core/dom';
 import { icon } from './icons';
 import { MapView } from './minimap';
 
-export const causeName = (w: string) => WEAPONS[w]?.name ?? ({ nade: 'Lựu đạn', execute: 'Kết liễu', fountain: 'Suối nhà địch' }[w] ?? skillName(w));
+export const causeName = (w: string) => WEAPONS[w]?.name ?? ({ nade: 'Lựu đạn', execute: 'Kết liễu', fountain: 'Suối nhà địch', fall: 'Rơi từ trên cao' }[w] ?? skillName(w));
 /** What the player suffers from right now, in words. */
 const STATES: Record<string, string> = { blind: 'Loá mắt', slow: 'Bị làm chậm', daze: 'Choáng', dark: 'Tối mắt', lock: 'Súng bị khoá', burn: 'Đang cháy', snare: 'Bị giữ chân', bound: 'Bị trói', frail: 'Dễ tổn thương', reel: 'Chao đảo', charged: 'Nhiễm điện', cold: 'Nhiễm lạnh' };
 
 export interface Who { id: number; name: string; agent: string; team: string }
-const PART: Record<string, string> = { head: 'đầu', chest: 'ngực', belly: 'bụng', arm: 'tay', leg: 'chân' };
+const PART: Record<string, string> = { head: 'đầu', neck: 'cổ', chest: 'ngực', belly: 'bụng', upper: 'cánh tay', fore: 'cẳng tay', thigh: 'đùi', shin: 'cẳng chân', foot: 'bàn chân' };
 export interface Tag { x: number; y: number; text: string; foe: boolean; hp: number | null; dim: boolean }
 
 export class Hud {
@@ -75,8 +75,10 @@ export class Hud {
   private colour(id: number) { return this.foe(id) ? 'var(--foe)' : 'var(--own)'; }
 
   show(on: boolean) { this.root.hidden = !on; }
-  agent(id: string) {
+  /** guns: a match with guns alone, where skills and grenades have no place on screen. */
+  agent(id: string, guns = false) {
     const a = AGENTS[id];
+    this.root.classList.toggle('guns', guns);
     this.root.style.setProperty('--hero', css(a.color));
     a.skills.forEach((s, i) => { this.skills[i].name.textContent = s.name; this.skills[i].name.classList.toggle('long', s.name.length > 10); this.skills[i].pic.replaceChildren(icon(s.id)); });
   }
@@ -199,7 +201,7 @@ export class Hud {
     if (!v) return;
     const name = (p: Who) => el('b', { style: `color:${this.colour(p.id)}` }, p.name);
     const own = k?.id === me || v.id === me;
-    this.feed.prepend(el('li', { class: own ? 'own' : '' }, k && k.id !== v.id && name(k), el('span', {}, k?.id === v.id ? 'tự hạ mình' : `${causeName(w)}${head ? ', trúng đầu' : ''}`), name(v)));
+    this.feed.prepend(el('li', { class: own ? 'own' : '' }, k && k.id !== v.id && name(k), el('span', {}, k?.id === v.id ? (w === 'fall' ? 'rơi từ trên cao' : 'tự hạ mình') : `${causeName(w)}${head ? ', trúng đầu' : ''}`), name(v)));
     while (this.feed.children.length > 5) this.feed.lastChild!.remove();
     const li = this.feed.firstChild as HTMLElement;
     setTimeout(() => li.remove(), 6000);
@@ -207,7 +209,7 @@ export class Hud {
   died(k: Who | null, w: string, head: boolean) {
     this.death.hidden = false;
     this.death.replaceChildren(
-      ...(!k ? [el('p', {}, 'Bạn tự hạ chính mình')] : [
+      ...(!k ? [el('p', {}, w === 'fall' ? 'Bạn rơi từ trên cao xuống' : 'Bạn tự hạ chính mình')] : [
         el('img', { src: this.faces[k.agent], alt: '', style: `background:${css(AGENTS[k.agent].color)}` }),
         el('div', {}, el('p', {}, 'Bị hạ bởi'), el('h2', { style: 'color:var(--foe)' }, k.name),
           el('p', {}, `${AGENTS[k.agent].name}, ${ROLES[AGENTS[k.agent].role].name.toLowerCase()}, dùng ${causeName(w)}${head ? ', trúng đầu' : ''}.`)),

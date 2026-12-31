@@ -3,9 +3,9 @@ import { AGENTS, CONJURED, WEAPONS } from '../core/defs';
 import { flash } from '../effects/textures';
 import { cadence } from '../characters/gait';
 import { GRIP, gripOf, holdArm, leaving } from '../characters/arms';
-import { kitOf, whenKit, type Kit } from '../characters/kit';
+import { sleevesOf, whenSleeves, type Sleeves } from '../characters/sleeves';
 import { Light, own, relight, type Probe } from '../characters/light';
-import { Mood, bodyMaterial } from '../characters/materials';
+import { Mood, armMaterial } from '../characters/materials';
 import { Rig, basis, skin } from '../characters/rig';
 import { Side } from '../characters/side';
 import { cloakAlly, posesOf, type Stances } from '../characters/soldier';
@@ -27,7 +27,7 @@ type Hold = Stances['fpIdle'];
 /** What the left hand can throw: the four skills in order, and a grenade. Each has numbers of its own in pose.json. */
 export const CASTS = ['fpC', 'fpQ', 'fpE', 'fpX', 'fpG'] as const;
 export type Cast = (typeof CASTS)[number];
-const HAND = { along: v(), back: v(), wrist: v() }, SPIN = new THREE.Euler(), FROM = new THREE.Quaternion(), FLAT = new THREE.Quaternion(), INV = new THREE.Matrix4();
+const HAND = { along: v(), back: v(), wrist: v() }, SPIN = new THREE.Euler(), FROM = new THREE.Quaternion(), FLAT = new THREE.Quaternion(), THUMB = new THREE.Quaternion(), INV = new THREE.Matrix4();
 
 export interface ViewState { ads: number; sprint: number; speed: number; ground: boolean; lookX: number; lookY: number; vy: number; slide: number; stowed?: boolean; /** The gun belongs at the left shoulder. */ left?: boolean; /** Where the player's own legs are in their steps, see Soldier.steps. Without it the gun counts steps of its own, just as quick. */ steps?: number; /** Soldier.heading: -1 going backwards. */ heading?: number; /** Going over something: how far the free hand lies on it, where, and which way is ahead and up, all as this camera sees it; busy: how far the gun makes room; out: how far it is turned away; level: how far it is turned up again, as it does not nod with the head; high: 0 for a low thing, 1 for a high one. */ vault?: { k: number; busy: number; out: number; level: number; high: number; at: THREE.Vector3; ahead: THREE.Vector3; up: THREE.Vector3 } }
 
@@ -100,8 +100,8 @@ export class ViewModel {
     if (id !== this.agent) {
       this.agent = id;
       this.undress();
-      const kit = kitOf(id);
-      if (kit) this.dress(kit); else whenKit(id).then((k) => { if (this.agent === id && !this.rig) this.dress(k); }, () => {});
+      const arms = sleevesOf(id);
+      if (arms) this.dress(arms); else whenSleeves(id).then((a) => { if (this.agent === id && !this.rig) this.dress(a); }, () => {});
       for (const g of Object.values(this.guns)) g.group.removeFromParent();
       this.guns = Object.fromEntries([...AGENTS[id].weapons, ...AGENTS[id].skills.flatMap((s) => CONJURED[s.id as keyof typeof CONJURED] ?? [])].map((w) => [w, makeGun(w)]));
       for (const g of Object.values(this.guns)) relight(g.group, this.light, this.made);
@@ -111,18 +111,19 @@ export class ViewModel {
     this.setWeapon(AGENTS[id].weapons[0]);
     this.r.d = 0;
   }
+  /** Puts on the arms the agent has now, after they were changed on a page of /dev/. */
+  redress() { const arms = sleevesOf(this.agent); if (arms) { this.undress(); this.dress(arms); } }
   private undress() {
     this.arms.clear();
     this.armMat?.dispose();
     this.rig?.skeleton.dispose();
     this.rig = this.armMat = null;
   }
-  private dress(kit: Kit) {
+  private dress(arms: Sleeves) {
     const glassy = this.skins.size > 0;
     this.cloak(false);
-    this.rig = new Rig(kit, this.arms);
-    this.mood.u.team.value.setHex(AGENTS[kit.id].color);
-    const m = skin(kit.arms, (this.armMat = bodyMaterial(kit, this.light, this.mood)), this.rig);
+    this.rig = new Rig(arms, this.arms);
+    const m = skin(arms.mesh, (this.armMat = armMaterial(arms, this.light, this.mood)), this.rig);
     m.frustumCulled = false;
     m.castShadow = true;
     this.arms.add(m);
@@ -294,7 +295,10 @@ export class ViewModel {
         if (i && s.vault && s.vault.k > 0) {
           const { k: on, at, ahead, up } = s.vault, back = INV.copy(this.hold.matrixWorld).invert(), wrist = at.clone().addScaledVector(up, 0.045).addScaledVector(ahead, -0.07);
           // Turned as a whole: fingers and back of the hand on their own would pass through each other.
-          basis(way.along, way.back, FROM).slerp(basis(ahead.clone().add(v(side * 0.3, 0, 0)).addScaledVector(up, -0.1).transformDirection(back), up.clone().transformDirection(back), FLAT), on);
+          // From palm up under the gun to palm down is close to half a turn, which could go either way round: it goes with the thumb up.
+          basis(v(0, 0.15, -1).transformDirection(back), v(side, 0.1, 0).transformDirection(back), THUMB);
+          basis(way.along, way.back, FROM).slerp(THUMB, on);
+          FROM.slerp(THUMB.slerp(basis(ahead.clone().add(v(side * 0.3, 0, 0)).addScaledVector(up, -0.1).transformDirection(back), up.clone().transformDirection(back), FLAT), on), on);
           HAND.along.set(0, 1, 0).applyQuaternion(FROM);
           HAND.back.set(0, 0, 1).applyQuaternion(FROM);
           HAND.wrist.copy(way.wrist).multiplyScalar(1 - on);

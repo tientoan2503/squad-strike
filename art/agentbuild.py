@@ -153,6 +153,8 @@ def pattern(name, rgb, per):
 # ---------------------------------------------------------------- the character
 
 class Part:
+    cast = True          # whether it darkens the parts around it when shadows are baked
+    cage = .012          # how far off the game mesh may lie from the detailed one
     def __init__(s, hi, lo, kind, bone, glow, team, uvk, weights): s.hi, s.lo, s.kind, s.bone, s.glow, s.team, s.uvk, s.weights = hi, lo, kind, bone, glow, team, uvk, weights
 
 
@@ -183,10 +185,12 @@ class Agent:
         return self.j[n] * V(s, 1, 1)
 
     # -- face
-    def morph(self, eyes=1.12, jaw=0, chin=0, nose=1.0, lips=0, cheeks=0, brow=0, ears=0, slim=0, tilt=0, lid=.05, smile=.0015, smirk=0, low=1.0, hollow=0, bridge=0):
+    def morph(self, eyes=1.12, jaw=0, chin=0, nose=1.0, lips=0, cheeks=0, brow=0, ears=0, slim=0, tilt=0, lid=.05, smile=.0015, smirk=0, low=1.0, hollow=0, bridge=0, seam=0, sculpt=None):
         """Lengths in metres. low: length of the face below the eyes, 1 for unchanged. hollow: sunken cheeks. bridge: narrower nose.
-        smirk: how much higher the left corner of the mouth sits."""
+        smirk: how much higher the left corner of the mouth sits.
+        seam: how far above the mark the lips really meet. sculpt(v, G, mark, eye): last touches by hand, moving v in place."""
         v, m = self.v, self.mark
+        for k in ('mouth', 'corner'): m[k] = m[k] + V(0, 0, seam)
         if low != 1:
             # The neck takes up the difference, so the collar stays where it is.
             top, chin_z, foot = self.eye[2], m['chin'][2] - .012, self.j['neck'][2] - .03
@@ -226,6 +230,7 @@ class Agent:
         z = v[:, 2] - m['mouth'][2] - np.clip(abs(v[:, 0]) / m['corner'][0], 0, 1.1) ** 2 * (smile + smirk * (v[:, 0] > 0))
         v[:, 2] -= z * .62 * G(m['mouth'], (.027, .03, .0075))
         v[:, 2] -= z * .86 * G(m['mouth'], (.032, .04, .0042))
+        if sculpt: sculpt(v, G, m, self.eye)
         self.v, self.eye_k = v, eyes
         self.eye_ball = self.eye_r * (1.02 + (eyes - 1) * .30)
         self.corner_up = (smile + smirk, smile)

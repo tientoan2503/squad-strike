@@ -65,6 +65,7 @@ export class Hub {
         case 'agent': room.setAgent(me, m.agent); break;
         case 'team': room.setTeam(me, m.team, now); break;
         case 'mode': if (room.host === me.id) room.setMode(m.mode); break;
+        case 'rules': if (room.host === me.id) room.setRules(m); break;
         case 'map': if (room.host === me.id) room.setMap(m.map); break;
         case 'lock': room.lock(me); break;
         case 'bot': if (room.host === me.id && room.phase !== 'pick') m.add ? room.addBot() : room.removeBot(); break;

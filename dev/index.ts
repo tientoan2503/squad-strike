@@ -2,18 +2,20 @@
 import * as THREE from 'three';
 import { MAPS } from '../shared/maps.js';
 import { kitOf, loadAgents } from '../src/characters/kit';
+import { tryArms, whenSleeves } from '../src/characters/sleeves';
 import type { Rig } from '../src/characters/rig';
 import { partDamage } from '../shared/config.js';
 import { AGENTS, F, FOE, OWN, WEAPONS } from '../src/core/defs';
 import { TRIALS, loadGuns, makeGun } from '../src/weapons/guns';
-import { loadTrials, trialName } from './trials';
+import { CAST, loadTrials, onTrial, trialName } from './trials';
 import { Soldier, stands, type Stances } from '../src/characters/soldier';
-import { rayPlayer, stanceOf } from '../shared/hit.js';
+import { bodyOf, motionOf, rayPlayer } from '../shared/hit.js';
 import { ZONES, zoner, type Zone } from './hits';
 import { dragger } from './drag';
 import { STEPS, moments } from '../shared/execute.js';
 import { Duel } from './duel';
 import { finisher } from './finish';
+import { loadGuest, type Guest } from './guests';
 import { Hurdle } from './hurdle';
 import { COLOR, hitboxes } from './shapes';
 import { CASTS, ViewModel, type Cast } from '../src/weapons/viewmodel';
@@ -23,7 +25,10 @@ import { highness } from '../src/characters/vault';
 import { FOV, SEATS, WATCHING, seat, type Seat } from '../src/match/shoulder';
 import { seatName, seater } from './camera';
 import { Look } from './look';
+import { picker } from './picker';
 import { Player, type Clip } from './player';
+import { MEOWCHANIC, roleName } from './meowchanic.js';
+import { GUESTS, ROSTER, guestOf, isGuest } from './roster';
 import { tuner } from './tune';
 import { viewer } from './viewer';
 import { STILL, faults, test, type Motion } from './twist';
@@ -73,6 +78,9 @@ const MOVES: Record<Stance, Motion & { name: string; still?: boolean; body?: Sta
 const title = (id: Stance, who: string) => { const s = AGENTS[who].skills[CASTS.indexOf(id as Cast)]; return s ? `${MOVES[id].name}: ${s.name}` : MOVES[id].name; };
 const pitch = $<HTMLInputElement>('pitch');
 let agent = q.get('agent') ?? 'loi', move = (q.get('move') ?? 'rest') as Stance, soldier: Soldier | null = null, turn = 0;
+/** Somebody who is no soldier (dev/guests.ts), in place of the figure. */
+let guest: Guest | null = null;
+const first = isGuest(agent) ? agent : '';
 if (!Object.hasOwn(AGENTS, agent)) agent = 'loi';
 if (!Object.hasOwn(MOVES, move)) move = 'rest';
 const on: Record<string, boolean> = { grid: true };
@@ -86,10 +94,11 @@ function button(box: HTMLElement, id: string, name: string, f: () => void) {
 function check(box: HTMLElement, id: string, name: string) {
   const l = document.createElement('label'), i = document.createElement('input');
   Object.assign(i, { type: 'checkbox', checked: !!on[id], onchange: () => { on[id] = i.checked; dress(); } });
+  l.dataset.id = id;
   l.append(i, name);
   box.append(l);
 }
-for (const [id, a] of Object.entries(AGENTS)) button($('agents'), id, a.name, () => choose(id));
+const people = picker($('agents'), ROSTER, (id) => choose(id));
 for (const [id, m] of Object.entries(MOVES)) button($(m.cast ? 'casts' : m.view ? 'views' : m.still ? 'stances' : 'moves'), id, m.name, () => act(id as Stance));
 /** Shoots the figure on show. The first-person views have no figure, so they go back to standing first. */
 /** One figure finishes off another. Seen from outside, standing. */
@@ -169,15 +178,22 @@ function measure() {
   $('overNote').classList.toggle('no', !hurdle.way);
   stale = true;
 }
-const tune = tuner(Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a.name])), Object.keys(MOVES) as Stance[], title);
+const tune = tuner(Object.fromEntries(Object.entries(CAST).map(([id, a]) => [id, a.name])), Object.keys(MOVES) as Stance[], title);
 /** The hit zones a stance or movement uses. */
-const zoneOf = (id: Stance) => stanceOf(MOVES[id].flags ?? 0) as Zone;
-const zone = zoner(Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a.name])));
-for (const [id, name] of Object.entries(ZONES)) button($('zones'), id, name, () => { if (zoneOf(move) !== id) act(DURING.out.find(([m]) => zoneOf(m) === id)![0]); });
-$('zoneMove').onchange = () => act($<HTMLSelectElement>('zoneMove').value as Stance);
-const grips = dragger(view, r.domElement, cam, zone, () => kind === 'hit');
+const zoneOf = (id: Stance) => (id in ZONES ? id : motionOf(MOVES[id].flags ?? 0)) as Zone;
+const zone = zoner(Object.fromEntries(Object.entries(CAST).map(([id, a]) => [id, a.name])));
+for (const [id, name] of Object.entries(ZONES)) button($('zones'), id, name, () => act(id as Stance));
+$<HTMLButtonElement>('fit').onclick = async () => {
+  if (!confirm('Đo lại hitbox của mọi nhân vật từ dáng thật? Số kéo tay ở đây sẽ bị thay, trừ chỗ và cỡ của đầu khi đứng.')) return;
+  const b = $<HTMLButtonElement>('fit'), name = b.textContent;
+  b.disabled = true;
+  b.textContent = 'Đang đo…';
+  try { await tune.remeasure(); location.reload(); } catch (e) { console.error(e); b.textContent = 'Chưa đo được'; }
+  setTimeout(() => { b.textContent = name; b.disabled = false; }, 1500);
+};
+const grips = dragger(view, r.domElement, cam, zone, () => kind === 'hit' && !guest);
 scene.add(grips.group);
-const NAMES: Record<string, string> = { head: 'Đầu', chest: 'Ngực', belly: 'Bụng', leg: 'Chân', arm: 'Tay' };
+const NAMES: Record<string, string> = { head: 'Đầu', neck: 'Cổ', chest: 'Ngực', belly: 'Bụng', upper: 'Cánh tay', fore: 'Cẳng tay', thigh: 'Đùi', shin: 'Cẳng chân', foot: 'Bàn chân' };
 for (const [id, name] of Object.entries(NAMES)) {
   const s = document.createElement('span');
   s.textContent = name;
@@ -242,7 +258,7 @@ function shoulder(id: Seat, dt: number) {
 }
 
 const look = new Look(view, $('frame'), $('zoom'), $('whole')), eyes = new ViewModel(scene.environment), player = new Player(eyes), duel = new Duel(scene);
-const finish = finisher(Object.fromEntries(Object.entries(AGENTS).map(([id, a]) => [id, a.name])), {
+const finish = finisher(Object.fromEntries(Object.entries(CAST).map(([id, a]) => [id, a.name])), {
   // Shows the moment the part being changed is over.
   moved: (step) => {
     const times = finish.times();
@@ -288,7 +304,6 @@ function act(id: Stance, from: Seat | null = null) {
   if (kind === 'hit' && !DURING.out.some(([m]) => m === id)) id = 'idle';
   move = id;
   press($('zones'), zoneOf(id));
-  $('zoneMove').replaceChildren(...DURING.out.filter(([m]) => zoneOf(m) === zoneOf(id)).map(([m, name]) => new Option(name, m, false, m === id)));
   $('struck').textContent = '';
   mark.visible = false;
   zone.show(agent, zoneOf(id));
@@ -402,9 +417,10 @@ async function save(who: string, list: string[], most: number) {
 /** Applies every switch to the soldier on show. */
 function dress() {
   grid.visible = !!on.grid;
-  boxes.group.visible = !!on.hit || kind === 'hit';
+  boxes.group.visible = !guest && (!!on.hit || kind === 'hit');
   stale = true;
-  bones.visible = !!on.bones;
+  bones.visible = !guest && !!on.bones;
+  guest?.zones?.(!!on.hit);
   const s = soldier;
   if (!s) return;
   s.lod(on.far ? 99 : 0);
@@ -416,12 +432,17 @@ function dress() {
 const tris = (o: THREE.Object3D) => { let n = 0; o.traverse((m) => { if (m instanceof THREE.Mesh) n += (m.geometry.index?.count ?? m.geometry.attributes.position.count) / 3; }); return Math.round(n).toLocaleString('vi'); };
 function count() {
   const k = kitOf(agent), a = AGENTS[agent], s = soldier;
-  if (!k || !s) return;
+  if (!k || !s || guest) return;
   const { near, far } = inside(s), size = (t: THREE.Texture) => { const i = t.image as { width: number; height: number }; return `${i.width}×${i.height}`; };
   info.textContent = `${a.name} (${agent})\nMáu ${a.hp}, tốc độ ${a.speed} m/s\nTam giác: gần ${tris(near)}, xa ${tris(far)}\nXương: ${k.bones.length}\nẢnh bề mặt: ${size(k.color)}`;
 }
 /* ---------- Test shots at the hit zones ---------- */
 
+/** What the hit zones of the figure go by. While they are being changed only the numbers under the sliders count. */
+function state(s: Soldier) {
+  const { over } = MOVES[move], f = (MOVES[move].flags ?? 0) | (lefty() ? F.LEFT : 0) | (over ? hurdle.state.f : 0), up = +pitch.value;
+  return { f, pitch: up, motion: kind === 'hit' ? zoneOf(move) : s.motion, steps: s.steps, over: over ? hurdle.state.over : s.crossing };
+}
 /** Fires from the camera through a point of the picture, by the rule the server uses, and tells whether the figure drawn there was hit as well. */
 function strike(e: PointerEvent) {
   const s = soldier, b = r.domElement.getBoundingClientRect(), ray = new THREE.Raycaster();
@@ -431,7 +452,7 @@ function strike(e: PointerEvent) {
   s.root.updateMatrixWorld(true);
   // Kept from an earlier pose otherwise.
   near.computeBoundingSphere();
-  const seen = ray.intersectObject(near, false)[0], hit = rayPlayer(origin.toArray(), direction.toArray(), { x: 0, y: 0, z: 0, yaw: turn, f: (MOVES[move].flags ?? 0) | (lefty() ? F.LEFT : 0) }, agent), w = WEAPONS[gun.value];
+  const seen = ray.intersectObject(near, false)[0], hit = rayPlayer(origin.toArray(), direction.toArray(), { x: s.root.position.x, y: s.root.position.y, z: s.root.position.z, yaw: turn, ...state(s) }, agent), w = WEAPONS[gun.value];
   const at = hit ? origin.clone().addScaledVector(direction, hit.dist) : seen?.point;
   mark.visible = !!at;
   if (at) mark.position.copy(at);
@@ -444,7 +465,7 @@ function strike(e: PointerEvent) {
 let pressed: [number, number] | null = null;
 r.domElement.addEventListener('pointerdown', (e) => { pressed = e.button ? null : [e.clientX, e.clientY]; });
 // A drag turns the camera; only a still click shoots.
-r.domElement.addEventListener('pointerup', (e) => { if (kind === 'hit' && pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5) strike(e); pressed = null; });
+r.domElement.addEventListener('pointerup', (e) => { if (kind === 'hit' && !guest && pressed && Math.hypot(e.clientX - pressed[0], e.clientY - pressed[1]) < 5) strike(e); pressed = null; });
 
 /* ---------- Broken joints ---------- */
 
@@ -456,7 +477,7 @@ async function scan(ids: string[]) {
   keys.forEach((b) => { b.disabled = true; });
   box.replaceChildren();
   try {
-    await loadAgents(ids);
+    await Promise.all([loadAgents(ids), ...ids.map(whenSleeves)]);
     for (const id of ids) for (const m of Object.keys(MOVES) as Stance[]) {
       // The same figure as in the movements.
       if (MOVES[m].body) continue;
@@ -487,13 +508,28 @@ setInterval(() => {
   $('twist').classList.toggle('bad', !!list.length);
 }, 250);
 
+/** The slimmer arms on trial, next to the pair everybody shares. */
+let lady = new URLSearchParams(location.search).get('arms') === 'f';
+$('lady').setAttribute('aria-pressed', String(lady));
+$('lady').onclick = async () => {
+  lady = !lady;
+  $('lady').setAttribute('aria-pressed', String(lady));
+  tryArms(agent, lady ? 'arms_f' : '');
+  const id = agent;
+  await whenSleeves(id);
+  if (id === agent) { eyes.redress(); act(move, third); }
+};
+
 let asked = '';
 async function choose(id: string) {
   asked = id;
-  press($('agents'), id);
+  people.show(guestOf(id) ?? id);
+  if (isGuest(id)) { await invite(id); return; }
   info.textContent = `Đang tải ${AGENTS[id].name}…`;
-  try { await loadAgents([id]); } catch (e) { console.error(e); if (asked === id) info.textContent = `Không tải được ${id}. Xem console.`; return; }
+  tryArms(id, lady ? 'arms_f' : '');
+  try { await Promise.all([loadAgents([id]), whenSleeves(id)]); } catch (e) { console.error(e); if (asked === id) info.textContent = `Không tải được ${id}. Xem console.`; return; }
   if (asked !== id) return;
+  if (guest) part();
   soldier?.dispose();
   agent = id;
   gun.value = AGENTS[id].weapons[small ? 1 : 0];
@@ -504,9 +540,68 @@ async function choose(id: string) {
   own.wear(id);
   arm();
   $<HTMLAnchorElement>('try').href = `/?try=${id}`;
+  $('try').hidden = onTrial(id);
   act(move, third);
   dress();
   standing();
+}
+/** Where the camera was before a guest came. */
+const back = { cam: cam.position.clone(), at: orbit.target.clone() };
+/** Shows somebody who only stands there to be looked at. The figure waits out of sight. */
+async function invite(id: string) {
+  const { name, forms } = GUESTS[guestOf(id)!];
+  info.textContent = `Đang tải ${name}…`;
+  let g: Guest;
+  try { g = await loadGuest(id, r); } catch (e) { console.error(e); if (asked === id) info.textContent = `Không tải được ${name}. Xem console.`; return; }
+  if (asked !== id) return;
+  if (guest) scene.remove(guest.root); else { back.cam.copy(cam.position); back.at.copy(orbit.target); }
+  player.start('loop');
+  if (soldier) { duel.hide(soldier); soldier.root.visible = false; }
+  guest = g;
+  third = null;
+  turn = 0;
+  for (const o of [own.root, hurdle.group, props, grips.group, mark]) o.visible = false;
+  document.body.classList.remove('fp', 'third', 'vaulting', 'viewing', 'hitting', 'finishing');
+  document.body.classList.add('guest');
+  document.body.classList.toggle('zoned', !!g.zones);
+  orbit.enabled = true;
+  cam.position.copy(g.from);
+  orbit.target.copy(g.at);
+  scene.add(g.root);
+  dress();
+  info.textContent = g.info;
+  $('guestName').textContent = name;
+  $('guestForms').replaceChildren();
+  for (const [f, title] of Object.entries(forms)) button($('guestForms'), f, title, () => { if (f !== asked) void choose(f); });
+  press($('guestForms'), id);
+  $('guestMoves').replaceChildren();
+  const go = (m: string) => { g.act(m); press($('guestMoves'), m); };
+  for (const [m, title] of g.moves) button($('guestMoves'), m, title, () => go(m));
+  go(g.moves[0][0]);
+  const to = $<HTMLAnchorElement>('guestPage');
+  to.hidden = !g.page;
+  if (g.page) Object.assign(to, { href: g.page.url, textContent: g.page.name });
+  history.replaceState(null, '', `?agent=${id}`);
+}
+/** The facts of the one guest there is, as the menu of the game tells them of everybody else. */
+{
+  const { role: _, line, hard, hp, pilot, speed, skills, passive, combo } = MEOWCHANIC, row = (name: string, text: string) => { const d = document.createElement('p'), b = document.createElement('b'); b.textContent = name; d.append(b, ` ${text}`); return d; };
+  $('guestRole').textContent = `${roleName} · độ khó ${hard}/3 · chưa có trong game`;
+  $('guestLine').textContent = line;
+  $('guestFacts').append(
+    row('Máu', `${MEOWCHANIC.robot} ${hp}, mèo ${pilot}`), row('Tốc độ', `${MEOWCHANIC.robot} ${speed} m/s`),
+    ...skills.map((s) => row(`${s.key} ${s.name}`, `${s.desc} Hồi ${s.cd} giây.`)),
+    row(`Nội tại: ${passive.name}`, passive.desc), row(`Combo: ${combo.name}`, combo.desc));
+}
+/** The guest leaves, and the page is again about a figure. */
+function part() {
+  scene.remove(guest!.root);
+  guest = null;
+  document.body.classList.remove('guest');
+  cam.position.copy(back.cam);
+  orbit.target.copy(back.at);
+  turn = 0;
+  show(kind);
 }
 
 /* ---------- Drawing ---------- */
@@ -584,6 +679,14 @@ function again(s: Soldier, t: number) {
 function frame() {
   const now = performance.now(), dt = Math.min(0.05, (now - last) / 1000), s = soldier, m = MOVES[move];
   last = now;
+  if (guest) {
+    if (on.spin) turn += dt * 0.6;
+    guest.root.rotation.y = turn;
+    guest.update(dt * +rate.value);
+    orbit.update();
+    r.render(scene, cam);
+    return;
+  }
   const v = AGENTS[agent].speed, flags = (m.flags ?? 0) | (on.power ? F.POWER : 0) | (on.armor ? F.ARMOR : 0) | (on.slow ? F.SLOW : 0) | (lefty() ? F.LEFT : 0);
   const pose = { vx: (m.side ?? 0) * v, vz: (m.k ?? 0) * v, pitch: +pitch.value, flags }, sight = m.view && { ...STILL, ...m.view, left: lefty() };
   const span = () => (m.over ? hurdle.length : player.length(agent, gun.value, Math.hypot(pose.vx, pose.vz), sight)), t = player.running ? dt * +rate.value : 0;
@@ -610,7 +713,7 @@ function frame() {
     s.root.rotation.y = boxes.group.rotation.y = grips.group.rotation.y = turn;
     s.relaxed += ((m.relaxed ?? 0) - s.relaxed) * (1 - Math.exp(-10 * t));
     if (m.over) hurdle.show({ soldier: s, own, eyes, head, nod: look.nod, left: lefty() }, player.at * long); else if (dueling) duel.show(s, player.at * long, turn, finish.times()); else player.body(s, t, long, pose);
-    boxes.pose(agent, flags);
+    boxes.pose(agent, state(s));
     boxes.group.position.copy(s.root.position);
     // The camera goes along with whoever falls, and back again.
     const mid = s.middle(new THREE.Vector3()).setY(0), to = player.clip === 'die' ? mid : m.over ? s.root.position.clone().setY(0) : new THREE.Vector3(), by = to.clone().sub(followed);
@@ -640,13 +743,13 @@ function frame() {
   }
   if (third) { shoulder(third, dt); return; }
   orbit.update();
-  grips.place();
+  if (soldier) grips.place(bodyOf(agent, state(soldier)));
   r.render(scene, cam);
 }
 await Promise.all([loadGuns(), loadTrials()]);
 await duel.wear('bong');
 $<HTMLSelectElement>('victim').value = 'bong';
 await choose(agent);
-if (Object.hasOwn(SEATS, q.get('cam') ?? '')) over(q.get('cam') as Seat);
+if (first) await choose(first); else if (Object.hasOwn(SEATS, q.get('cam') ?? '')) over(q.get('cam') as Seat);
 r.setAnimationLoop(frame);
-Object.assign(window, { dev: { r, scene, cam, orbit, soldier: () => soldier, eyes, player, duel, own, look, head, hurdle, frame } });
+Object.assign(window, { dev: { r, scene, cam, orbit, soldier: () => soldier, guest: () => guest, eyes, player, duel, own, look, head, hurdle, frame } });

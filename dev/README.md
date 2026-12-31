@@ -29,6 +29,18 @@ Sửa code giao diện thì trang tự cập nhật. Sửa `server/` hoặc các
   - **Chỉnh vùng trúng đạn:** chỗ nào trên người thì đạn ăn. Thanh kéo ở bên phải.
 - **Giữa:** nhân vật, dưới là thanh thời gian, tốc độ phát, ngẩng cúi.
 
+## Chọn và thêm nhân vật
+
+Bấm ô có ảnh và tên ở trên cùng để mở bảng chọn. Gõ để tìm (không cần dấu), Enter lấy người đầu tiên, phím mũi tên để đi giữa các ô, hai nút ‹ › để xem lần lượt. Chấm đỏ là nhân vật đó còn số chưa lưu.
+
+Danh sách nằm ở `dev/roster.ts`, trang Dáng và trang Skin dùng chung:
+
+- **Nhân vật trong game:** tự hiện dưới vai trò của mình, không phải khai gì thêm.
+- **Đang thử, có xương như người:** thêm một dòng vào `NEW` trong `dev/trials.ts`.
+- **Đang thử, không phải người (Meowchanic):** thêm một dòng vào `GUESTS` trong `dev/roster.ts` và cách dựng, động tác trong `dev/guests.ts`. Một nhân vật có thể có nhiều dạng (`forms`). Loại này chỉ xem, không có thanh kéo: `/dev/?agent=robot`, `/dev/?agent=meo`.
+
+Ảnh trong bảng: mở `/dev/faces.html?agent=<mã>`, bấm ảnh để lưu, bỏ vào `public/agents/<mã>_face.webp`, hoặc `dev/cast/<mã>.webp` cho loại không phải người. Chưa có ảnh thì hiện chữ cái đầu.
+
 ## Xem nhân vật
 
 Kéo chuột trái để xoay, cuộn để phóng to, kéo chuột phải để dời.
@@ -58,7 +70,7 @@ Mỗi cái có bộ số riêng, sửa cái này không đổi cái kia.
 - **Động tác:** Tiến, Lùi, Đi ngang, Chạy nhanh, Đi ngắm, Ngồi đi, Ngồi đi ngắm, Nhảy, Trượt, Vượt vật thấp, Vượt vật cao.
   Ở nhóm **Bước chân**, **Đi nhanh ← → chạy thật** kéo hết sang phải thì có lúc cả hai chân rời đất, gót hất về sau, gối đưa lên trước (`src/characters/gait.ts`). Lùi thì với mũi chân ra sau, đi ngang thì người vẫn hướng về trước, hai chân bước sang bên rồi khép lại, không bắt chéo. Mọi nhân vật đều dùng, ở Tiến, Lùi, Đi ngang và Chạy nhanh. Góc nhìn thứ nhất rung theo đúng nhịp chân này (`Soldier.steps`).
   Bốn dáng đầu là lúc đứng ở menu, phòng chờ và bục thắng; nhân vật tự đổi qua lại sau mỗi 8 tới 15 giây. Muốn một nhân vật chỉ dùng vài dáng thì tick ở mục **Dáng … dùng ở menu, phòng chờ** ngay dưới danh sách; tick là lưu luôn. Chỉ tick một dáng thì nó đứng yên dáng đó. Trong trận, người đứng yên luôn dùng **Đứng thủ**. Súng ngắn hơn 0,8 m (SMG, PDW) không chống xuống đất trong game vì tay không với tới nòng.
-- **Vượt vật thấp, Vượt vật cao:** có ở cả **Chỉnh dáng** (nhìn từ ngoài) và **Góc nhìn** (thứ nhất). Thanh **Vật cao**, **Vật dày** dưới hình đổi vật cản (`/dev/?move=vaultHigh&h=1.1&d=0.6`); đường đi lấy từ đúng luật của game (`shared/mantle.js`), nên vật quá cao hoặc quá dày thì nhân vật bị chặn lại như trong trận. Tới 0,55 m dùng số Vật thấp, từ 0,8 m dùng số Vật cao, ở giữa thì pha hai bộ; dòng chữ trên hình cho biết đang dùng bộ nào. **Nhanh ← → chậm** đổi thời gian vượt thật trong game. Giới hạn cao, dày nằm ở `MANTLE` trong `shared/config.js`.
+- **Vượt vật thấp, Vượt vật cao:** có ở cả **Chỉnh dáng** (nhìn từ ngoài) và **Góc nhìn** (thứ nhất). Thanh **Vật cao**, **Vật dày** dưới hình đổi vật cản (`/dev/?move=vaultHigh&h=1.1&d=0.6`); đường đi lấy từ đúng luật của game (`shared/mantle.js`), nên vật quá cao thì nhân vật bị chặn lại, vật quá dày thì trèo lên đứng trên mặt, như trong trận. Tới 0,55 m dùng số Vật thấp, từ 0,8 m dùng số Vật cao, ở giữa thì pha hai bộ; dòng chữ trên hình cho biết đang dùng bộ nào. **Nhanh ← → chậm** đổi thời gian vượt thật trong game. Giới hạn cao, dày nằm ở `MANTLE` trong `shared/config.js`.
 - **Góc nhìn thứ nhất:** Cầm súng, Đưa lên ngắm, Cầm súng chạy nhanh, Cầm súng trượt. Đây là tay súng của chính người chơi, dùng chung cho mọi khẩu; súng lục tự lệch đi một chút. Chấm trắng là tâm màn hình.
   **Nhìn xuống bụng, chân** và **Bụng, chân khi trượt** là thân của chính người chơi, thấy khi cúi xuống hoặc trượt. Kéo lên, xuống trong khung hình để ngẩng, cúi; ô **Khi đang** chọn chân đang đứng, chạy, ngồi hay nhảy. Dáng chân lấy từ động tác tương ứng, nên sửa **Tiến** thì chân ở đây cũng đổi.
 - **Cầm súng lục, treo súng chính:** nút ở thanh dưới hình. Bật lên thì mọi tư thế, động tác đều cầm súng lục và súng chính treo ở hông; giữ nguyên khi đổi nhân vật và sau khi lưu.
@@ -137,23 +149,26 @@ Các nút cho cả tư thế, cùng **Chép số từ chỗ khác**, nằm trong
 ### Cần biết
 
 - Tư thế và động tác là dáng người khác nhìn thấy, không ảnh hưởng tay súng của chính bạn; phần đó chỉnh ở **Góc nhìn thứ nhất**.
-- Đổi dáng không đổi vùng trúng đạn. Sửa dáng nhiều thì sang tab **Vùng trúng đạn** xem người có lệch ra ngoài không.
+- Lưu một dáng có hitbox (13 động tác và hai dáng vượt) thì trang hỏi có cập nhật hitbox theo không. **Cập nhật hitbox:** đo lại các động tác vừa sửa. **Giữ hitbox cũ:** chỉ lưu dáng. **Chưa lưu nữa:** không lưu gì.
 - Chỉ lưu được từ trình duyệt trên chính máy đang chạy dev.
 
 ## Chỉnh vùng trúng đạn
 
-Ở tab **Vùng trúng đạn**, các khung màu là chỗ đạn ăn: đầu là hình cầu; ngực, bụng, chân, tay là hình hộp.
+Ở tab **Vùng trúng đạn**, các khung màu là chỗ đạn ăn: đầu là hình cầu; cổ, ngực, bụng là hình hộp; cánh tay, cẳng tay (kể cả bàn tay), đùi, cẳng chân, bàn chân là khối thon nằm giữa hai khớp, mỗi bên một khối. Áo choàng và đồ đeo sau lưng không tính.
 
-1. Chọn nhân vật, rồi chọn **Vùng của tư thế**: đứng (dùng cho cả đi, chạy, nhảy), ngồi, hoặc trượt. Mỗi tư thế một bộ số riêng.
-2. Chọn **Xem khi đang** để xem từng động tác có lòi ra ngoài vùng không. Bấm **Dừng** để giữ nhân vật đứng im.
-3. Kéo thẳng trên nhân vật: chấm to ở giữa để dời một phần, chấm trắng ở mép để đổi kích thước (mép đối diện đứng yên). Nhìn thẳng từ trước, bên hông hoặc trên xuống thì dễ kéo nhất. Hoặc chọn phần người ở bên phải rồi kéo thanh.
+1. Chọn nhân vật, rồi chọn động tác ở **Vùng của tư thế**. Mỗi động tác trong 13 động tác có bộ số riêng, nhân vật làm luôn động tác đó.
+2. Bấm **Dừng** để giữ nhân vật đứng im, kéo thanh thời gian để xem chỗ nào lòi ra ngoài.
+3. Kéo thẳng trên nhân vật: chấm to ở giữa để dời một phần, chấm trắng ở mép để đổi kích thước (mép đối diện đứng yên), hoặc ở hai đầu khối tay chân để dời từng đầu. Dời tay chân thì cả vòng bước dời theo. Nhìn thẳng từ trước, bên hông hoặc trên xuống thì dễ kéo nhất. Hoặc chọn phần người ở bên phải rồi kéo thanh.
    Mỗi phần có vị trí và kích thước riêng, không kéo theo phần khác. Trái, phải tính theo phía của nhân vật. **Chép sang …** làm tay hoặc chân bên kia đối xứng y hệt.
 4. **Bắn thử:** bấm vào nhân vật, ngoài các chấm. Trang báo trúng phần nào, mất bao nhiêu máu theo súng đang chọn, và báo khi vùng chưa phủ tới người hoặc rộng hơn người.
 5. Lưu bằng **Chỉ [nhân vật]** hoặc **Áp dụng cho tất cả**.
 
 - Phòng tập dùng số mới ngay, vì trận do server của `npm run dev` tính. Server chạy bằng `npm run play` thì phải tắt rồi chạy lại.
 - Giữa hai phần có khe hở thì đạn lọt qua đó không trúng. Chồng lên nhau thì tính phần đạn gặp trước.
-- Vùng không chạy theo từng khớp: nó chỉ xoay theo hướng nhìn và đổi theo ba tư thế.
+- Vùng đi theo động tác, hướng chạy và ngẩng cúi, chuyển dần từ động tác này sang động tác kia như dáng người. Tay chân đi theo từng bước chân: server đếm nhịp bước, gửi cho mọi máy, nên chân đang thấy ở đâu thì đạn trúng ở đó.
+- **Đo lại tự động cho mọi nhân vật:** đo mọi động tác từ dáng thật rồi lưu. Số kéo tay bị thay, trừ chỗ và cỡ của đầu khi đứng.
+- **Lúc vượt vật cản và lúc kết liễu:** vùng chạy theo từng lúc của động tác. Số ở `shared/hitvault.json`, do máy đo, không chỉnh tay.
+- Sửa thẳng `src/pose.json` mà không qua trang này thì `npm test` báo động tác nào chưa quyết định hitbox.
 - Đạn xuyên qua khung tay vào ngực, bụng, chân hoặc đầu thì tính phần phía sau, không tính tay.
 - Vùng rộng hơn thì nhân vật đó dễ trúng đạn hơn. Cho số riêng từng con là đổi cân bằng game.
 - Mỗi phần mất bao nhiêu máu nằm ở `PARTS` trong `shared/config.js`; đầu nhân theo số `head` của từng súng.
@@ -172,6 +187,17 @@ Mở `http://localhost:5173/dev/skins.html`, hoặc bấm **Skin** ở góc trê
 Muốn vẽ bằng phần mềm khác: bấm **Tải ảnh về** để lấy ảnh đang xem, **Tải khung UV** để biết mảng nào nằm ở đâu, vẽ xong thì **Thay ảnh…**.
 
 Skin chỉ đổi ảnh màu. Model, độ sần bề mặt và ảnh đại diện trong menu giữ nguyên. Mỗi nhân vật dùng một skin cho mọi người chơi; người chơi chưa tự chọn skin trong game được.
+
+### Tay ở góc nhìn thứ nhất
+
+Mọi nhân vật dùng chung một đôi tay (`public/agents/arms.json`). Khác nhau chỉ ở một ảnh skin: `public/agents/<mã nhân vật>_arm.webp`. Súng mới chỉ cần khớp với đôi tay này một lần. Đổi màu skin ở trang này thì tay đổi theo khi lưu.
+
+Skin tay cho nhân vật mới, chọn một trong hai cách:
+
+- **Khai màu:** thêm một dòng vào `LOOKS` trong `art/arms.py` (màu ống tay theo từng đoạn, vòng, găng, cổ găng), rồi chạy `python art/arms.py <mã>`. Vị trí trên tay: 0 là vai, 1 là khuỷu, 2 là cổ tay.
+- **Tự vẽ:** vẽ đè lên khung `art/arms_guide.png`, lưu ảnh vuông 1024 thành `<mã>_arm.webp`. Chỗ trong suốt một nửa là da trần, chỗ đặc là vải. Chạy lại `python art/arms.py` không kèm mã sẽ vẽ lại mọi nhân vật có trong `LOOKS`, đè lên ảnh tự vẽ của họ.
+
+Hai tay là ảnh gương của nhau, dùng chung một ảnh. Sửa hình dạng tay ở `art/arms.mjs`, rồi chạy `node art/arms.mjs`.
 
 Ảnh nằm ở `public/agents/skins/`, tên và skin đang dùng nằm ở `src/skins.json`. Khi commit phải kèm cả hai.
 
@@ -192,10 +218,21 @@ Bấm vào một dòng để mở đúng chỗ đó ở tab **Chỉnh dáng** ho
 | Tham số | Giá trị |
 | --- | --- |
 | `try` | `loi`, `bong`, `cuvo`, `ung`, `voithep`, `role`, `hoaho`, `suong`, `sen`, `cong` |
-| `map` | `dunes`, `toscana`, `toscana_blocks` (mặc định), `medina`, `lagoon`, `cloister`, `rift` |
+| `map` | `dunes`, `toscana`, `toscana_blocks` (mặc định), `medina`, `lagoon`, `cloister`, `rift`, `yard` (Sân Thử) |
 | `bots` | 0 đến 11, mặc định 3 |
+| `mode` | `guns` để vào chế độ Đấu súng, mặc định là Đấu đội |
 
 Ví dụ: `/?try=sen&map=medina&bots=5`. Không ghi `map` thì vào Toscana khối (`toscana_blocks`).
+
+### Trường bắn trong Sân Thử
+
+`/?try=loi&map=yard&range` vào thẳng vạch bắn; bỏ `range` thì bấm F7. Bảng "Trường bắn" chỉ hiện ở map `yard`.
+
+- **Nhân vật, súng:** đổi ngay tại chỗ, súng nào cũng cầm được. Chọn Meowchanic thì sang trang của robot, có cùng dãy bia.
+- **9 bia** cách vạch 5, 10, 15, 20, 25, 30, 40, 50, 60 m, mỗi bia 9 vòng, mỗi vòng 5 cm, tâm 9 điểm.
+- **Bảng tính:** độ toả tâm lúc này và bề rộng của nó ở bia vừa bắn, bề rộng cụm đạn, dame thân và đầu ở từng khoảng cách, số phát và thời gian để hạ 150 máu. F8 xoá điểm.
+
+Vị trí bia và cách tính ở `dev/targets.js`, hình và bảng ở `dev/range.ts`. Bia chỉ có trong trang dev, không nằm trong map.
 
 ### Bảng debug
 
@@ -228,14 +265,19 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 | `src/characters/fall.ts` | Động tác trúng đạn, lăn ra chết. Lực đạn, ma sát ở đầu file (`JOLT`, `BRAKE`). Tư thế theo giây nằm ở `crumple` và các bảng sau nó: `TRIP`, `PRONE` (tiến), `SIT` (lùi), `LURCH` (ngang), `GLIDE` (trượt), `FLY` (trên không), `LOW` (ngồi) |
 | `src/characters/execute.ts` | Động tác kết liễu của cả hai người. Mốc của động tác gốc là `STRUCK`, `FREE`, `DONE`; tư thế theo giây ở `STANCE`; hướng tay ở `ELBOW`, `RAISED`, `STAB`; chỗ súng treo trước ngực ở `HUNG`. Con dao ở `src/weapons/knife.ts`. |
 | `src/weapons/viewmodel.ts` | Tay súng góc nhìn thứ nhất |
+| `src/characters/sleeves.ts` | Tải đôi tay chung và ảnh skin tay |
+| `art/arms.mjs`, `art/arms.py` | Dựng đôi tay chung; vẽ skin tay |
 | `dev/pose-first.json` | Số gốc, dùng cho nút về số gốc |
 | `dev/tune.ts` | Thanh trượt, khoảng kéo và tên của từng số |
 | `shared/hitbox.json` | Số của vùng trúng đạn: `all` là số chung, `own` là số riêng |
 | `shared/hit.js` | Tính viên đạn trúng phần nào; server và máy người chơi dùng chung |
+| `shared/hitvault.json` | Vùng trúng đạn lúc vượt vật cản và kết liễu, chỗ của từng khớp tay chân theo bước chân (cm), và dấu của dáng mà từng vùng thuộc về |
+| `shared/gait.js` | Nhịp bước chân, dùng chung cho server và hình |
+| `dev/fit.ts`, `dev/posesum.js` | Đo vùng trúng đạn từ dáng thật; dấu để biết dáng đã đổi |
 | `dev/hits.ts`, `dev/hitrange.js` | Thanh kéo vùng trúng đạn; khoảng kéo và kiểm tra số |
 | `dev/drag.ts` | Các chấm kéo thả trên vùng trúng đạn |
 | `dev/hit-first.json` | Số gốc của vùng trúng đạn |
-| `dev/savehit.mjs` | Kiểm tra số, ghi `shared/hitbox.json` |
+| `dev/savehit.mjs` | Kiểm tra số, ghi `shared/hitbox.json` và `shared/hitvault.json` |
 | `dev/index.ts`, `dev/index.html` | Trang xem nhân vật |
 | `dev/skins.ts`, `dev/skins.html` | Trang đổi skin |
 | `dev/recolor.ts` | Đổi màu mà giữ nếp gấp, bóng đổ |
@@ -257,7 +299,7 @@ Ai cùng mạng LAN mở trang dev cũng dùng được các lệnh này, nên �
 | `dev/start.mjs` | Lệnh `npm run dev` |
 | `server/debug.js` | Lệnh debug phía server |
 
-Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src/stands.json`; vùng trúng đạn thì `shared/hitbox.json`.
+Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src/stands.json`; vùng trúng đạn thì `shared/hitbox.json` và `shared/hitvault.json`.
 
 ### Thêm một chỉ số
 
@@ -274,3 +316,71 @@ Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src
 | Báo "Chỉ lưu được từ máy đang chạy dev" | Mở trang bằng `localhost` trên máy đang chạy dev, không dùng địa chỉ LAN |
 | Báo "Số không hợp lệ" | Trang đang mở là bản cũ. Tải lại trang |
 | Không thấy bảng debug | Kiểm tra đang ở cổng của `npm run dev` (5173), không phải 8080 |
+
+## Nhân vật thử
+
+"Số 7" (nhóm "Đang thử") chỉ có ở `/dev/`, khai báo trong `dev/trials.ts`, chưa chọn được trong game. Thân và mặt lấy từ Universal Base Characters của Quaternius (CC0, https://quaternius.com); tóc, áo, quần, giày dựng trong `art/agentseven.py`. Muốn dựng lại thì tải gói miễn phí, rồi đặt `SEVEN_BODY` trỏ tới `Male.glb`.
+
+## Tay nữ (thử)
+
+Ở tab "Góc nhìn", nút "Tay nữ (thử)" đổi đôi tay chung sang đôi thon hơn (`public/agents/arms_f.json`, dựng cùng lúc với đôi chung bằng `node art/arms.mjs`). Hai đôi chung xương, chung ảnh và chung chỗ nắm súng. Trong game mọi người vẫn dùng đôi chung.
+
+## Meowchanic và robot Tuna Can (thử)
+
+Một nhân vật ở nhóm "Đang thử" như Số 7: có tên, vai trò, máu, bốn chiêu, nội tại, combo trong `dev/meowchanic.js`, nhưng game không thấy nên chưa chọn được. Tên, câu nói và mô tả chiêu sửa ở file đó; số của chiêu ở `dev/robotkit.js`.
+
+Thử trong map test Sân Thử: `/?try=robot`, hoặc bấm "Vào map test" khi đang xem hai nhân vật này ở `/dev/`. Chưa có gì trong game: chạy trên máy mình, không qua server, nên không có người chơi khác. Có ba bia người đi qua lại để thử, máu bằng đúng nhân vật thật; nút "Bia bắn trả" cho họ bắn robot.
+
+- Bấm vào hình để lái: W A S D đi, giữ chuột trái bắn minigun, giữ chuột phải zoom, G bắn rocket (nạp 6 giây một quả). Esc để thả chuột.
+- Ngồi trong robot thì chuột chậm và nặng: chuột chỉ kéo vòng vàng nhỏ, robot lấy đà rồi quay theo, tối đa 110 độ mỗi giây (thanh "Xoay" để chỉnh). Nhảy ra ngoài thì chuột về bình thường.
+- Bảng "Hai tay súng" bên phải: kéo để đặt hai tay gần xa, cao thấp, chụm hay tách, to nhỏ; hai tay đối xứng nhau. "Lưu" ghi vào `dev/robot.json`.
+- Space để nhảy, cao 0,85 m (người thường 1,2 m). Vừa đi vừa nhảy vào tường thì trèo qua: tường cao tới 1,2 m (người thường 1,5 m), chậm hơn người 1,7 lần. Chân trái đạp lên tường trước, hai ống sau lưng phụt lửa; súng chếch lên lúc trèo nên đạn cũng chếch theo.
+- Rơi: người thường không mất máu tới 3 m, sau đó mỗi mét mất 12; robot mất từ 2,5 m (9 giáp), sau đó mỗi mét 18, tức gấp 1,5. Mức của người thường là `FALL` trong `shared/config.js`, dùng chung với game; số của robot nằm trong `dev/robotmove.js`.
+- Thử vượt ở dãy tường ghi sẵn độ cao và độ dày của Sân Thử. "Thả rơi" ở bảng bên phải thả robot từ độ cao đã chọn.
+- Cần xanh nghiêng theo W A S D, cần đỏ nghiêng theo chuột và nhún xuống khi bấm chuột.
+- Hai đồng hồ hiện nhiệt và giáp bằng % ở giữa mặt; kim gắn lò xo nên rơi từ trên cao xuống thì văng rồi rung một lúc (`swing`, `jolt` trong `dev/robot.ts`).
+- V hoặc nút "Nhìn từ ngoài": xem robot từ sau vai. Khi chưa giữ chuột thì kéo để xoay quanh, lăn để xa gần, bấm một cái để lái. Tâm ngắm nằm đúng chỗ đạn sẽ trúng.
+- Vai, hai tay và nòng súng va chạm với tường riêng, rộng hơn chân: bảng `POSTS` trong `dev/robotmove.js`. Chúng chỉ tính từ 1,22 m trở lên để robot vẫn áp sát được tường thấp mà trèo. Chỗ hẹp quá thì robot không xoay được mà đứng nguyên.
+- Chín đèn sau bệ rocket sáng dần khi đang nạp; đủ chín đèn là bắn được.
+- Tiếng robot: `dev/robotsound.ts`, 22 bản thu trong `dev/robot_sfx/`, chỉ trang này dùng; bước chân là hai tiếng tiếp đất có sẵn của game phát chậm lại. Ngồi trong khoang thì mọi thứ nhỏ và nghẹt hơn, trừ tiếng báo: bảng `SEAT` (trong) và `OPEN` (ngoài). Bảng `CUTS` ghi mỗi tiếng lấy đoạn nào và to bao nhiêu (`loud`), `LOOPS` là tiếng kéo dài. Tiếng bắt đầu sau lần bấm chuột hoặc phím đầu tiên, chỉnh to nhỏ ở thanh "Tiếng". Tất cả từ freesound.org, đều CC0; số là mã ở `freesound.org/s/<mã>`: SamsterBirdies (burst 560508), pgi (fire 98331, step 211957), Taylor_Pro_Sounds (motor 210333), Qvantor (overheat 881270, hum 883854, shatter 886832), Jarusca (rocket 521377), Alxy (lock 189327), JoontheFloof (servo2 740245), nuckan (hydraulic 212941), brunoboselli (steam 457294), LilMati (shield 702771), Roxis_Boy (chain 401622), JeffPearson (clang 850040), kev_durr (sparks 396470), midimagician (flames 249418), deleted_user_3656686 (glass 418194), buzzsaw08 (alarm 532946), PatrickLieberkind (down 207321), craigsmith (blast 438522), xkeril (debris 703247).
+- Đạn minigun tản quanh tâm; vòng nét đứt giữa màn hình là vùng tản. Cách 20 m lệch tối đa: đứng yên 28 cm, ngắm 18 cm, trụ chân 6 cm; đang đi thì rộng dần tới 2,2 lần (62 cm), vừa đi vừa ngắm 31 cm, nhảy lên cũng rộng như đi hết tốc độ. Giữ Shift thì robot trụ chân (0,35 giây): đạn gọn nhất, bắn 60 viên mới quá nhiệt, ít giật, nhưng không đi hay nhảy được và xoay chậm một nửa. Nhả ra 0,5 giây mới đi lại được. Số ở `GUN` trong `dev/minigun.js` và `BRACE` trong `dev/robotmove.js`.
+- Đang ngắm thì robot đi chậm còn 60%, bằng mức chậm của người thường khi ngắm.
+- Minigun không hết đạn. Nòng quay đủ 1 giây mới bắn, nhả ra thì 2 giây mới dừng hẳn; bấm lại lúc nòng còn quay thì tăng tiếp từ tốc độ đang có. Hai vạch bên tâm ngắm cho biết tốc độ. Giữ chuột phải ngắm thì nòng tự quay sẵn, chưa bắn và không sinh nhiệt; đủ tốc độ thì bấm chuột trái là bắn ngay.
+- Bắn liền 40 viên thì quá nhiệt, minigun khoá 5 giây, rocket vẫn bắn được. Nhiệt từ 50 thì đạn đổi từ vàng sang đỏ. Các số nằm trong `dev/minigun.js`.
+- Bốn chiêu, bảng điện tử giữa khoang cho biết còn bao lâu (nhìn từ ngoài thì là các ô ở góc phải dưới): C **Bộc Phá** (nổ hơi nén quanh robot trong 7 m: 50 sát thương ở gần, yếu dần ra rìa, hất địch văng ra, bớt 50 nhiệt, không gỡ được khoá quá nhiệt), Q **Thành Lũy** (5 giây, đỡ 250 sát thương từ phía trước), E **Đoạt Hồn** (kéo địch lại và làm chậm), X **Hỏa Vũ** (tám quả rơi thành hàng, để lại lửa). Các số nằm trong `dev/robotkit.js`.
+- Kính cường lực ám màu nên nhìn ra hơi tối hơn ngoài trời. Mỗi viên trúng để lại một vết nhỏ; giáp xuống 80, 60, 40, 20 thì thêm một mảng nứt lớn ở chỗ vừa trúng, từ mức 20 kính thủng, hết giáp thì thủng to. Gần tâm ngắm vết nứt mờ đi để còn bắn được.
+- Nhìn từ ngoài cũng thấy robot hỏng dần theo đúng các mức đó: 80 cháy sém và toé lửa, 60 thêm tia điện, đèn chập chờn và khói, 40 bắt lửa ở lưng, 20 cháy nhiều chỗ và khói đen, hết giáp thì cháy khắp thân, lửa lớn dần tới lúc nổ. Viên nào trúng thì toé lửa và để lại vết sém ở phía bị bắn.
+- Màn hình giữa khoang nứt từ mức giáp 60, thêm một vết ở mỗi mức sau, và lâu lâu chập chờn: trung bình 6 giây một lần ở mức 60, 3 giây ở 40, 1,4 giây ở 20, 0,7 giây khi sắp nổ (`FAULT` trong `dev/robotkit.js`).
+- Kính ngoài trong suốt, thấy phi công, ghế và hai cần (`cockpit()` trong `art/mech.py`, phi công trong `dev/robotseat.ts`). Kính nứt đúng chỗ như nhìn từ trong.
+- Nhảy ra rồi thì cầm cờ lê, giữ chuột trái để đập: 120 sát thương mỗi phát (khoảng 80% máu người chơi, ai cũng gục ở phát thứ hai), mỗi 0,55 giây, với tới 2,4 m. Mèo cao 0,8 m, mắt ở 0,6 m, chạy nhanh hơn mức trung bình của người 15%, giữ Shift thì nhanh thêm như người. Chạy tới thì lao người, hai tay ném ra sau, chân cuốn khói. Tay góc nhìn thứ nhất là đôi tay chung, skin `meo`.
+- Hitbox của mèo: `ZONES` trong `dev/cathit.js`, đủ các phần như người, gắn vào xương nên động tác nào cũng đi theo. Bật ô "Vùng trúng đạn" ở `/dev/?agent=meo`, hoặc nút "Hiện hitbox mèo" trong map test. Mèo có 100 máu; bật "Bia bắn trả" để thử. Robot chưa có hitbox theo từng phần.
+- Giáp dưới 35 thì khoang bốc khói, toé lửa, nháy đỏ. Còn 5% giáp trở xuống thì có tiếng bíp và chữ THOÁT NGAY, bấm F là nhảy ra được. Hết giáp thì 2 giây sau nổ; không bấm F thì lúc nổ mèo cũng tự văng ra. Vào trận và mỗi lần sống lại đều bắt đầu trong robot; nút "Mèo đi bộ" để thử thẳng con mèo. Phải đập chết một địch bằng cờ lê thì mới bấm R gọi được robot mới; địch chết vì vụ nổ không tính. Robot rơi từ trên trời xuống đón mèo trong 0,9 giây; trong lúc đó mèo và robot không bị thương, địch ở dưới ăn tới 60 sát thương và bị hất ra. Vướng mái thì robot rơi ở chỗ trống gần nhất trong 2,5 m, không có thì báo. Số ở `CALL` trong `dev/robotkit.js`, tìm chỗ rơi là `dropSpot` trong `dev/robotmove.js`. Mèo gục thì R là chơi lại, trong robot mới. Hai mức này là `OUT` và `FUSE` trong `dev/robot.ts`.
+- Thanh "Giáp", "Nhiệt" và hai nút "Giáp thấp", "Sắp nổ" để xem nhanh từng cảnh.
+
+| File | Việc |
+|---|---|
+| `art/robot.py` | Dựng khoang lái: `blender -b --factory-startup -P art/robot.py`, ghi `robo_pit` và cờ lê `robo_wrench` vào `dev/guns_new/`. Hai tay nhìn từ trong là tay của robot bên ngoài (`art/mech.py`) |
+| `art/mech.py` | Tách khớp và sơn lại robot nhìn từ ngoài: `blender -b --factory-startup -P art/mech.py -- <le_epic_mech.glb>`, ghi `mech_*` vào `dev/guns_new/` |
+| `dev/robot.ts`, `dev/robot.html` | Trang thử: chuyển động, nhiệt, giáp, bảng số |
+| `dev/robotbody.ts` | Robot nhìn từ ngoài: chân bám đất khi bước, thân xoay trên hông, tay súng |
+| `dev/minigun.js` | Luật bắn của minigun: lấy đà, ngừng, quá nhiệt; test ở `test/minigun.test.js` |
+| `dev/robotmove.js` | Số và luật nhảy, vượt tường, rơi; test ở `test/robotmove.test.js` |
+| `dev/ledfonts.html` | Bảng mẫu font LED cho HUD robot (cần mạng); đang dùng mẫu 5, Tektur, cài trong gói `@fontsource/tektur` |
+| `dev/robotkit.js` | Số và luật của bốn chiêu, cờ lê, các mức nứt kính; test ở `test/robotkit.test.js` |
+| `dev/robotskills.ts` | Hình của bốn chiêu |
+| `dev/robotglass.ts` | Kính cường lực: vết nứt, lỗ thủng, mảnh rơi |
+| `dev/robotharm.ts` | Hư hỏng nhìn từ ngoài: chỗ vỡ (`PLAN`), tia lửa, tia điện, khói, lửa; độ dày theo từng mức là `HARM` trong `dev/robotkit.js` |
+| `dev/pilot.ts` | Phi công sau khi nhảy ra, góc nhìn thứ nhất: tay và cờ lê |
+| `dev/robotwalk.ts` | Mèo đi bộ nhìn từ ngoài: đi, chạy lủi, nhảy, phang cờ lê |
+| `dev/cathit.js` | Hitbox của mèo; test ở `test/cathit.test.js` |
+| `dev/puffs.ts` | Khói hoạt hình |
+| `dev/robotseat.ts`, `dev/robotcat.ts` | Con mèo phi công ngồi trong khoang; hình ở `dev/cat/`, dựng bằng `art/cat.py` |
+| `dev/dummies.ts` | Ba bia người |
+| `dev/robotrange.js`, `dev/saverobot.mjs` | Khoảng kéo và số gốc của hai tay; kiểm tra và ghi `dev/robot.json` |
+| `dev/motes.ts` | Đốm sáng và khói |
+
+Phi công được dựng từ "Cat with jet pack" (https://sketchfab.com/3d-models/cat-with-jet-pack-9afc8fd58c0d4f7d827f2007d6ac1e80) của Muru, giấy phép CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), theo tranh của Su Jian (https://www.artstation.com/artwork/Dxyyg9). Đã sửa: bỏ ba lô bay, đao, huy hiệu bát quái; cắt ngắn tai, nối dài tay; thêm ria, lông mày, bánh răng; sơn lại toàn bộ. Phải giữ dòng ghi tên này khi dùng. File gốc không nằm trong repo; tải bản GLB 4k ở trang trên rồi chạy `python art/cat.py <file.glb>`.
+
+Robot nhìn từ ngoài là "Le Epic Mech" (https://sketchfab.com/3d-models/le-epic-mech-18feb3c805c44b98bfa62a9a00886ece) của Jungle Jim, giấy phép CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), đã lật trái phải, tách khớp và sơn lại. Phải giữ dòng ghi tên này khi dùng. File gốc không nằm trong repo; tải bản GLB 4k ở trang trên nếu muốn dựng lại.
+
+Trong console, `pose({ yaw, pitch, armour, heat, fire: 'l' | 'r' | 'lr', walk: 1 }, giây)` vẽ một khoảnh khắc, `play()` để chạy tiếp.

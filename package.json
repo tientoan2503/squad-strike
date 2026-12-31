@@ -16,6 +16,7 @@
   "dependencies": {
     "@fontsource/be-vietnam-pro": "^5.3.1",
     "@fontsource/big-shoulders-display": "^5.3.1",
+    "@fontsource/tektur": "^6.0.2",
     "three": "^0.188.0",
     "ws": "^8.23.4"
   },

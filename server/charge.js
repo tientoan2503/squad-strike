@@ -9,9 +9,9 @@ export const charged = (p) => p.ult >= ULT.full;
 
 /** Tells p about steps of two percent only; the scoreboard shows everyone who is ready. */
 export function charge(room, p, amount) {
+  if (room.guns) return;
   const was = charged(p);
   p.ult = Math.max(0, Math.min(ULT.full, p.ult + amount));
-  if (charged(p) !== was) room.pushBoard();
   if (charged(p) !== was || amount < 0 || p.ult - p.ultSent >= 2) { p.ultSent = p.ult; room.send(p, { t: 'ult', v: Math.floor(p.ult) }); }
 }
 export function rewarded(room, by) {

@@ -40,6 +40,8 @@ interface Script {
   up: number; roll: number;
   /** How far it is pushed out in front, in metres, for a magazine near the shoulder that would stay out of the picture. */
   out?: number;
+  /** How far a figure lowers it from the shoulder, in metres, for a magazine on top: the arm would have to reach over its own shoulder. */
+  low?: number;
 }
 const RIFLE: Script = { mag: [0.1, 0.19, 0.35, 0.43, 0.6, 0.68], pull: V(0, -0.15, -0.01), tip: 0.3, hold: V(0, -0.1, -0.02), way: MAG, up: 0.3, roll: -0.5, bolt: { hand: 1, at: V(-0.044, 0.078, -0.03), way: KNOB, far: 0.06, t: [0.79, 0.865, 0.885, 0.905] } };
 const PISTOL: Script = { ...RIFLE, mag: [0.07, 0.1, 0.27, 0.35, 0.56, 0.65], pull: V(0, -0.13, 0.03), tip: 0, hold: V(0, -0.06, 0.03), drops: true, up: 0.36, roll: -0.42, bolt: { hand: 1, at: V(0, 0.088, 0.03), way: SLIDE, far: 0.036, t: [0.78, 0.86, 0.88, 0.9] } };
@@ -55,7 +57,7 @@ const SCRIPTS: Record<string, Script> = {
   // The right hand lets go of the grip to work these two.
   sniper: { ...RIFLE, mag: [0.09, 0.16, 0.29, 0.35, 0.49, 0.55], pull: V(0, -0.13, 0), tip: 0.12, hold: V(0, -0.05, 0), roll: -0.42, bolt: { hand: 0, at: V(0.074, 0.048, 0.03), way: RIGHT, far: 0.085, t: [0.66, 0.79, 0.81, 0.91], turns: true } },
   lmg: { ...RIFLE, mag: [0.1, 0.18, 0.34, 0.43, 0.6, 0.67], pull: V(0, -0.17, 0), tip: 0.15, hold: V(0, -0.08, 0), up: 0.22, roll: -0.36, bolt: { hand: 0, at: V(0.06, 0.053, 0.02), way: RIGHT, far: 0.06, t: [0.78, 0.86, 0.88, 0.905] } },
-  pdw: { ...RIFLE, pull: V(-0.03, 0.06, -0.02), tip: -0.2, hold: V(-0.012, 0.012, -0.06), way: TOP, up: 0.12, roll: 0.22, bolt: { ...RIFLE.bolt, at: V(-0.034, 0.087, -0.1) } },
+  pdw: { ...RIFLE, pull: V(-0.03, 0.06, -0.02), tip: -0.2, hold: V(-0.012, 0.012, -0.06), way: TOP, up: 0.12, roll: 0.22, low: 0.13, bolt: { ...RIFLE.bolt, at: V(-0.034, 0.087, -0.1) } },
   pistol: PISTOL,
   mpistol: { ...PISTOL, hold: V(0, -0.11, 0.024), bolt: { ...PISTOL.bolt, at: V(0, 0.11, -0.04) } },
   // The cylinder comes out to the left; at the end the hand cocks the hammer.
@@ -75,12 +77,12 @@ export function clicks(weapon: string): { u: number; f: number }[] {
 
 /** How the gun itself is moved during a reload: busy 0..1, high: how far it is lifted into view, 0..1, muzzle up and rolled to the left in radians, and short knocks, up and back, 0..1. */
 export function lean(weapon: string, u: number) {
-  const { mag, bolt, up, roll, shells, out = 0 } = of(weapon), knock = (t: number, w: number) => (u > t - w * 0.35 && u < t + w ? Math.sin(((u - t + w * 0.35) / (w * 1.35)) * Math.PI) : 0);
+  const { mag, bolt, up, roll, shells, out = 0, low = 0 } = of(weapon), knock = (t: number, w: number) => (u > t - w * 0.35 && u < t + w ? Math.sin(((u - t + w * 0.35) / (w * 1.35)) * Math.PI) : 0);
   const busy = ease(u, 0, 0.1) - ease(u, 0.91, 1), work = ease(u, mag[5], bolt.t[0]);
   let hit = shells ? 0 : knock(mag[5], 0.05) - 0.5 * knock(mag[0] + 0.02, 0.05);
   if (shells) for (const c of clicks(weapon).slice(0, shells)) hit += 0.35 * knock(c.u, 0.035);
   // Level again for the action, and a jolt when it closes.
-  return { busy, high: busy * (1 - 0.7 * work), out: busy * out * (1 - work), up: busy * up * (1 - 0.45 * work), roll: busy * roll * (1 - (bolt.hand ? 0.35 : 0.75) * work), hit, back: ease(u, bolt.t[0], bolt.t[1]) - ease(u, bolt.t[2], bolt.t[3]), shut: knock(bolt.t[3], 0.035) };
+  return { busy, high: busy * (1 - 0.7 * work), out: busy * out * (1 - work), low: busy * low, up: busy * up * (1 - 0.45 * work), roll: busy * roll * (1 - (bolt.hand ? 0.35 : 0.75) * work), hit, back: ease(u, bolt.t[0], bolt.t[1]) - ease(u, bolt.t[2], bolt.t[3]), shut: knock(bolt.t[3], 0.035) };
 }
 
 /** Where a hand is: the point it holds, in the gun's frame, and how. */

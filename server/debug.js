@@ -1,5 +1,6 @@
 // Test commands for the dev server (npm run dev). The normal server never loads this file, so players cannot use them.
 import { AGENTS, F, ULT, WEAPONS, nadeCount } from '../shared/config.js';
+import { STAND } from '../dev/targets.js';
 import { charge } from './charge.js';
 import { execute } from './execute.js';
 
@@ -20,10 +21,23 @@ export function command(room, p, m, now) {
     case 'agent':
       if (!Object.hasOwn(AGENTS, m.agent)) return;
       p.next = m.agent;
+      delete p.cheat.arms;
       room.spawn(p, now, p.alive ? { x: p.x, y: p.y, z: p.z } : null);
       p.ultSent = -1; // changing agent halves the charge on the player's screen; make sure the next value reaches it
       room.cast({ t: 'pu', p: room.info(p) });
       break;
+    case 'gun':
+      // Another main gun in the same hands; none: their own again
+      if (m.gun && !Object.hasOwn(WEAPONS, m.gun)) return;
+      if (m.gun) p.cheat.arms = [m.gun, AGENTS[p.agent].weapons[1]]; else delete p.cheat.arms;
+      room.spawn(p, now, p.alive ? { x: p.x, y: p.y, z: p.z } : null);
+      break;
+    case 'stand': {
+      if (room.map !== 'yard') return;
+      const [x, y, z] = STAND.at;
+      if (p.alive) room.place(p, STAND.at, now); else room.spawn(p, now, { x, y, z });
+      break;
+    }
     case 'front': case 'backs':
       if (!p.alive) return;
       bots.forEach((b, i) => {
@@ -45,7 +59,7 @@ export function command(room, p, m, now) {
       execute(room, b, p.id, now, now);
       break;
     }
-    case 'kill': for (const b of bots) if (b.alive) room.kill(b, p, AGENTS[p.agent].weapons[0], false, now); break;
+    case 'kill': for (const b of bots) if (b.alive) room.kill(b, p, room.arms(p)[0], false, now); break;
   }
 }
 
@@ -53,7 +67,7 @@ export function command(room, p, m, now) {
 export function tend(room) {
   for (const p of room.players.values()) {
     if (!p.alive) continue;
-    if (p.cheat.ammo) { p.ammo = AGENTS[p.agent].weapons.map((w) => WEAPONS[w].mag); p.nades = nadeCount(p.agent); }
+    if (p.cheat.ammo) { p.ammo = room.arms(p).map((w) => WEAPONS[w].mag); p.nades = nadeCount(p.agent); }
     if (p.cheat.cd) { p.ready = [0, 0, 0, 0]; charge(room, p, ULT.full); }
   }
 }

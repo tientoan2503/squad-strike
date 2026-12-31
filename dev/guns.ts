@@ -4,7 +4,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { WEAPONS } from '../src/core/defs';
 import { loadGuns, makeGun } from '../src/weapons/guns';
 import { loadTrials } from './trials';
-import { loadAgents } from '../src/characters/kit';
+import { whenSleeves } from '../src/characters/sleeves';
 import { Light, relight } from '../src/characters/light';
 import { ViewModel } from '../src/weapons/viewmodel';
 
@@ -15,7 +15,7 @@ r.toneMapping = THREE.ACESFilmicToneMapping;
 r.setSize(W * cols, H * rows);
 document.body.append(r.domElement);
 const env = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment()).texture;
-await Promise.all([loadGuns(), loadTrials(ids), mode === 'views' ? null : loadAgents([agent])]);
+await Promise.all([loadGuns(), loadTrials(ids), mode === 'views' ? null : whenSleeves(agent)]);
 r.setScissorTest(true);
 const show = (n: number, s: THREE.Scene, c: THREE.PerspectiveCamera) => {
   const x = (n % cols) * W, y = H * (rows - 1 - Math.floor(n / cols));

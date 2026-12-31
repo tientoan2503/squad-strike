@@ -13,6 +13,8 @@ import { leaves, letters } from '../effects/textures';
 export interface MapInfo {
   id: string; name: string; desc: string; size: string; half: { x: number; z: number };
   light: { sun: { dir: number[]; color: number; power: number }; sky: { horizon: number[]; mid: number[]; top: number[]; glow: number[]; clouds: number; stars: number; ambient: number }; fog: { color: number; near: number; far: number }; exposure: number; gain: number };
+  /** Only for trying things: not among the maps to choose from. */
+  test?: boolean;
   objects?: Placed[];
   water?: { r: number[]; y: number };
   shot: { from: number[]; to: number[]; fov: number };

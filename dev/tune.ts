@@ -1,6 +1,7 @@
 // Sliders for src/pose.json: pick an agent and a stance or movement, change its parts. They write to the very object the game reads, so the figure follows at once.
 import { POSES as data } from '../src/characters/soldier';
 import type { Stances } from '../src/characters/soldier';
+import { SHOT, fit } from './fit';
 import first from './pose-first.json';
 
 type Stance = keyof Stances;
@@ -76,7 +77,7 @@ export function tuner(agents: Record<string, string>, all: Stance[], title: (s: 
     for (const f of shown) f();
     const open = all.filter((s) => changed(s)), own = !!saved.own[who]?.[at], name = agents[who], stance = title(at, who);
     for (const s of all) document.querySelector<HTMLElement>(`#pick [data-id=${s}]`)!.textContent = title(s, who) + (open.includes(s) ? ' •' : '');
-    for (const a in agents) $('agents').querySelector(`[data-id=${a}]`)!.textContent = agents[a] + (all.some((s) => changed(s, a)) ? ' •' : '');
+    for (const a in agents) $('agents').querySelector(`[data-id=${a}]`)!.classList.toggle('unsaved', all.some((s) => changed(s, a)));
     $('what').textContent = `${name}: ${stance}`;
     $('whose').textContent = own ? 'Đang dùng số riêng' : 'Đang dùng số chung';
     btn('mine').disabled = !open.length;
@@ -140,9 +141,31 @@ export function tuner(agents: Record<string, string>, all: Stance[], title: (s: 
   btn('undo').onclick = () => { if (sure('Bỏ mọi thay đổi')) { change(of(saved)); refresh(); } };
   btn('first').onclick = () => { if (sure('Đưa tất cả về số gốc')) { change(origin[at]); refresh(); } };
 
+  /** Measures the hit zones on figures in the poses of `p`, without drafts of anything else. */
+  async function measured(p: Poses, ...how: [string[]?, string[]?, boolean?]) {
+    const drafts = structuredClone(live), use = (q: Poses) => { Object.assign(live.all, structuredClone(q.all)); for (const a in agents) live.own[a] = structuredClone(q.own[a] ?? {}); };
+    use(p);
+    try { await fit(p, ...how); } finally { use(drafts); }
+  }
+
   /** Stores `next`, then shows `text`. `done`: stances of the current agent that are settled by it; other unsaved numbers stay as they are. */
   async function store(next: Poses, done: Stance[], text: string) {
+    // Zones that bullets hit follow the poses only when somebody says so.
+    const moved = done.filter((s) => SHOT.includes(s)), whose = Object.keys(agents).filter((a) => moved.some((s) => !same(of(saved, a, s), of(next, a, s))));
+    let zones: string | null = null;
+    if (whose.length) {
+      const ask = $('askFit') as HTMLDialogElement;
+      $('askFitWhat').textContent = `Bạn vừa sửa ${moved.map((s) => title(s, who)).join(', ')} của ${whose.length > 3 ? `${whose.length} nhân vật` : whose.map((a) => agents[a]).join(', ')}. Cập nhật thì chỗ trúng đạn được đo lại theo dáng mới; số kéo tay của các động tác này sẽ bị thay.`;
+      ask.returnValue = 'stop';
+      ask.showModal();
+      await new Promise((end) => { ask.addEventListener('close', end, { once: true }); });
+      zones = ask.returnValue;
+      if (zones === 'stop' || !zones) { refresh('Chưa lưu.'); return; }
+    }
     try {
+      if (zones) {
+        await measured(next, whose, moved, zones === 'no');
+      }
       // The page reloads by itself once the file has changed.
       const r = await fetch('/dev/save-pose', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(next) });
       if (!r.ok) throw new Error(await r.text());
@@ -171,11 +194,13 @@ export function tuner(agents: Record<string, string>, all: Stance[], title: (s: 
     store(next, [at], `${agents[who]} đã dùng lại số chung.`);
   };
 
-  return (a: string, s: Stance) => {
+  const show = (a: string, s: Stance) => {
     [who, at] = [a, s];
     copy.replaceChildren(new Option('Chép số từ chỗ khác…', ''),
       ...all.filter((o) => o !== s && partsOf(o).some((k) => k in live.all[s])).map((o) => new Option(title(o, a), `${a} ${o}`)),
       ...Object.keys(agents).filter((o) => o !== a && live.own[o]?.[s]).map((o) => new Option(`${title(s, o)} của ${agents[o]}`, `${o} ${s}`)));
     refresh();
   };
+  /** remeasure: all hit zones, from the poses that are stored. */
+  return Object.assign(show, { remeasure: () => measured(saved) });
 }

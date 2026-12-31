@@ -29,6 +29,7 @@ for (const map of Object.values(MAPS)) {
       assert.ok(spots.some((s) => (!p.o || inArea(p, s.x, s.z)) && s.x >= r[0] && s.x <= r[2] && s.z >= r[1] && s.z <= r[3] && s.y > p.y - 0.1), `${p.n} ${r}`);
     }
   });
+  if (map.test) continue;
   if (map.even) test(`${map.id}: either team is as far from its den as the other from theirs`, () => {
     useMap(map.id);
     const least = (team, { r, y }) => Math.min(...map.spawns[team].map((s) => walk(s, { x: (r[0] + r[2]) / 2, y, z: (r[1] + r[3]) / 2 }))), [a, b] = map.sites;
@@ -53,7 +54,7 @@ function sees(map, a, b) {
   return !map.boxes.some((q) => raySolid(from, d, q) < far);
 }
 
-for (const map of Object.values(MAPS)) test(`${map.id}: the two bases do not see each other`, () => {
+for (const map of Object.values(MAPS).filter((m) => !m.test)) test(`${map.id}: the two bases do not see each other`, () => {
   for (const r of map.spawns.red) for (const b of map.spawns.blue) assert.ok(!sees(map, r, b), `${r.x}, ${r.z} sees ${b.x}, ${b.z}`);
 });
 

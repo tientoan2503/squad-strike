@@ -48,7 +48,7 @@ test('frozen bots stand still, can be fetched, and an endless match goes on', (t
   send({ set: { endless: false } });
   room.endsAt = 0;
   run(100);
-  assert.equal(room.phase, 'end');
+  assert.equal(room.phase, 'lobby', 'over, and the room is open again');
 });
 
 test('enemies can be fetched with their backs turned, and made to finish off the player', (t) => {
@@ -73,4 +73,17 @@ test('changing agent on the spot', (t) => {
   assert.deepEqual([me.ult, me.ultSent], [100, 100]);
   send({ do: 'agent', agent: 'constructor' });
   assert.equal(me.agent, 'sen');
+});
+
+test('another gun in the same hands, until the agent changes', (t) => {
+  const { room, me, send } = match(t, { debug }), at = [me.x, me.z];
+  send({ do: 'gun', gun: 'sniper' });
+  assert.deepEqual([room.wid(me, 0), me.ammo, me.agent, me.x, me.z], ['sniper', [WEAPONS.sniper.mag, WEAPONS[AGENTS.loi.weapons[1]].mag], 'loi', ...at]);
+  send({ do: 'gun', gun: 'constructor' });
+  assert.equal(room.wid(me, 0), 'sniper');
+  send({ do: 'agent', agent: 'sen' });
+  assert.equal(room.wid(me, 0), AGENTS.sen.weapons[0]);
+  send({ do: 'gun', gun: 'lmg' });
+  send({ do: 'gun' });
+  assert.equal(room.wid(me, 0), AGENTS.sen.weapons[0]);
 });

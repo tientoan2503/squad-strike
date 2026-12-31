@@ -2,7 +2,7 @@
 // Everything is a function of how far along the way is (shared/mantle.js), so hand and feet meet the thing where it really is.
 // The numbers are in pose.json: one set for low things and one for high ones, from outside and through the eyes. In between, the two are mixed.
 import * as THREE from 'three';
-import type { findMantle } from '../../shared/mantle.js';
+import { AFTER, HIGH, LOW, highness, type findMantle } from '../../shared/mantle.js';
 import { PLAYER } from '../core/defs';
 import type { Stances } from './soldier';
 
@@ -10,13 +10,9 @@ export type Way = NonNullable<ReturnType<typeof findMantle>>;
 export type Over = Stances['vaultHigh'];
 export type OverView = Stances['fpVaultHigh'];
 const ease = THREE.MathUtils.smoothstep, mix = THREE.MathUtils.lerp;
-/** Seconds it takes to get out of the pose behind the thing, while falling. */
-const AFTER = 0.26;
-/** Metres: up to the first only the numbers for low things count, from the second only those for high ones. */
-export const LOW = 0.55, HIGH = 0.8;
+// Shared with the hit zones, which follow the same motion.
+export { HIGH, LOW, highness };
 
-/** 0 for a low thing, 1 for a high one. */
-export const highness = (rise: number) => ease(rise, LOW, HIGH);
 export const riseOf = (w: Way) => highness(w.top - w.y);
 export function blend<T extends Record<string, number>>(a: T, b: T, k: number) {
   const out = {} as Record<string, number>;

@@ -4,8 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = ['127.0.0.1', '::1', '::ffff:127.0.0.1'];
 
-/** Turns `work(message)` into a request handler. work returns a problem to report, or nothing when all went well. */
-export const local = (limit, work) => async (req, res) => {
+/** Turns `work(message)` into a request handler. work returns a problem to report, or nothing when all went well. `build`: whether the game itself changes by it. */
+export const local = (limit, work, build = true) => async (req, res) => {
   const end = (code, text) => { res.writeHead(code, { 'content-type': 'text/plain; charset=utf-8' }).end(text); };
   const { origin, host } = req.headers;
   if (req.method !== 'POST' || !HERE.includes(req.socket.remoteAddress) || origin !== `http://${host}` || req.headers['content-type'] !== 'application/json') { end(403, 'Chỉ lưu được từ máy đang chạy dev'); return; }
@@ -15,7 +15,7 @@ export const local = (limit, work) => async (req, res) => {
     for await (const part of req) { if ((size += part.length) > limit) { end(413, 'Dữ liệu quá dài'); return; } parts.push(part); }
     const problem = work(JSON.parse(Buffer.concat(parts).toString('utf8')));
     if (problem) { end(400, problem); return; }
-    rebuild();
+    if (build) rebuild();
     end(200, 'ok');
   } catch (e) { end(500, String(e)); }
 };

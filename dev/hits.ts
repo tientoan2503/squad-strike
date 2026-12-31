@@ -3,22 +3,28 @@ import { HITS, useHits } from '../shared/hit.js';
 import first from './hit-first.json';
 import { RANGE as range, held } from './hitrange.js';
 
-export type Zone = 'up' | 'low' | 'slide';
-type Part = keyof (typeof first)['up'];
+export type Zone = keyof typeof first;
+type Part = keyof (typeof first)['idle'];
 type Numbers = Record<Part, number>;
 const RANGE = range as unknown as Record<Part, [number, number]>;
 interface Zones { all: Record<Zone, Numbers>; own: Record<string, Partial<Record<Zone, Numbers>>> }
-export const ZONES: Record<Zone, string> = { up: 'Đứng, chạy, nhảy', low: 'Ngồi', slide: 'Trượt' };
+export const ZONES: Record<Zone, string> = {
+  idle: 'Đứng', ads: 'Ngắm', crouch: 'Ngồi', crouchAds: 'Ngồi ngắm', run: 'Tiến', back: 'Lùi', side: 'Đi ngang', sprint: 'Chạy nhanh', aimWalk: 'Đi ngắm', sneak: 'Ngồi đi', sneakAds: 'Ngồi đi ngắm', air: 'Nhảy', slide: 'Trượt',
+};
 const live = HITS as unknown as Zones, origin = first as Zones['all'], all = Object.keys(ZONES) as Zone[];
 /** Every part: how its numbers start, its name. */
-const PARTS: [string, string][] = [['head', 'Đầu'], ['chest', 'Ngực'], ['belly', 'Bụng'], ['legL', 'Chân trái'], ['legR', 'Chân phải'], ['armL', 'Tay trái'], ['armR', 'Tay phải']];
+const PARTS: [string, string][] = [['head', 'Đầu'], ['neck', 'Cổ'], ['chest', 'Ngực'], ['belly', 'Bụng'], ['upperL', 'Cánh tay trái'], ['upperR', 'Cánh tay phải'], ['foreL', 'Cẳng tay trái'], ['foreR', 'Cẳng tay phải'],
+  ['thighL', 'Đùi trái'], ['thighR', 'Đùi phải'], ['shinL', 'Cẳng chân trái'], ['shinR', 'Cẳng chân phải'], ['footL', 'Bàn chân trái'], ['footR', 'Bàn chân phải']];
 const PLACE = [['Side', 'Sang trái ← → sang phải'], ['Up', 'Hạ xuống ← → nâng lên'], ['Out', 'Ra sau ← → ra trước']], SIZE = [['Wide', 'Rộng'], ['Tall', 'Cao'], ['Deep', 'Dày trước sau']];
-const GROUPS = PARTS.map(([id, name]) => [name, [...PLACE, ...(id === 'head' ? [['R', 'To, nhỏ']] : SIZE)].map(([k, label]) => [id + k, label] as [Part, string]), id] as const);
+/** A rod has two ends: the one nearer to the trunk, and the other. */
+const ROD = [...PLACE.map(([k, t]) => [k, `Đầu trên: ${t.toLowerCase()}`]), ...PLACE.map(([k, t]) => [`${k}2`, `Đầu dưới: ${t.toLowerCase()}`]), ['R', 'Mảnh ← → dày']];
+export const isRod = (id: string) => /[LR]$/.test(id);
+const GROUPS = PARTS.map(([id, name]) => [name, (isRod(id) ? ROD : [...PLACE, ...(id === 'head' ? [['R', 'To, nhỏ']] : SIZE)]).map(([k, label]) => [id + k, label] as [Part, string]), id] as const);
 
 /** agents: their names. Returns ways to point the sliders at something and to read and set the numbers from elsewhere. */
 export function zoner(agents: Record<string, string>) {
   const $ = (id: string) => document.getElementById(id)!, btn = (id: string) => $(id) as HTMLButtonElement, shown: (() => void)[] = [];
-  let saved = structuredClone(live), who = Object.keys(agents)[0], at: Zone = 'up', part = PARTS[0][0];
+  let saved = structuredClone(live), who = Object.keys(agents)[0], at: Zone = 'idle', part = PARTS[0][0];
 
   const of = (z: Zones, a = who, s = at): Numbers => z.own[a]?.[s] ?? z.all[s];
   const same = (a: Numbers, b: Numbers) => (Object.keys(RANGE) as Part[]).every((k) => a[k] === b[k]);
@@ -93,7 +99,7 @@ export function zoner(agents: Record<string, string>) {
       row.append(title, out, reset, i);
       box.append(row);
     }
-    const limb = /^(leg|arm)([LR])/.exec(rows[0][0]);
+    const limb = /^(upper|fore|thigh|shin|foot)([LR])/.exec(rows[0][0]);
     if (limb) {
       const [, kind, from] = limb, to = from === 'L' ? 'R' : 'L', twin = document.createElement('button');
       twin.textContent = `Chép sang ${name.replace(/trái|phải/, (s) => (s === 'trái' ? 'phải' : 'trái')).toLowerCase()}`;
@@ -101,7 +107,7 @@ export function zoner(agents: Record<string, string>) {
       twin.onclick = () => {
         const set: Partial<Numbers> = {};
         // The other side is a mirror image.
-        for (const [k] of rows) set[k.replace(kind + from, kind + to) as Part] = k.endsWith('Side') ? -of(live)[k] : of(live)[k];
+        for (const [k] of rows) set[k.replace(kind + from, kind + to) as Part] = /Side2?$/.test(k) ? -of(live)[k] : of(live)[k];
         change(set);
         refresh();
       };
@@ -125,6 +131,7 @@ export function zoner(agents: Record<string, string>) {
       useHits(structuredClone(next));
       for (const [a, s, set] of drafts) change(set, a, s);
       refresh(text);
+      sessionStorage.removeItem(SAID);
     } catch (e) { sessionStorage.removeItem(SAID); refresh(`Chưa lưu được: ${e instanceof Error ? e.message : e}`); }
   }
   btn('zoneMine').onclick = () => {

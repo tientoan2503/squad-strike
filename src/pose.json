@@ -767,9 +767,9 @@
       "overViewDrop": 0.045,
       "overViewSide": 0.035,
       "overViewBack": 0.05,
-      "overViewPitch": 0.2,
-      "overViewRoll": 0.3,
-      "overViewTurn": 0.7,
+      "overViewPitch": 0.02,
+      "overViewRoll": -0.13,
+      "overViewTurn": 0.035,
       "overGripIn": 0.14,
       "overGripSide": 0.2,
       "overGripUntil": 0.68
@@ -2173,6 +2173,20 @@
         "asideUp": 0.01,
         "asideFront": 0.38,
         "asideElbow": -1
+      },
+      "fpVaultHigh": {
+        "overEye": 0.72,
+        "overNod": 0.42,
+        "overHeadTip": 0.09,
+        "overViewDrop": 0.045,
+        "overViewSide": 0.035,
+        "overViewBack": 0.05,
+        "overViewPitch": 0.05,
+        "overViewRoll": 0.195,
+        "overViewTurn": 0.04,
+        "overGripIn": 0.14,
+        "overGripSide": 0.2,
+        "overGripUntil": 0.68
       }
     },
     "voithep": {

@@ -1,17 +1,20 @@
 import {
   AGENTS, CONJURED, WEAPONS, PLAYER, PROJ, SHIELD, TARGETS, SMOKE, BLIZZARD, COVER, FRAIL, WARD_HP, REGEN, MOVE, F, ROLES, SQUAD, ULT,
-  LIMITS, RESPAWN_MS, TURN, MATCH_MS, END_MS, PICK_MS, TICK_MS, MAX_PLAYERS, boost, falloff, nadeCount, partDamage, spare,
+  LIMITS, RESPAWN_MS, TURN, KILLS, MINUTES, MATCH_MIN, PICK_MS, TICK_MS, MAX_PLAYERS, boost, falloff, gunsOnly, nadeCount, partDamage, spare,
 } from '../shared/config.js';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
 import { SPAWNS, HALF, NADE_DT, useMap, rayBox, rayShot, rayWorld, rayShield, lineOfSight, overlaps, stepNade } from '../shared/map.js';
 import { setBeat } from '../shared/shapes.js';
-import { nearestOn, rayPlayer, rayWire, wireEnds } from '../shared/hit.js';
+import { between, nearestOn, rayPlayer, rayWire, still, vaulting, walked, wireEnds } from '../shared/hit.js';
+import { crossing } from '../shared/mantle.js';
+import { KILL, clock } from '../shared/execute.js';
 import { toss } from '../shared/aim.js';
 import { newBrain, thinkBot } from './bots.js';
 import { broken, stepEnt } from './field.js';
 import { againSkill, landed, startSkill } from './skills.js';
 import { conducts, exposed, felled, guarded, struck, used } from './combo.js';
 import { scald } from './fountain.js';
+import { fallen, softly } from './fall.js';
 import { aftermath, arc, smoulder, strain } from './status.js';
 import { charge, charged, plantOrbs, rewarded } from './charge.js';
 import { reign, risen } from './ultimate.js';
@@ -23,10 +26,13 @@ const BOT_NAMES = ['Tắc Kè', 'Sói Xám', 'Ba Gai', 'Bão Cát', 'Mũi Khoan'
 export const r2 = (v) => Math.round(v * 100) / 100;
 export const r3 = (v) => Math.round(v * 1000) / 1000;
 export const isVec = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
-export const passive = (p) => AGENTS[p.agent].passive.id;
+export const passive = (p) => (p.plain ? '' : AGENTS[p.agent].passive.id);
 
 /** Handicaps other players can see on somebody. */
 const SHOWN = [['slow', F.SLOW], ['daze', F.SLOW | F.STUN], ['snare', F.SLOW | F.STUN], ['blind', F.BLIND], ['burn', F.BURN], ['frail', F.FRAIL], ['charged', F.CHARGED], ['cold', F.COLD], ['reel', F.REEL], ['bound', F.BOUND]];
+
+/** Damage reaches the score table this late at most; kills do at once. */
+const BOARD_MS = 1000;
 
 let nextId = 1;
 export const newId = () => nextId++;
@@ -37,6 +43,8 @@ export class Room {
     this.slack = slack;
     this.code = code;
     this.mode = mode;
+    this.limit = LIMITS[mode];
+    this.minutes = MATCH_MIN;
     this.map = map;
     this.phase = 'lobby';
     this.players = new Map();
@@ -45,6 +53,7 @@ export class Room {
     this.timers = [];
     this.score = { red: 0, blue: 0 };
     this.endsAt = 0;
+    this.boardAt = 0; // when damage done since the last score table is sent out; 0 while there is none
     this.host = 0;
     this.cheat = {}; // set by server/debug.js only: freeze (bots stand still), endless (the match does not end)
     this.now = 0; // time of the last tick
@@ -55,6 +64,7 @@ export class Room {
   allies(p) { return [...this.players.values()].filter((q) => !this.hostile(p, q)); }
   /** Selects this room's map. Call before anything that touches collision. */
   enter() { useMap(this.map); setBeat(this.now); }
+  get guns() { return gunsOnly(this.mode); }
   get room5() { return this.mode === 'squad'; }
   get cap() { return this.room5 ? SQUAD * 2 : MAX_PLAYERS; }
   /** Whether an entity belongs to the enemies of p. */
@@ -66,12 +76,12 @@ export class Room {
   }
 
   info(p) {
-    return { id: p.id, name: p.name, agent: p.agent, next: p.next, team: p.team, bot: p.bot, alive: p.alive, locked: p.locked, k: p.kills, d: p.deaths, a: p.assists, u: +charged(p) };
+    return { id: p.id, name: p.name, agent: p.agent, next: p.next, team: p.team, bot: p.bot, alive: p.alive, locked: p.locked, k: p.kills, d: p.deaths, a: p.assists, o: Math.round(p.dealt), h: Math.round(p.taken) };
   }
   state(now) {
     return {
       code: this.code, mode: this.mode, map: this.map, phase: this.phase, host: this.host,
-      score: this.score, left: Math.max(0, this.endsAt - now), limit: LIMITS[this.mode],
+      score: this.score, left: Math.max(0, this.endsAt - now), limit: this.limit, minutes: this.minutes,
     };
   }
   pushState() { this.cast({ t: 'room', room: this.state(Date.now()) }); }
@@ -95,9 +105,9 @@ export class Room {
       hp: 0, alive: false, respawnAt: 0, protectUntil: 0, hurtAt: 0,
       ammo: [0, 0], reloadUntil: 0, lastShot: 0, nades: 0, lastSt: 0, budget: 0,
       ready: [0, 0, 0, 0], buffs: {}, fx: {}, loaded: 0, armor: 0, armorUntil: 0, ult: 0, ultSent: 0, freeUntil: 0, freeCap: 12,
-      kills: 0, deaths: 0, assists: 0, streak: 0, multi: 0, lastKill: 0,
-      hurtBy: new Map(), hist: [], brain: bot ? newBrain() : null,
-      cheat: {}, // set by server/debug.js only: god, ammo, cd
+      kills: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, streak: 0, multi: 0, lastKill: 0,
+      hurtBy: new Map(), hist: [], motion: { ...still(), steps: Math.random() * 6 }, vault: null, over: null, brain: bot ? newBrain() : null,
+      cheat: {}, // set by server/debug.js only: god, ammo, cd, arms (other guns than those of the agent)
     };
     this.players.set(p.id, p);
     if (!bot && !this.players.has(this.host)) this.host = p.id;
@@ -193,10 +203,19 @@ export class Room {
       if (this.humans.length > SQUAD * 2) return;
       while (this.players.size > SQUAD * 2) this.removeBot();
     }
+    // A number of kills the host chose stays; one nobody touched becomes that of the new mode.
+    if (this.limit === LIMITS[this.mode]) this.limit = LIMITS[mode];
     this.mode = mode;
     let i = 0;
     for (const p of this.players.values()) p.team = mode === 'ffa' ? 'none' : i++ % 2 ? 'blue' : 'red';
     for (const p of this.players.values()) this.cast({ t: 'pu', p: this.info(p) });
+    this.pushState();
+  }
+  /** What ends the match: kills, minutes, or both at once. */
+  setRules({ limit, minutes }) {
+    if (this.phase !== 'lobby') return;
+    if (KILLS.includes(limit)) this.limit = limit;
+    if (MINUTES.includes(minutes)) this.minutes = minutes;
     this.pushState();
   }
   setMap(map) {
@@ -261,16 +280,16 @@ export class Room {
 
   play(now) {
     this.phase = 'play';
-    this.endsAt = now + MATCH_MS;
+    this.endsAt = now + this.minutes * 60000;
     this.score = { red: 0, blue: 0 };
     this.clear();
     for (const p of this.players.values()) {
-      p.kills = p.deaths = p.assists = p.streak = p.multi = p.lastKill = p.ult = p.ultSent = 0;
+      p.kills = p.deaths = p.assists = p.dealt = p.taken = p.streak = p.multi = p.lastKill = p.ult = p.ultSent = 0;
       p.ready = [0, 0, 0, 0];
       p.alive = false;
     }
     this.pushState();
-    plantOrbs(this, now);
+    if (!this.guns) plantOrbs(this, now);
     for (const p of this.players.values()) this.spawn(p, now);
     this.pushBoard();
   }
@@ -282,7 +301,8 @@ export class Room {
   }
 
   pushBoard() {
-    this.cast({ t: 'board', score: this.score, ps: [...this.players.values()].map((p) => [p.id, p.kills, p.deaths, p.assists, +charged(p)]) });
+    this.cast({ t: 'board', score: this.score, ps: [...this.players.values()].map((p) => [p.id, p.kills, p.deaths, p.assists, Math.round(p.dealt), Math.round(p.taken)]) });
+    this.boardAt = 0;
   }
 
   spawnMsg(p, now) {
@@ -313,10 +333,11 @@ export class Room {
     Object.assign(p, {
       x: best.x, y: best.y, z: best.z, yaw: best.yaw, pitch: 0, f: 0, w: 0, seq: p.seq + 1,
       hp: a.hp, alive: true, protectUntil: now + PROTECT_MS, hurtAt: 0,
-      ammo: a.weapons.map((w) => WEAPONS[w].mag), reloadUntil: 0, nades: nadeCount(p.agent),
-      buffs: {}, fx: {}, pilot: null, wing: 0, veiled: false, mending: 0, loaded: 0, armor: 0, armorUntil: 0, freeUntil: 0, lastSt: now, budget: 2, hist: [], streak: 0, exe: null, exeSafe: 0,
+      ammo: this.arms(p).map((w) => WEAPONS[w].mag), reloadUntil: 0, nades: this.guns ? 0 : nadeCount(p.agent), plain: this.guns,
+      buffs: {}, fx: {}, pilot: null, wing: 0, veiled: false, mending: 0, loaded: 0, armor: 0, armorUntil: 0, freeUntil: 0, lastSt: now, budget: 2, hist: [], motion: { ...still(), steps: Math.random() * 6 }, vault: null, over: null, streak: 0, exe: null, exeSafe: 0,
     });
     p.hurtBy.clear();
+    softly(p);
     if (p.brain) p.brain = newBrain();
     this.cast({ ...this.spawnMsg(p, now), raised: at ? 1 : 0 });
   }
@@ -337,7 +358,9 @@ export class Room {
   /** The ultimate whose shots p has in hand instead of those of the gun. */
   special(p, now) { return ['pierce', 'feather'].find((id) => this.has(p, id, now)); }
   /** What p shoots with right now. */
-  wid(p, now) { return this.conjured(p, now) ?? AGENTS[p.agent].weapons[p.w]; }
+  wid(p, now) { return this.conjured(p, now) ?? this.arms(p)[p.w]; }
+  /** The guns p carries. */
+  arms(p) { return p.cheat.arms ?? AGENTS[p.agent].weapons; }
   conjured(p, now) { const { id } = AGENTS[p.agent].skills[3]; return this.has(p, id, now) ? CONJURED[id] : undefined; }
   endBuff(p, id) {
     delete p.buffs[id];
@@ -384,9 +407,10 @@ export class Room {
     p.yaw = yaw; p.pitch = Math.max(-1.55, Math.min(1.55, pitch));
     p.f = m.f & (F.MOVING | F.CROUCH | F.ADS | F.AIR | F.SPRINT | F.SLIDE | F.LEFT | F.VAULT);
     if ((m.w === 0 || m.w === 1) && m.w !== p.w) { p.w = m.w; p.reloadUntil = 0; }
+    fallen(this, p, now);
   }
 
-  gun(p) { return WEAPONS[AGENTS[p.agent].weapons[p.w]]; }
+  gun(p) { return WEAPONS[this.arms(p)[p.w]]; }
 
   reload(p, now) {
     if (!p.alive || p.exe || this.special(p, now)) return;
@@ -411,7 +435,7 @@ export class Room {
       const a = h[i - 1], b = h[i];
       if (a.t <= t && t <= b.t) {
         const k = (t - a.t) / (b.t - a.t || 1);
-        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: b.yaw, f: b.f };
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: b.yaw, f: b.f, pitch: a.pitch + (b.pitch - a.pitch) * k, motion: between(a.motion, b.motion, k), over: b.vault && crossing(b.vault.way, (t - b.vault.at) / 1000) };
       }
     }
     return h.length && t < h[0].t ? h[0] : q;
@@ -446,7 +470,11 @@ export class Room {
   /** Enemies of p that anything can happen to. */
   foes(p, at) {
     const list = [];
-    for (const q of this.players.values()) if (q.alive && this.hostile(p, q) && !this.has(q, 'phase', this.now)) list.push([q, at ? this.poseAt(q, at) : q]);
+    for (const q of this.players.values()) if (q.alive && this.hostile(p, q) && !this.has(q, 'phase', this.now)) {
+      const s = at ? this.poseAt(q, at) : q, { exe } = q;
+      // Finishing somebody off is told at once and shown by the clock, not with the delay of all other movement.
+      list.push([q, exe?.killer === q ? { ...s, over: { kill: true, k: clock((this.now - exe.at) / 1000, exe.times) / KILL, rest: 0 } } : s]);
+    }
     return list;
   }
 
@@ -531,6 +559,11 @@ export class Room {
     }
     if (now > q.armorUntil) q.armor = 0;
     const soaked = Math.min(q.armor, dmg);
+    // What was really lost counts: no more than the health that was left, whatever the shot could have done.
+    const lost = soaked + Math.min(q.hp, dmg - soaked);
+    q.taken += lost;
+    if (by !== q) by.dealt += lost;
+    this.boardAt ||= now + BOARD_MS;
     q.armor -= soaked;
     q.hp = Math.max(0, q.hp - dmg + soaked);
     q.hurtAt = now;
@@ -581,7 +614,7 @@ export class Room {
     });
     this.pushBoard();
     const top = this.mode === 'ffa' ? by.kills : Math.max(this.score.red, this.score.blue);
-    if (top >= LIMITS[this.mode]) this.finish(now);
+    if (top >= this.limit) this.finish(now);
   }
 
   healUp(q, amount) {
@@ -602,6 +635,8 @@ export class Room {
     p.budget = 2;
     p.lastSt = now;
     p.hist = [];
+    p.vault = p.over = null;
+    softly(p);
     this.send(p, { t: 'fix', seq: p.seq, x: p.x, y: p.y, z: p.z });
   }
 
@@ -713,7 +748,7 @@ export class Room {
 
   /** k: for skills that gather strength, how long the key was held, 0..1. */
   skill(p, slot, o, d, now, k = 1) {
-    if (this.phase !== 'play' || !p.alive || p.exe || ![0, 1, 2, 3].includes(slot) || this.under(p, 'lock', now)) return;
+    if (this.guns || this.phase !== 'play' || !p.alive || p.exe || ![0, 1, 2, 3].includes(slot) || this.under(p, 'lock', now)) return;
     const s = AGENTS[p.agent].skills[slot];
     if (!this.validEye(p, o) || !isVec(d)) return;
     const l = Math.hypot(...d) || 1, way = d.map((v) => v / l);
@@ -742,7 +777,8 @@ export class Room {
   finish(now) {
     if (this.phase !== 'play' || this.cheat.endless) return;
     this.phase = 'end';
-    this.endsAt = now + END_MS;
+    this.endsAt = now;
+    this.pushBoard();
     this.clear();
     const ps = [...this.players.values()].sort((a, b) => b.kills - a.kills || a.deaths - b.deaths);
     const { red, blue } = this.score;
@@ -754,7 +790,8 @@ export class Room {
     this.now = now;
     this.enter();
     if (this.phase === 'pick' && now >= this.endsAt) this.settle(now);
-    if (this.phase === 'end' && now >= this.endsAt) {
+    // The room opens again at once. Everyone looks at the result for as long as they like, on their own screen.
+    if (this.phase === 'end') {
       this.phase = 'lobby';
       for (const p of this.players.values()) {
         p.alive = p.locked = false;
@@ -764,14 +801,16 @@ export class Room {
       this.pushState();
     }
     if (this.phase !== 'play') return;
+    if (this.boardAt && now >= this.boardAt) this.pushBoard();
     if (now >= this.endsAt) {
       if (!this.cheat.endless) { this.finish(now); return; }
-      this.endsAt = now + MATCH_MS;
+      this.endsAt = now + this.minutes * 60000;
       this.pushState();
     }
     for (const p of [...this.players.values()]) {
       if (!p.alive) { if (now >= p.respawnAt) this.spawn(p, now); continue; }
-      if (p.brain) { this.settleReload(p, now); if (!this.cheat.freeze && !p.exe) thinkBot(this, p, now); }
+      if (p.brain) { this.settleReload(p, now); if (!this.cheat.freeze && !p.exe) { thinkBot(this, p, now); if (p.alive) fallen(this, p, now); } }
+      if (!p.alive) continue;
       smoulder(this, p, now);
       if (p.alive) scald(this, p, now);
       if (!p.alive) continue;
@@ -792,13 +831,20 @@ export class Room {
       const power = ['storm', 'pierce', 'feather', 'warcry', 'bulwark'].some((k) => this.has(p, k, now));
       p.f = (p.f & (127 | F.LEFT | F.VAULT) & ~F.CLOAK) | (this.has(p, 'phase', now) ? F.CLOAK : 0) | (p.pilot ? F.AWAY : 0) | (this.conjured(p, now) ? F.CONJURED : 0) | (this.has(p, 'ward', now) ? F.WARD : 0) | (power ? F.POWER : 0) | (p.armor > 0 && now < p.armorUntil ? F.ARMOR : 0)
         | SHOWN.reduce((f, [k, bit]) => (this.under(p, k, now) ? f | bit : f), 0);
-      p.hist.push({ t: now, x: p.x, y: p.y, z: p.z, yaw: p.yaw, f: p.f });
+      // Going over something began with the last place they were seen at without it, just as on the screens of the others.
+      const last = p.hist.at(-1);
+      if (p.f & F.VAULT && !(last?.f & F.VAULT)) p.vault = { at: last?.t ?? now, way: vaulting(p.agent, { ...(last ?? p), yaw: p.yaw }) };
+      p.over = p.vault && crossing(p.vault.way, (now - p.vault.at) / 1000);
+      if (!p.over) p.vault = null;
+      // What the hit zones go by. A new one each time: the past keeps its own.
+      p.motion = last ? walked(p.agent, { ...p.motion }, (now - last.t) / 1000, p.f, last, p, p.yaw) : { ...p.motion };
+      p.hist.push({ t: now, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, f: p.f, motion: p.motion, vault: p.vault, over: p.over });
       if (p.hist.length > 20) p.hist.shift();
-      ps.push([p.id, r2(p.x), r2(p.y), r2(p.z), r3(p.yaw), r3(p.pitch), p.f, p.w, Math.ceil(p.hp)]);
+      ps.push([p.id, r2(p.x), r2(p.y), r2(p.z), r3(p.yaw), r3(p.pitch), p.f, p.w, r2(p.motion.steps), Math.ceil(p.hp)]);
     }
     // Only things that move on their own need a place in every snapshot.
     const es = this.ents.filter((e) => ['bug', 'decoy', 'owl', 'hawk'].includes(e.kind)).map((e) => [e.id, r2(e.x), r2(e.y), r2(e.z), r3(e.yaw)]);
-    const things = es.length && { es }, blank = ps.map((p) => p.slice(0, 8));
+    const things = es.length && { es }, blank = ps.map((p) => p.slice(0, 9));
     // Nobody is told how much health an enemy has left, not even their browser.
     const seenBy = (team) => JSON.stringify({ t: 'snap', now, ps: this.mode === 'ffa' ? blank : ps.map((p, i) => (this.players.get(p[0]).team === team ? p : blank[i])), ...things }), views = new Map();
     for (const p of this.players.values()) {

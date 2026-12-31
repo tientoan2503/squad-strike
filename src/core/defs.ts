@@ -22,7 +22,7 @@ export const stock = C.stock as (s: Skill, ready: number, now: number) => number
 export const LIMITS = C.LIMITS as Record<string, number>;
 export const boost = C.boost as (ids: Iterable<string>, stat: 'speed' | 'slide' | 'rate' | 'reload') => number;
 export const partDamage = C.partDamage as (w: Weapon, part: string) => number;
-export { HAWK, SANCTUM, VOLCANO, SLAM, STRIKE, BEATS, F, MOVE, ORB, ULT, PLAYER, SHIELD, SMOKE, FIRE, WIRE, THORNS, SEED, BLIZZARD, DRUM, LOCK, BUG, TURRET, OWL, KEG, MAGNET, DRILL, DISC, GLOOM, QUAKE, COMBO, CONJURED, TARGETS, SQUAD, MAX_PLAYERS, nadeCount } from '../../shared/config.js';
+export { HAWK, SANCTUM, VOLCANO, SLAM, STRIKE, BEATS, F, MOVE, ORB, ULT, PLAYER, SHIELD, SMOKE, FIRE, WIRE, THORNS, SEED, BLIZZARD, DRUM, LOCK, BUG, TURRET, OWL, KEG, MAGNET, DRILL, DISC, GLOOM, QUAKE, COMBO, CONJURED, TARGETS, SQUAD, MAX_PLAYERS, nadeCount, gunsOnly, KILLS, MINUTES } from '../../shared/config.js';
 
 /** Colours follow the viewer: your own side is always blue, everyone to shoot at is always red. */
 export const OWN = 0x3ec1ff, FOE = 0xff4a3d;
