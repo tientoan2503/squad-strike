@@ -228,6 +228,8 @@ Ví dụ: `/?try=sen&map=medina&bots=5`. Không ghi `map` thì vào Toscana kh�
 
 `/?try=<mã>&map=yard`, ví dụ `loi`, `so7`, `robot` (Meowchanic). Bảng "Map test" bên phải giống nhau cho mọi người: chọn nhân vật (kể cả nhóm "Đang thử"), súng, các ô bật tắt và nút như mục "Bảng debug" dưới đây. Đổi sang Meowchanic hay đổi về thì trang tải lại vài giây, vẫn đứng đúng chỗ cũ.
 
+**Số 7 ăn mừng:** chạy nhanh rồi nhảy thì Số 7 xoay nửa vòng trên không còn camera vòng ngược lại ra sau lưng, thấy số áo lúc nó đáp đất dang chân và hô "siuuu", xong tự về góc cũ. Bắn, ngắm hoặc bấm phím mới là thoát ngay. Code ở `dev/siuu.ts`, tiếng hô do `dev/siuvoice.js` tự tổng hợp, không thu của ai. Chỉ người chơi thấy hình của mình, hitbox chưa theo động tác này.
+
 Meowchanic chạy riêng trên máy, chưa qua server, nên có hai chỗ bị mờ: "Trận không kết thúc" (vốn không có giờ) và "Bị bot kết liễu" (chưa có động tác). Bỏ tick "Bot đứng yên" thì bot đi lại hoặc bắn trả. Mục "Riêng Meowchanic" ở cuối bảng có giáp, nhiệt, góc nhìn, tay súng, thả rơi. Bảng ở `dev/panel.ts`.
 
 ### Trường bắn trong Sân Thử
@@ -326,6 +328,12 @@ Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src
 ## Nhân vật thử
 
 "Số 7" (nhóm "Đang thử") có ở `/dev/` và trong map test (đánh như Volt), khai báo trong `dev/newcomers.js`, chưa chọn được trong game. Thân và mặt lấy từ Universal Base Characters của Quaternius (CC0, https://quaternius.com); tóc, áo, quần, giày dựng trong `art/agentseven.py`. Muốn dựng lại thì tải gói miễn phí, rồi đặt `SEVEN_BODY` trỏ tới `Male.glb`.
+
+## Súng thử
+
+Ở `/dev/`, cuối danh sách súng có mục "Mới: ...". Trong trận thử thì thêm `&gun=<mã>`, súng thử hiện thay cho khẩu nó định thế chỗ, số liệu giữ nguyên: `/?try=sen&map=yard&gun=smg2`. Danh sách ở `TRIALS` trong `src/weapons/guns.ts`, file ở `dev/guns_new/`; người chơi thật không thấy.
+
+`smg2` (thử thay V9 Ong Vàng) dựng từ "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) của Léonard_Doye (Leoskateman), giấy phép CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Đã sửa: thân thấp và thon hơn, tay cầm dốc hơn, báng nhỏ lại, băng đạn ngắn lại; bỏ hai tay cầm bên, thước ngắm và biểu tượng; thêm hai nòng, ray, kính ngắm; sơn lại toàn bộ. Phải giữ dòng ghi tên này khi dùng. File gốc không nằm trong repo; dựng lại bằng `blender -b --factory-startup -P art/smg2.py -- <light-auto-gun.glb>`.
 
 ## Tay nữ (thử)
 

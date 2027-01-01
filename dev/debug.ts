@@ -13,6 +13,7 @@ import type { World } from '../src/world/world';
 import { Panel, leaveSpot, takeSpot, testMap } from './panel';
 import { Range, STAND } from './range';
 import { boxLines, hitboxes } from './shapes';
+import { celebrate } from './siuu';
 import { onTrial } from './trials';
 
 const SERVER = ['god', 'ammo', 'cd', 'freeze', 'endless'];
@@ -27,6 +28,7 @@ interface Inside {
 
 export function attach(g: Game) {
   const m = g.match as unknown as Inside, scene = g.world.scene, q = new URLSearchParams(location.search);
+  const siuu = celebrate(g.match);
   let trying = q.get('try') ?? '';
   if (trying && !Object.hasOwn(AGENTS, trying)) trying = '';
   /** Those on trial are not among the files the game fetches by itself. */
@@ -111,6 +113,7 @@ export function attach(g: Game) {
     const there = live && !!self && g.room().map === 'yard';
     if (range) range.el.hidden = !there;
     if (!live && own) { arm(''); panel.own(); }
+    if (siuu.dead || (!live && siuu.now)) siuu.stop();
     if (!live || !self) return;
     if (there && !range) range = setUp();
     if (there && m.alive && (spot || toLine)) {
