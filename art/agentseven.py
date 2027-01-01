@@ -190,6 +190,26 @@ def lip(o, on, back, thick=.004, deep=.022):
     return o
 
 
+def trim(o, on, axis=2, dist=.0045):
+    """Clears the slivers a cut leaves along an edge, which would make it ragged. on(p): which edge."""
+    bm = bmesh.new()
+    bm.from_mesh(o.data)
+    rim = [v for v in bm.verts if v.is_boundary and on(np.array(v.co))]
+    level = {v: v.co.copy() for v in rim}
+    near = {e.other_vert(v) for v in rim for e in v.link_edges} - set(rim)
+    # Whatever nearly touches the edge joins it.
+    goal = {}
+    for v in near:
+        w = min((e.other_vert(v) for e in v.link_edges if e.other_vert(v) in level), key=lambda w: (w.co - v.co).length)
+        if (w.co - v.co).length < dist: goal[v] = w
+    bmesh.ops.weld_verts(bm, targetmap=goal)
+    rim = [v for v in bm.verts if v.is_boundary and on(np.array(v.co))]
+    bmesh.ops.remove_doubles(bm, verts=rim, dist=dist)
+    bm.to_mesh(o.data)
+    bm.free()
+    return o
+
+
 def lining(a, o, keep, color, lo, weights, gap=.0035):
     """The inside of a wide opening. The game draws only the front of a face, so without it one looks through the cloth. keep(face centres): where."""
     q, _ = K.filtered(o, 'lining', keep)
@@ -326,19 +346,19 @@ def so7(base):
     top = knee - .075
     for s in (1, -1):
         leg = lambda c, s=s: (c[:, 0] * s > 0) & (arm_f < .5)
-        o = K.garment(a.body, 'sock', lambda c: leg(c) & (c[:, 2] < top + .05) & (c[:, 2] > .06), [((0, 0, top), (0, 0, 1)), ((0, 0, .080), (0, 0, -1))],
-                      offset=lambda v, s=s: .0035 + .0050 * np.exp(-((v[:, 2] - .29) / .09) ** 2) * (v[:, 1] < J('knee')[1]) + .0032 * np.exp(-((v[:, 2] - .155) / .030) ** 2) * (1 + np.sin(v[:, 2] * 330 + 2.2 * np.sin(np.arctan2(v[:, 0] - J('ankle', s)[0], v[:, 1] - J('ankle', s)[1]) + s))), smooth=2)
+        o = K.garment(a.body, 'sock', lambda c: leg(c) & (c[:, 2] < top + .05) & (c[:, 2] > .06), [((0, 0, top), (0, 0, 1)), ((0, 0, .080), (0, 0, -1))], offset=.0035, smooth=2)
         K.clear(o, a.tree, .0025, 3)
+        calf(o, J('knee', s), J('ankle', s), s)
         K.cut(o, (0, 0, top), (0, 0, 1))
         for z in (.0585, .0685): K.score(o, (0, 0, top - z), (0, 0, 1))
         a.add(o, 'knit', red, lo=520, uvk=1.15, paint=lambda v, c: mix(c, lin(green), (v[:, 2] > top - .0585) * 1.0))
         q = K.coords(o)
         q = q[q[:, 2] > top - .02]
         a.add(K.ring(K.bvh(o), V(q[:, 0].mean(), q[:, 1].mean(), top - .016), (0, 0, 1), width=.030, thick=.005, n=28, reach=.10, smooth=1), 'knit', green)
-        shoe(a, s, leg, white=0xeef0ea, red=red, sole=0x20262a, gold=gold)
+        shoe(a, s, K.coords(o), white=0xeef0ea, red=red, sole=0x20262a, gold=gold)
 
-    # ---- shorts: two wide legs, cloth that hangs
-    hip, low = a.j['hip'][2], knee + .112
+    # ---- shorts: short and straight, cloth that hangs from the hips without flaring
+    hip, low = a.j['hip'][2], knee + .150
     thigh = {s: (J('hip', s), J('knee', s)) for s in (1, -1)}
     o = K.garment(a.body, 'shorts', lambda c: (c[:, 2] < hip + .16) & (c[:, 2] > low - .06) & (arm_f < .4), [((0, 0, hip + .10), (0, 0, 1)), ((0, 0, low - .03), (0, 0, -1))], offset=.012, smooth=24)
     v = K.coords(o)
@@ -347,15 +367,24 @@ def so7(base):
         k = (v[:, 0] * s > 0) * (1 - smoothstep(low, hip + .02, v[:, 2]))
         d = v - p - along(v, p, q)[:, None] * (q - p)
         r = np.linalg.norm(d, axis=1)
-        want = .122 - .020 * np.clip(-d[:, 0] * s / r, 0, 1)
+        want = .106 - .012 * np.clip(-d[:, 0] * s / r, 0, 1)
         v += d / r[:, None] * (np.maximum(want - r, 0) * k)[:, None]
         v[:, 0] = np.where((v[:, 0] * s > -.03) & (v[:, 0] * s < .010) & (k > .25), s * .010, v[:, 0])
     K.set_coords(o, v)
     K.relax(o, 3, .5)
     own_side = np.sign(K.coords(o)[:, 0])
-    K.drape(o, a.body, lambda v: np.clip((v[:, 2] - hip - .05) / .03, 0, 1), ease=.08, frames=26, gravity=1.0, bend=.25, stiff=1.6)
+    K.drape(o, a.body, lambda v: np.clip((v[:, 2] - hip - .05) / .03, 0, 1), ease=.035, frames=26, gravity=1.0, bend=.25, stiff=1.6)
     K.relax(o, 2, .35)
-    K.clear(o, a.tree, .006, 2)
+    v = K.coords(o)                                       # no wider at the mouth than above it
+    for s in (1, -1):
+        p, q = thigh[s]
+        d = v - p - along(v, p, q)[:, None] * (q - p)
+        r = np.linalg.norm(d, axis=1)
+        most = .116 + .008 * smoothstep(hip - .06, low, v[:, 2])
+        k = (own_side == s) * (1 - smoothstep(hip - .10, hip - .02, v[:, 2]))
+        v -= d / r[:, None] * (np.maximum(r - most, 0) * .85 * k)[:, None]
+    K.set_coords(o, v)
+    K.clear(o, a.tree, .008, 2)
     v = K.coords(o)                                       # hanging, one leg may stray into the other
     below = v[:, 2] < hip - .10
     v[:, 0] = np.where(below, own_side * np.maximum(v[:, 0] * own_side, .007), v[:, 0])
@@ -365,6 +394,7 @@ def so7(base):
         (1, .020, hip - .070, .120, hip - .035, .009, .013), (1, .055, low, .070, hip - .07, .009, .015), (1, .125, low, .115, hip - .08, .009, .015))])
     K.clear(o, a.tree, .005, 1)
     K.cut(o, (0, 0, low), (0, 0, -1))
+    trim(o, lambda p: p[2] < low + .002)
     beyond = lambda x, y, z: abs(x) > .10 and z < hip + .06
     for y in (-.004, .026): K.score(o, (0, y, 0), (0, 1, 0), beyond, groove=.0012)
     K.score(o, (0, 0, low + .024), (0, 0, 1), groove=.0016)
@@ -386,12 +416,17 @@ def so7(base):
         legs[k] = w
     t = smoothstep(crotch, crotch + .07, v[:, 2])[:, None]
     hang = worn(o, legs * (1 - t) + free * t, 12)
-    lining(a, bare, lambda c: c[:, 2] < hip - .02, 0x0b4a35, 700, hang)
+    bottom, shirt_w = hip - .050, []
+    def worn_shorts(v):
+        """Under the shirt the shorts move exactly as the shirt does, so that neither comes through the other."""
+        k = smoothstep(bottom - .045, bottom + .010, v[:, 2])[:, None]
+        return hang(v) * (1 - k) + shirt_w[0](v) * k
+    lining(a, bare, lambda c: c[:, 2] < hip - .02, 0x0b4a35, 700, worn_shorts)
     bpy.data.objects.remove(bare)
-    a.add(o, 'cloth', green, weights=hang, lo=1900, uvk=1.0, paint=lambda v, c: mix(c, lin(red), (v[:, 1] > -.004) * (v[:, 1] < .026) * (abs(v[:, 0]) > .10) * (v[:, 2] < hip + .06) * 1.0))
+    a.add(o, 'cloth', green, weights=worn_shorts, lo=1900, uvk=1.0, paint=lambda v, c: mix(c, lin(red), (v[:, 1] > -.004) * (v[:, 1] < .026) * (abs(v[:, 0]) > .10) * (v[:, 2] < hip + .06) * 1.0))
 
     # ---- shirt: falls from the chest and the shoulder blades instead of clinging to the waist
-    hem, cut = hip - .050, .74
+    hem, cut = bottom, .74
     sh, el = {s: J('shoulder', s) for s in (1, -1)}, {s: J('elbow', s) for s in (1, -1)}
     mid = {s: sh[s] + (el[s] - sh[s]) * cut for s in (1, -1)}
     way = {s: unit(el[s] - sh[s]) for s in (1, -1)}
@@ -408,7 +443,7 @@ def so7(base):
     env, rows = np.zeros(64), []
     for z in zz:
         r = np.array([(lambda h: h[3] if h[0] is not None else 0)(ta.ray_cast(Vector((0, mid_y, z)), Vector((math.sin(t), -math.cos(t), 0)), .24)) for t in az])
-        env = np.maximum(r, env - .0011)
+        env = np.maximum(r, env - .0012 + .0008 * abs(np.cos(az)))
         for _ in range(2): env = np.maximum(env, np.roll(env, 1) * .25 + env * .5 + np.roll(env, -1) * .25)
         rows.append(env.copy())
     rows = np.array(rows)
@@ -417,7 +452,7 @@ def so7(base):
     fi, fz = (t + np.pi) / (2 * np.pi) * 64, np.clip((zz[0] - v[:, 2]) / .01, 0, len(zz) - 1.001)
     a0, b0, u, w_ = fi.astype(int) % 64, fz.astype(int), fi % 1, fz % 1
     R = (rows[b0, a0] * (1 - u) + rows[b0, (a0 + 1) % 64] * u) * (1 - w_) + (rows[b0 + 1, a0] * (1 - u) + rows[b0 + 1, (a0 + 1) % 64] * u) * w_
-    grow = np.maximum(R + .006 - r, 0) * trunk * (1 - smoothstep(z0 - .28, z0 - .20, v[:, 2]))
+    grow = np.maximum(R + .006 + .010 * abs(d[:, 1]) / r - r, 0) * trunk * (1 - smoothstep(z0 - .28, z0 - .20, v[:, 2]))
     v[:, :2] += d / r[:, None] * grow[:, None]
     for s in (1, -1):
         m = (v[:, 0] * s > .1) * k
@@ -447,6 +482,7 @@ def so7(base):
     K.relax(o, 4, .5)
     K.cut(o, (0, 0, hem), (0, 0, -1), lambda x, y, z: z < hem + .06 and armness((x, y, z))[0] < .5)
     for s in (1, -1): K.cut(o, mid[s], way[s], on_arm(s))
+    trim(o, lambda p: p[2] < hem + .002 or any(p[0] * s > .1 and abs((p - mid[s]) @ way[s]) < .002 for s in (1, -1)))
     # Seams near every edge.
     for s in (1, -1):
         K.score(o, mid[s] - way[s] * .020, way[s], on_arm(s), groove=.0014)
@@ -467,6 +503,7 @@ def so7(base):
             w[:, IDX[b]] *= .6
         return w
     carried = worn(o, loosen(skin_weights(a, K.coords(o))), 60)
+    shirt_w.append(carried)
     lining(a, bare, lambda c: (c[:, 2] < hem + .15) & (sleeve(c) < .5), 0x8c1e24, 400, carried)
     lining(a, bare, lambda c: (sleeve(c) > .6) & (np.maximum(*(along(c, sh[s], el[s]) * (c[:, 0] * s > 0) for s in (1, -1))) > .32), 0x8c1e24, 400, carried)
     bpy.data.objects.remove(bare)
@@ -483,7 +520,7 @@ def so7(base):
     shield = lambda h: [(x * h, y * h) for x, y in ((-.42, .5), (0, .42), (.42, .5), (.42, -.02), (.26, -.34), (0, -.56), (-.26, -.34), (-.42, -.02))]
     for h, c, off in ((.050, green, .0020), (.036, cream, .0038)):
         a.add(K.panel(t, shield(h), V(.078, -.5, z0 - .128), front, up, offset=off, thick=.0014, bevel=.0004, res=.008, soften=0, reach=.7, name='shield'), 'cloth', c, uvk=1.6, weights=carried)
-    a.add(K.panel(beneath, seven(.055), V(.098, -.5, low + .070), front, up, offset=.0022, thick=.0014, bevel=.0004, res=.010, soften=0, reach=.7, name='seven'), 'cloth', cream, uvk=1.5, weights=hang)
+    a.add(K.panel(beneath, seven(.055), V(.098, -.5, low + .070), front, up, offset=.0022, thick=.0014, bevel=.0004, res=.010, soften=0, reach=.7, name='seven'), 'cloth', cream, uvk=1.5, weights=worn_shorts)
     # A wristband.
     for s in (1,): a.add(K.ring(a.tree, J('elbow', s) + (a.hand[s]['W'] - J('elbow', s)) * .86, a.hand[s]['W'] - J('elbow', s), width=.038, thick=.004, n=26, reach=.10, lift=.001, smooth=1), 'knit', cream)
     hair(a, ink)
@@ -491,61 +528,97 @@ def so7(base):
     return a
 
 
-def shoe(a, s, leg, white, red, sole, gold):
-    """Low football shoe made from cross-sections along the foot: heel, instep, broad ball, round toe."""
+def calf(o, knee, ankle, s):
+    """Shapes a sock: a full calf high at the back, a straight shin, and a narrow ankle, which the skin beneath does not have (it is not drawn there)."""
+    v = K.coords(o)
+    z = v[:, 2]
+    u = np.clip((z - ankle[2]) / (knee[2] - ankle[2]), 0, 1)
+    mid = ankle + (knee - ankle) * u[:, None]
+    d = (v - mid) * V(1, 1, 0)
+    r = np.maximum(np.linalg.norm(d, axis=1), 1e-6)
+    back, out = np.clip(d[:, 1] / r, 0, 1), np.clip(d[:, 0] * s / r, -1, 1)
+    slim = .80 + .20 * smoothstep(.13, .27, z) + .10 * (1 - smoothstep(.085, .12, z))
+    v[:, :2] = (mid + d * slim[:, None])[:, :2]
+    full = np.exp(-((z - .325) / .062) ** 2) * back * (.013 + .004 * -out) + .005 * np.exp(-((z - .335) / .07) ** 2) * abs(out)
+    # Two soft folds where the sock gathers above the shoe.
+    fold = .0026 * sum(np.exp(-((z - h - .006 * np.sin(np.arctan2(d[:, 0], d[:, 1]) + s * h * 60)) / .0065) ** 2) for h in (.172, .200))
+    v += d / r[:, None] * (full + fold)[:, None]
+    K.set_coords(o, v)
+
+
+def shoe(a, s, sock, white, red, sole, gold):
+    """Football boot from cross-sections along the foot, with a knitted collar that closes round the ankle."""
     i, ank, toe = '1' if s > 0 else '0', a.joint('ankle', s), a.joint('toe', s)
     ax = unit((toe - ank) * V(1, 1, 0))
     side = unit(np.cross((0, 0, 1), ax)) * s            # outward
     q = a.v[(a.v[:, 0] * s > 0) & (a.v[:, 2] < .06)]
-    y0, y1 = ((q - ank) @ ax).min() - .010, ((q - ank) @ ax).max() + .006
+    y0, y1 = ((q - ank) @ ax).min() - .012, ((q - ank) @ ax).max() + .020
     long, foot = y1 - y0, ank * V(1, 1, 0) + ax * y0
     #        along, half width, height, shift outward, lift of the bottom
-    table = np.array([(.000, .013, .062, 0, .006), (.018, .026, .092, 0, .002), (.07, .035, .108, 0, 0), (.18, .0395, .112, 0, 0), (.30, .0385, .106, .001, 0), (.42, .0385, .086, .002, 0), (.54, .0430, .070, .003, 0),
-                      (.66, .0465, .058, .003, 0), (.78, .0465, .050, .001, .001), (.88, .0410, .043, -.002, .003), (.95, .0300, .035, -.005, .005), (.985, .0180, .027, -.007, .007), (1.0, .0070, .020, -.008, .010)])
-    U = np.concatenate([[0, .018], np.linspace(.05, .93, 15), [.96, .985, 1]])
+    table = np.array([(.000, .014, .070, 0, .010), (.015, .027, .092, 0, .005), (.06, .037, .106, 0, 0), (.16, .0415, .110, 0, 0), (.28, .0405, .112, .001, 0), (.38, .0400, .104, .002, 0), (.48, .0430, .090, .003, 0),
+                      (.60, .0490, .076, .004, 0), (.72, .0520, .065, .003, .001), (.83, .0490, .057, .000, .003), (.91, .0410, .050, -.004, .006), (.965, .0280, .042, -.008, .010), (1.0, .0100, .031, -.010, .015)])
+    U = np.concatenate([[0, .015], np.linspace(.05, .93, 17), [.962, .986, 1]])
     T = np.stack([np.interp(U, table[:, 0], table[:, k]) for k in range(5)], 1)
     for _ in range(2): T[2:-3, 1:] = T[1:-4, 1:] * .25 + T[2:-3, 1:] * .5 + T[3:-2, 1:] * .25
-    A = np.linspace(0, 2 * np.pi, 20, endpoint=False)
-    rows, floor = [], .014
+    A = np.linspace(0, 2 * np.pi, 24, endpoint=False)
+    rows, floor = [], .017
     for u, w, h, out, up in T:
         c, d = np.cos(A), np.sin(A)
         z = (np.sign(d) * abs(d) ** .8 + 1) / 2
-        x = np.sign(c) * abs(c) ** .62 * w * (1 - .42 * np.clip((z - .35) / .65, 0, 1) ** 1.6 * (.6 + .4 * smoothstep(.06, .10, h)))
+        x = np.sign(c) * abs(c) ** .66 * w * (1 - .46 * np.clip((z - .30) / .70, 0, 1) ** 1.5 * (.55 + .45 * smoothstep(.06, .10, h)))
+        x = x * (1 - .10 * np.clip(1 - z / .25, 0, 1))  # tucked in above the sole
         rows.append([foot + ax * (u * long) + side * (out + p) + V(0, 0, floor + up + r_ * (h - floor - up)) for p, r_ in zip(x, z)])
     o = K.fix_normals(K.loft(rows, caps=(True, True), name='shoe'))
     K.modify(o, 'SUBSURF', levels=2, render_levels=2)
     K.apply(o)
-    # Two stripes leaning back, a heel counter and a toe cap, scored so that their edges are clean.
-    n = unit(ax / long + V(0, 0, 3.0))
-    at = lambda u: foot + ax * (long * u) + V(0, 0, .045)
-    lean = lambda v: ((v - foot) @ ax) / long + (v[:, 2] - .045) * 3.0
-    for u in (.36, .44, .49, .53): K.score(o, at(u), n)
-    K.score(o, at(.13), unit(ax + V(0, 0, .35)))
-    K.score(o, V(0, 0, .019), (0, 0, 1))
+    at = lambda u, z=.05: foot + ax * (long * u) + V(0, 0, z)
+    # One broad flash that rises from the sole to the laces with a thin one behind it; heel counter; the front of the sole wraps up over the toe.
+    n = unit(ax / long + V(0, 0, 4.6))
+    lean = lambda v: ((v - foot) @ ax) / long + (v[:, 2] - .05) * 4.6
+    lines = (.27, .315, .35, .47)
+    for u in lines: K.score(o, at(u), n)
+    heel = (at(.115), unit(ax - V(0, 0, .45)))
+    K.score(o, *heel, groove=.0008)
+    K.score(o, V(0, 0, .0245), (0, 0, 1), groove=.0010)
+    crown = lambda u: np.interp(u, table[:, 0], table[:, 2])
     def paint(v, c):
-        u, w, k = ((v - foot) @ ax) / long, abs((v - foot) @ side), lean(v)
-        flank = v[:, 2] < np.interp(u, table[:, 0], table[:, 2]) - .012
-        c = mix(c, lin(red), ((v - at(.13)) @ unit(ax + V(0, 0, .35)) < 0) * 1.0)
-        c = mix(c, lin(red), (k > .36) * (k < .44) * flank * 1.0)
-        c = mix(c, lin(gold), (k > .49) * (k < .53) * flank * 1.0)
-        return mix(c, lin(sole), (v[:, 2] < .019) * (u < .9) * 1.0)
-    a.add(o, 'leather', white, lo=560, paint=paint, uvk=1.3, bone=dict([('foot' + i, 1.0)]))
-    out = [(r_[1] * 1.03 + r_[3], r_[0] * long) for r_ in T] + [(-r_[1] * 1.03 + r_[3], r_[0] * long) for r_ in T[::-1]]
-    lvl = lambda z, k: [foot + side * (p[0] * k) + ax * (long / 2 + (p[1] - long / 2) * (1 + (k - 1) * .5)) + V(0, 0, z + .006 * smoothstep(.8, 1, p[1] / long)) for p in out]
-    a.add(K.fix_normals(K.loft([lvl(.009, .90), lvl(.011, .98), lvl(.017, 1.0), lvl(.020, .97)], caps=(True, True), name='sole')), 'rubber', sole, bone='foot' + i)
-    for u, w in ((.09, -.5), (.09, .5), (.60, -.66), (.60, .66), (.78, -.62), (.78, .62)):
+        u, k = ((v - foot) @ ax) / long, lean(v)
+        flank = (v[:, 2] < crown(u) - .016) & (u > .10)
+        c = mix(c, lin(red), (k > lines[2]) * (k < lines[3]) * flank * 1.0)
+        c = mix(c, lin(gold), (k > lines[0]) * (k < lines[1]) * flank * 1.0)
+        c = mix(c, lin(red), ((v - heel[0]) @ heel[1] < 0) * 1.0)
+        return mix(c, lin(sole), (v[:, 2] < .0245) * 1.0)
+    a.add(o, 'leather', white, lo=760, paint=paint, uvk=1.5, bone='foot' + i)
+    out = [(r_[1] + r_[3], r_[0] * long) for r_ in T] + [(-r_[1] + r_[3], r_[0] * long) for r_ in T[::-1]]
+    rise = lambda y: .010 * smoothstep(.72, 1, y / long) + .004 * (1 - smoothstep(0, .10, y / long))
+    lvl = lambda z, k: [foot + side * (p[0] * k) + ax * (long / 2 + (p[1] - long / 2) * (1 + (k - 1) * .5)) + V(0, 0, z + rise(p[1])) for p in out]
+    a.add(K.fix_normals(K.loft([lvl(.010, .84), lvl(.0115, .94), lvl(.016, 1.0), lvl(.0215, 1.0), lvl(.0235, .96)], caps=(True, True), name='sole')), 'rubber', sole, bone='foot' + i)
+    for u, w in ((.07, -.52), (.07, .52), (.20, -.52), (.20, .52), (.56, -.66), (.56, .66), (.70, -.70), (.70, .70), (.84, -.52), (.84, .52)):
         k = np.interp(u, T[:, 0], T[:, 1])
-        a.add(K.place(K.rod(.0065, .011, .001, 8), foot + ax * (u * long) + side * (k * w + np.interp(u, T[:, 0], T[:, 3])) + V(0, 0, .0055)), 'hard', gold, bone='foot' + i)
+        a.add(K.place(K.rod(.0058, .013, .0015, 8, r2=.0078), foot + ax * (u * long) + side * (k * w + np.interp(u, T[:, 0], T[:, 3])) + V(0, 0, .0065 + rise(u * long))), 'hard', gold, bone='foot' + i)
+    # The collar: sits in the shoe, narrows to the ankle and ends higher at the back and the front than at the sides.
+    turn = np.linspace(0, 2 * np.pi, 28, endpoint=False)
+    c0 = foot + ax * (long * .205)
+    def hoop(z, k, more):
+        """k: 0 the opening of the shoe, 1 the sock at this height."""
+        q = sock[abs(sock[:, 2] - max(z, .100)) < .010]
+        x, y = (q - c0) @ side, (q - c0) @ ax
+        w, l = (np.ptp(x) / 2 + more) * k + .0265 * (1 - k), (np.ptp(y) / 2 + more) * k + .0500 * (1 - k)
+        c = c0 + (side * (x.max() + x.min()) + ax * (y.max() + y.min())) / 2 * k
+        return [c + side * (w * math.cos(t)) + ax * (l * math.sin(t)) + V(0, 0, z - .005 * k * math.cos(2 * t)) for t in turn]
+    levels = [hoop(.080, 0, 0), hoop(.100, .20, .001), hoop(.112, .55, .002), hoop(.125, .90, .004), hoop(.139, 1, .0052), hoop(.1425, 1, .0035), hoop(.140, 1, -.002)]
+    c = K.fix_normals(K.loft(levels, name='collar'))
+    K.modify(c, 'SUBSURF', levels=1, render_levels=1)
+    K.apply(c)
+    a.add(c, 'knit', 0xd9dbd6, bone='foot' + i, uvk=1.2)
+    # Tongue and laces.
     t = K.bvh(o)
-    # Laces, and a padded collar round the ankle.
-    for k in range(5):
-        c = foot + ax * (long * (.40 + .055 * k))
-        w = .0165 - .001 * k
-        pts = [t.ray_cast(Vector(c + side * x + V(0, 0, .3)), Vector((0, 0, -1)), .5)[0] for x in (-w, 0, w)]
+    for k in range(6):
+        u = .335 + .050 * k
+        c, w = foot + ax * (long * u), .0205 - .0012 * k
+        pts = [t.ray_cast(Vector(c + side * x + V(0, 0, .3)), Vector((0, 0, -1)), .5)[0] for x in (-w, -w / 2, 0, w / 2, w)]
         if None in pts: continue
-        a.add(K.sweep(K.smooth_path([np.array(p) + V(0, 0, .0014) for p in pts], 7), K.circle(.0026, 6), name='lace'), 'cloth', red, bone='foot' + i)
-    c = a.joint('ankle', s) * V(1, 1, 0) + V(0, 0, .099)
-    a.add(K.ring(a.tree, c, unit(-ax * .06 + V(0, 0, 1)), width=.018, thick=.003, n=28, lift=.002, reach=.10, smooth=2), 'knit', red, bone='foot' + i)
+        a.add(K.sweep(K.smooth_path([np.array(p) + V(0, 0, .0016) for p in pts], 8), K.circle(.0030, 6), name='lace'), 'cloth', red, bone='foot' + i)
 
 
 LINE = ((0, 25, 40, 50, 60, 70, 80, 88, 98, 112, 135, 180), (41, 41, 43, 38, 22, 10, 6, 17, 16, -4, -26, -34))
