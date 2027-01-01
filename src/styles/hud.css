@@ -73,10 +73,10 @@
 .cross i { position: absolute; background: currentColor; box-shadow: 0 0 2px rgba(0, 0, 0, 0.9); }
 .cross i:nth-child(-n + 2) { width: 7px; height: 2px; top: -1px; }
 .cross i:nth-child(n + 3) { width: 2px; height: 7px; left: -1px; }
-.cross i:nth-child(1) { right: 3px; }
-.cross i:nth-child(2) { left: 3px; }
-.cross i:nth-child(3) { bottom: 3px; }
-.cross i:nth-child(4) { top: 3px; }
+.cross i:nth-child(1) { right: var(--gap, 3px); }
+.cross i:nth-child(2) { left: var(--gap, 3px); }
+.cross i:nth-child(3) { bottom: var(--gap, 3px); }
+.cross i:nth-child(4) { top: var(--gap, 3px); }
 .mark { position: absolute; left: 50%; top: 50%; width: 30px; height: 30px; margin: -15px; opacity: 0; color: #fff; rotate: 45deg; }
 .mark::before, .mark::after { content: ''; position: absolute; inset: 14px 0; background: linear-gradient(90deg, currentColor 34%, transparent 0 66%, currentColor 0); }
 .mark::after { rotate: 90deg; }

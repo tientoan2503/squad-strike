@@ -1,16 +1,47 @@
 // Test commands for the dev server (npm run dev). The normal server never loads this file, so players cannot use them.
 import { AGENTS, F, ULT, WEAPONS, nadeCount } from '../shared/config.js';
 import '../dev/newcomers.js';
+import { NUMBERS, TRIALS } from '../dev/trialguns.js';
+import { LENGTH, later, zonesAt } from '../dev/siuuclock.js';
 import { STAND } from '../dev/targets.js';
+import { told, watch } from '../dev/monitor.js';
 import { charge } from './charge.js';
 import { execute } from './execute.js';
 
 const MINE = ['god', 'ammo', 'cd'], ROOM = ['freeze', 'endless'];
 
+/** The celebration of Số 7 (dev/siuu.ts). Nothing hurts him meanwhile, and the hit zones go along. No longer than this, in seconds, however long he falls. */
+const SIUU = 5;
+/** He says himself when it is over. Should that get lost, it ends this much later: his clock may run a little behind. */
+const LATE = 0.4;
+function siuu(p, at, now) {
+  const { cheat } = p, was = cheat.siuu;
+  if (at === 'up' && !was && p.agent === 'so7' && p.alive && !p.exe) { cheat.siuu = { t: 0, began: now, last: now, landed: false, until: p.protectUntil }; cheat.safe = true; cheer(p, now); }
+  else if (at === 'down' && was) was.landed = true;
+  else if (at === 'off' && was) {
+    for (const k of ['siuu', 'safe', 'over']) delete cheat[k];
+    // Protected after spawning for as long as they were going to be, unless they have fired.
+    if (p.protectUntil) p.protectUntil = was.until;
+  }
+}
+/** Goes on with it, before every tick. */
+function cheer(p, now) {
+  const s = p.cheat.siuu;
+  s.t = later(s.t, (now - s.last) / 1000, s.landed);
+  s.last = now;
+  if (!p.alive || p.exe || p.agent !== 'so7' || s.t >= LENGTH + LATE || now - s.began > SIUU * 1000) { siuu(p, 'off', now); return; }
+  p.cheat.over = zonesAt(s.t);
+  // Bullets still meet him, and do nothing, as with somebody who has just come back.
+  p.protectUntil = Math.max(s.until, now + 150);
+}
+
 /** m.set: switches to turn on or off. m.do: something to do once. */
 export function command(room, p, m, now) {
+  if (m.do === 'shot') { told(p, m); return; }
   if (m.set && typeof m.set === 'object') {
     for (const k of MINE) if (k in m.set) p.cheat[k] = !!m.set[k];
+    // A gun on trial keeps the id of the one it stands in for, so that everybody else's stays as it is.
+    if (Object.hasOwn(TRIALS, m.set.trial)) p.cheat.trial = { [TRIALS[m.set.trial]]: NUMBERS[m.set.trial] };
     for (const k of ROOM) if (k in m.set) room.cheat[k] = !!m.set[k];
     if (m.set.freeze) for (const q of room.players.values()) if (q.bot) q.f &= ~(F.MOVING | F.SPRINT | F.ADS);
   }
@@ -18,6 +49,7 @@ export function command(room, p, m, now) {
   const bots = [...room.players.values()].filter((q) => q.bot && room.hostile(p, q));
   switch (m.do) {
     case 'heal': if (p.alive) room.healUp(p, AGENTS[p.agent].hp); break;
+    case 'siuu': siuu(p, m.at, now); break;
     case 'ult': charge(room, p, ULT.full); break;
     case 'agent':
       if (!Object.hasOwn(AGENTS, m.agent)) return;
@@ -65,10 +97,12 @@ export function command(room, p, m, now) {
 }
 
 /** Before every tick: keeps endless ammo and cooldowns topped up. */
-export function tend(room) {
+export function tend(room, now = Date.now()) {
+  watch(room, now);
   for (const p of room.players.values()) {
+    if (p.cheat.siuu) cheer(p, now);
     if (!p.alive) continue;
-    if (p.cheat.ammo) { p.ammo = room.arms(p).map((w) => WEAPONS[w].mag); p.nades = nadeCount(p.agent); }
+    if (p.cheat.ammo) { p.ammo = room.arms(p).map((w) => room.numbers(p, w).mag); p.nades = nadeCount(p.agent); }
     if (p.cheat.cd) { p.ready = [0, 0, 0, 0]; charge(room, p, ULT.full); }
   }
 }

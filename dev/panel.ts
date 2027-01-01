@@ -39,7 +39,7 @@ export class Panel {
 
   /** still: with everybody else standing still and no end to the match, whatever was chosen last time. */
   constructor(private h: Hands, still: boolean) {
-    const { on, el } = this, style = document.createElement('style'), head = document.createElement('header'), shut = document.createElement('button'), acts = document.createElement('div'), back = document.createElement('a');
+    const { on, el } = this, style = document.createElement('style'), head = document.createElement('header'), shut = document.createElement('button'), acts = document.createElement('div'), back = document.createElement('a'), stats = document.createElement('a');
     for (const k of load('ss.debug').split(',')) if (k) on[k] = true;
     if (still) on.freeze = on.endless = true;
     style.textContent = CSS;
@@ -77,7 +77,8 @@ export class Panel {
       acts.append(b);
     }
     Object.assign(back, { href: '/dev/', textContent: 'Về trang công cụ' });
-    el.append(acts, back);
+    Object.assign(stats, { href: '/dev/monitor.html', target: '_blank', textContent: 'Monitor súng' });
+    el.append(acts, back, ' · ', stats);
     document.head.append(style);
     document.body.append(el);
     addEventListener('keydown', (e) => {

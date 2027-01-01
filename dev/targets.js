@@ -17,6 +17,15 @@ export const solidsOf = (b) => [
   { min: [b.x + 0.01, STAND.at[1], b.z - 0.04], max: [b.x + 0.05, b.y - BOARD.r, b.z + 0.04], k: 'wood' },
 ];
 
+/** The dark room around the lane: its inside, from and to. The boards and the line fit in, and the walls of Sân Thử stand right behind it. */
+export const ROOM = { x: [-30.9, 30.95], y: [STAND.at[1], STAND.at[1] + 4], z: [-24.97, -20.43] };
+/** Its four walls and its ceiling, for bullets and people. */
+export const sidesOf = ({ x, y, z } = ROOM, t = 0.3) => [
+  { min: [x[0] - t, y[0], z[0] - t], max: [x[1] + t, y[1], z[0]], k: 'lowwall' }, { min: [x[0] - t, y[0], z[1]], max: [x[1] + t, y[1], z[1] + t], k: 'lowwall' },
+  { min: [x[0] - t, y[0], z[0]], max: [x[0], y[1], z[1]], k: 'lowwall' }, { min: [x[1], y[0], z[0]], max: [x[1] + t, y[1], z[1]], k: 'lowwall' },
+  { min: [x[0] - t, y[1], z[0] - t], max: [x[1] + t, y[1] + t, z[1] + t], k: 'lowwall' },
+];
+
 /** Points for a hit this far (metres) to the side of and above the middle; the corners outside the rings give none. */
 export const points = (u, w) => Math.max(0, BOARD.rings - Math.floor((Math.hypot(u, w) / BOARD.r) * BOARD.rings + 1e-9));
 

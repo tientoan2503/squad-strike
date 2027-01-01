@@ -1,7 +1,7 @@
 // Sliders for src/pose.json: pick an agent and a stance or movement, change its parts. They write to the very object the game reads, so the figure follows at once.
 import { POSES as data } from '../src/characters/soldier';
 import type { Stances } from '../src/characters/soldier';
-import { SHOT, fit } from './fit';
+import { SHOT, fit, fitTrials } from './fit';
 import first from './pose-first.json';
 
 type Stance = keyof Stances;
@@ -202,5 +202,5 @@ export function tuner(agents: Record<string, string>, all: Stance[], title: (s: 
     refresh();
   };
   /** remeasure: all hit zones, from the poses that are stored. */
-  return Object.assign(show, { remeasure: () => measured(saved) });
+  return Object.assign(show, { remeasure: async () => { await fitTrials(saved); await measured(saved); } });
 }

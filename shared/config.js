@@ -26,26 +26,38 @@ export const REGEN = { delay: 5000, rate: 18, fastDelay: 2500, fastRate: 36 };
  * spread: half-angle (radians) of the cone a first shot lands in when standing still. bloom: how much a long burst adds, run: how much running adds.
  * scope: a glass that fills the screen: its field of view (degrees) and the spread with it. sight: every other gun is aimed over its own sight, which only narrows the view to this many degrees; what that does to a shot is in src/weapons/gunplay.ts.
  * up / side: how far one shot throws the view (radians); climb: shots until the gun stops rising and starts to wander.
+ * free: how a gun climbs and strays from the hip while nobody holds it down, as shares of its up and side; it climbs evenly to the last shot. held: the share of its side it strays by while the mouse holds it down.
+ * jolt: how much harder it kicks while running at full speed, over the sight as well. low: how much crouching helps, 1 being what LOW in src/weapons/gunplay.ts says.
+ * What is not fired from a gun has none of these four.
  * sidearm: held in both hands in front of the body. quiet: silenced, with a soft report and almost no flash.
  * bolt: milliseconds spent working the bolt after a shot, during which the sight comes off the eye.
+ * draw: seconds to take it in hand. aim: seconds until the sight is at the eye. walk: share of the agent's speed left while it is in hand. Without them, see HANDLING.
  */
 export const WEAPONS = {
-  ar: { name: 'KR-7 Diều Hâu', kind: 'Súng trường', dmg: 25, head: 1.7, rpm: 665, mag: 30, reload: 2.0, auto: true, pellets: 1, spread: 0.0042, bloom: 0.015, run: 0.055, up: 0.0155, side: 0.007, climb: 8, range: 55, sight: 48 },
-  smg: { name: 'V9 Ong Vàng', kind: 'Tiểu liên', dmg: 20, head: 1.5, rpm: 870, mag: 34, reload: 1.7, auto: true, pellets: 1, spread: 0.007, bloom: 0.017, run: 0.03, up: 0.0098, side: 0.0075, climb: 9, range: 28, sight: 55 },
-  sniper: { name: 'LX-50 Trường Tiễn', kind: 'Bắn tỉa lên đạn tay', dmg: 155, head: 2, rpm: 44, mag: 5, reload: 3.0, auto: false, pellets: 1, spread: 0.075, bloom: 0, run: 0.05, up: 0.075, side: 0.012, climb: 9, range: 220, scope: { fov: 16, spread: 0.0003 }, bolt: 1050 },
-  lmg: { name: 'M90 Búa Tạ', kind: 'Súng máy', dmg: 23, head: 1.4, rpm: 690, mag: 90, reload: 4.0, auto: true, pellets: 1, spread: 0.011, bloom: 0.012, run: 0.06, up: 0.0125, side: 0.0085, climb: 12, range: 50, sight: 55 },
-  shotgun: { name: 'Q12 Phá Cửa', kind: 'Súng hoa cải', dmg: 18, head: 1.3, rpm: 78, mag: 7, reload: 2.4, auto: false, pellets: 9, spread: 0.045, bloom: 0, run: 0.014, up: 0.07, side: 0.014, climb: 9, range: 11, sight: 60 },
-  pdw: { name: 'TZ-4 Mạch Vòng', kind: 'Súng tự vệ', dmg: 22, head: 1.5, rpm: 700, mag: 36, reload: 2.0, auto: true, pellets: 1, spread: 0.006, bloom: 0.016, run: 0.038, up: 0.0118, side: 0.006, climb: 9, range: 36, sight: 52 },
-  br: { name: 'G58 Nanh Hổ', kind: 'Súng trường nặng', dmg: 37, head: 1.7, rpm: 390, mag: 20, reload: 2.3, auto: true, pellets: 1, spread: 0.0035, bloom: 0.02, run: 0.065, up: 0.026, side: 0.011, climb: 6, range: 60, sight: 45 },
-  dmr: { name: 'S21 Mắt Ưng', kind: 'Súng trường thiện xạ', dmg: 56, head: 2.0, rpm: 190, mag: 12, reload: 2.1, auto: false, pellets: 1, spread: 0.012, bloom: 0.012, run: 0.055, up: 0.034, side: 0.009, climb: 6, range: 110, scope: { fov: 28, spread: 0.0012 } },
-  carbine: { name: 'C3 Sương Giá', kind: 'Súng trường giảm thanh', dmg: 23, head: 1.7, rpm: 750, mag: 30, reload: 2.1, auto: true, pellets: 1, spread: 0.0038, bloom: 0.014, run: 0.05, up: 0.0128, side: 0.0055, climb: 9, range: 42, sight: 50, quiet: true },
-  drumgun: { name: 'D8 Trống Đồng', kind: 'Tiểu liên băng trống', dmg: 26, head: 1.4, rpm: 600, mag: 50, reload: 2.8, auto: true, pellets: 1, spread: 0.008, bloom: 0.014, run: 0.034, up: 0.0135, side: 0.0065, climb: 10, range: 30, sight: 55 },
-  pistol: { name: 'P45 Dự Phòng', kind: 'Súng lục', dmg: 30, head: 1.9, rpm: 360, mag: 12, reload: 1.3, auto: false, pellets: 1, spread: 0.005, bloom: 0.016, run: 0.022, up: 0.021, side: 0.007, climb: 6, range: 25, sight: 58, sidearm: true },
-  revolver: { name: 'R6 Sấm Rền', kind: 'Súng lục ổ quay', dmg: 55, head: 2, rpm: 150, mag: 6, reload: 2.2, auto: false, pellets: 1, spread: 0.0045, bloom: 0.022, run: 0.045, up: 0.05, side: 0.01, climb: 6, range: 40, sight: 52, sidearm: true },
+  ar: { name: 'KR-7 Diều Hâu', kind: 'Súng trường', dmg: 25, head: 1.7, rpm: 665, mag: 30, reload: 2.0, auto: true, pellets: 1, spread: 0.0042, bloom: 0.015, run: 0.055, up: 0.0155, side: 0.007, climb: 8, range: 55, sight: 48, free: { up: 0.45, side: 0.12 }, held: 0.55, jolt: 0.3, low: 1 },
+  smg: { name: 'V9 Ong Vàng', kind: 'Tiểu liên', dmg: 20, head: 1.5, rpm: 950, mag: 34, reload: 1.7, auto: true, pellets: 1, spread: 0.009, bloom: 0.021, run: 0.03, up: 0.0098, side: 0.0075, climb: 9, range: 28, sight: 55, draw: 0.18, aim: 0.09, free: { up: 0.54, side: 0.1 }, held: 0.5, jolt: 0.16, low: 0.85 },
+  sniper: { name: 'LX-50 Trường Tiễn', kind: 'Bắn tỉa lên đạn tay', dmg: 155, head: 2, rpm: 44, mag: 5, reload: 3.0, auto: false, pellets: 1, spread: 0.075, bloom: 0, run: 0.05, up: 0.075, side: 0.012, climb: 9, range: 220, scope: { fov: 16, spread: 0.0003 }, bolt: 1050, free: { up: 0.8, side: 0.1 }, held: 0.4, jolt: 0.45, low: 1.2 },
+  lmg: { name: 'M90 Búa Tạ', kind: 'Súng máy', dmg: 30, head: 1.4, rpm: 665, mag: 100, reload: 4.0, auto: true, pellets: 1, spread: 0.011, bloom: 0.012, run: 0.06, up: 0.0145, side: 0.0085, climb: 12, range: 65, sight: 55, draw: 0.45, aim: 0.25, walk: 0.93, free: { up: 0.34, side: 0.18 }, held: 0.75, jolt: 0.5, low: 1.4 },
+  shotgun: { name: 'Q12 Phá Cửa', kind: 'Súng hoa cải', dmg: 18, head: 1.3, rpm: 78, mag: 7, reload: 2.4, auto: false, pellets: 9, spread: 0.045, bloom: 0, run: 0.014, up: 0.07, side: 0.014, climb: 9, range: 11, sight: 60, free: { up: 0.8, side: 0.15 }, held: 0.5, jolt: 0.25, low: 0.9 },
+  pdw: { name: 'TZ-4 Mạch Vòng', kind: 'Súng tự vệ', dmg: 21, head: 1.5, rpm: 800, mag: 36, reload: 2.0, auto: true, pellets: 1, spread: 0.0075, bloom: 0.018, run: 0.038, up: 0.0118, side: 0.006, climb: 9, range: 36, sight: 52, draw: 0.2, aim: 0.1, free: { up: 0.5, side: 0.08 }, held: 0.45, jolt: 0.12, low: 0.9 },
+  br: { name: 'G58 Nanh Hổ', kind: 'Súng trường nặng', dmg: 40, head: 1.7, rpm: 390, mag: 20, reload: 2.3, auto: true, pellets: 1, spread: 0.0035, bloom: 0.02, run: 0.065, up: 0.026, side: 0.011, climb: 6, range: 60, sight: 45, free: { up: 0.5, side: 0.14 }, held: 0.6, jolt: 0.4, low: 1.1 },
+  dmr: { name: 'S21 Mắt Ưng', kind: 'Súng trường thiện xạ', dmg: 65, head: 2.0, rpm: 220, mag: 12, reload: 2.1, auto: false, pellets: 1, spread: 0.02, bloom: 0.012, run: 0.055, up: 0.034, side: 0.009, climb: 6, range: 110, scope: { fov: 28, spread: 0.0012 }, free: { up: 0.75, side: 0.15 }, held: 0.55, jolt: 0.42, low: 1.2 },
+  carbine: { name: 'C3 Sương Giá', kind: 'Súng trường giảm thanh', dmg: 23, head: 1.7, rpm: 750, mag: 30, reload: 2.1, auto: true, pellets: 1, spread: 0.0038, bloom: 0.014, run: 0.05, up: 0.0128, side: 0.0055, climb: 9, range: 42, sight: 50, quiet: true, free: { up: 0.46, side: 0.08 }, held: 0.45, jolt: 0.24, low: 1.05 },
+  drumgun: { name: 'D8 Trống Đồng', kind: 'Tiểu liên băng trống', dmg: 24, head: 1.4, rpm: 750, mag: 50, reload: 2.8, auto: true, pellets: 1, spread: 0.008, bloom: 0.018, run: 0.034, up: 0.0135, side: 0.0065, climb: 10, range: 30, sight: 55, draw: 0.22, aim: 0.11, free: { up: 0.58, side: 0.14 }, held: 0.58, jolt: 0.24, low: 0.95 },
+  pistol: { name: 'P45 Dự Phòng', kind: 'Súng lục', dmg: 30, head: 1.9, rpm: 360, mag: 12, reload: 1.3, auto: false, pellets: 1, spread: 0.005, bloom: 0.016, run: 0.022, up: 0.021, side: 0.007, climb: 6, range: 25, sight: 58, sidearm: true, free: { up: 0.8, side: 0.2 }, held: 0.6, jolt: 0.14, low: 0.7 },
+  revolver: { name: 'R6 Sấm Rền', kind: 'Súng lục ổ quay', dmg: 55, head: 2, rpm: 150, mag: 6, reload: 2.2, auto: false, pellets: 1, spread: 0.0045, bloom: 0.022, run: 0.045, up: 0.05, side: 0.01, climb: 6, range: 40, sight: 52, sidearm: true, free: { up: 0.85, side: 0.12 }, held: 0.5, jolt: 0.28, low: 0.75 },
   beam: { name: 'Lôi quang', kind: 'Luồng sét', dmg: 17, head: 1.5, rpm: 900, mag: 1, reload: 0, auto: true, pellets: 1, spread: 0, bloom: 0, run: 0, up: 0.0012, side: 0.002, climb: 9, range: 45 },
   blade: { name: 'Phi đao', kind: 'Lưỡi dao', dmg: 75, head: 2, rpm: 170, mag: 5, reload: 0, auto: false, pellets: 1, spread: 0.002, bloom: 0, run: 0, up: 0.004, side: 0.002, climb: 9, range: 60, sidearm: true, quiet: true },
-  mpistol: { name: 'A9 Liên Thanh', kind: 'Súng lục liên thanh', dmg: 17, head: 1.5, rpm: 900, mag: 20, reload: 1.7, auto: true, pellets: 1, spread: 0.011, bloom: 0.018, run: 0.026, up: 0.013, side: 0.0095, climb: 8, range: 15, sight: 60, sidearm: true },
+  mpistol: { name: 'A9 Liên Thanh', kind: 'Súng lục liên thanh', dmg: 17, head: 1.5, rpm: 900, mag: 20, reload: 1.7, auto: true, pellets: 1, spread: 0.011, bloom: 0.018, run: 0.026, up: 0.013, side: 0.0095, climb: 8, range: 15, sight: 60, sidearm: true, free: { up: 0.5, side: 0.2 }, held: 0.7, jolt: 0.2, low: 0.65 },
 };
+
+/** draw, aim and walk of a gun that has none of its own; glass: aim of one with a scope. */
+const HANDLING = { draw: 0.27, aim: 0.144, glass: 0.21, walk: 1 };
+/** Firing without aiming: how many times as wide the shots scatter and as hard the gun kicks as its numbers say. Not the spread of guns with a scope, which is that of the hip already, nor that of pellets, which is the pattern of a shotgun. */
+export const HIP = { spread: 2.5, kick: 2 };
+/** HIP for one gun. What is not fired from a gun kicks as its numbers say. */
+export const hipOf = (w) => ({ spread: w.sight && w.pellets === 1 ? HIP.spread : 1, kick: w.sight || w.scope ? HIP.kick : 1 });
+export const handlingOf = (w) => ({ draw: w.draw ?? HANDLING.draw, aim: w.aim ?? (w.scope ? HANDLING.glass : HANDLING.aim), walk: w.walk ?? HANDLING.walk });
 
 /**
  * Thrown and fired projectiles. reach: comes down on the very point somebody looks at, up to this many metres away; without it, flies straight at it.

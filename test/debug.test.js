@@ -94,3 +94,13 @@ test('somebody on trial can be played on the dev server, but is not offered', (t
   send({ do: 'agent', agent: 'so7' });
   assert.deepEqual([me.agent, me.hp], ['so7', AGENTS.loi.hp]);
 });
+
+test('a gun on trial has its own numbers, and only in the hands of whoever asked for it', (t) => {
+  const { room, me, send } = match(t, { debug }), bot = [...room.players.values()].find((p) => p.bot);
+  send({ set: { trial: 'smg2' } });
+  send({ do: 'gun', gun: 'smg' });
+  assert.deepEqual([room.wid(me, 0), room.gun(me).rpm, me.ammo[0]], ['smg', 1100, 40]);
+  assert.equal(room.numbers(bot, 'smg'), WEAPONS.smg);
+  send({ set: { trial: 'constructor' } });
+  assert.equal(room.gun(me).rpm, 1100);
+});

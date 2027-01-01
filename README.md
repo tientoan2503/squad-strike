@@ -70,7 +70,7 @@ Trong phòng, game chặn các phím tắt của trình duyệt như Ctrl + R (t
 
 Rơi cao thì mất máu: tới 3 m không sao, sau đó mỗi mét mất 12 (rơi 5 m mất 24, 8 m mất 60). Falcon không bị, và đang được Phi trảo kéo hay đang lướt Ám bộ thì cú rơi tính lại từ đầu. Số ở `FALL` trong `shared/config.js`, luật ở `server/fall.js`.
 
-Bắn theo tâm ngắm giữa màn hình: đứng yên thì viên đầu đi đúng tâm, di chuyển hoặc nhảy thì đạn tản rộng, ngồi hoặc ngắm thì súng ít giật và chụm hơn. Bắn trúng thì hiện dấu X và số sát thương (vàng là trúng đầu, đỏ là hạ gục), nhưng game không cho biết địch còn bao nhiêu máu. Khi bị hạ, camera theo một đồng đội còn sống, chuột trái để đổi người. Số liệu từng súng ở `shared/config.js`, công thức ở `src/weapons/gunplay.ts`.
+Bắn theo tâm ngắm giữa màn hình: đứng yên thì viên đầu đi đúng tâm, di chuyển hoặc nhảy thì đạn tản rộng, ngồi hoặc ngắm thì súng ít giật và chụm hơn. Không ngắm thì tản gấp 2,5 và giật gấp 2 so với số của súng (`HIP` trong `shared/config.js`; súng có ống ngắm và súng hoa cải chỉ tăng giật). Không ngắm thì súng leo dọc đều tới viên cuối; kéo chuột xuống ghìm tâm thì giật dọc giảm, giật ngang tăng (`Grip` trong `src/weapons/gunplay.ts`). Đang chạy thì giật mạnh thêm, ngồi thì giật nhẹ và chụm hơn, kể cả lúc ngắm; riêng ngồi ngắm chỉ hơn đứng ngắm một chút. Mỗi súng có số riêng cho các phần này: `free`, `held`, `jolt`, `low`. Bốn vạch tâm nở ra đúng bằng vùng đạn có thể rơi. Bắn trúng thì hiện dấu X và số sát thương (vàng là trúng đầu, đỏ là hạ gục), nhưng game không cho biết địch còn bao nhiêu máu. Khi bị hạ, camera theo một đồng đội còn sống, chuột trái để đổi người. Số liệu từng súng ở `shared/config.js`, công thức ở `src/weapons/gunplay.ts`.
 
 ## Phát triển
 
@@ -125,7 +125,9 @@ Sửa khối va chạm trong `shared/maps.js` hay `shared/maps/` thì phải ch�
 
 Bản đồ: mặt bằng tự thiết kế. Vật liệu: tự vẽ bằng `art/paint.py`, phần còn lại từ Poly Haven (CC0), vẽ lại bằng `art/stylise.py`. Cơ thể gốc: Human Base Meshes của Blender Studio (CC0). Font: Big Shoulders Display, Be Vietnam Pro (OFL).
 
-Súng đang thử `smg2`, chưa có trong game: "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) của Léonard_Doye (Leoskateman), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), đã sửa dáng và sơn lại.
+Súng đang thử `smg2` (LS-20), chưa có trong game: "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) của Léonard_Doye (Leoskateman), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), đã sửa dáng và sơn lại.
+
+Súng đang thử `ar3` (LA-15), chưa có trong game: "Sci-Fi AK Rifle gameready (Free)" (https://sketchfab.com/3d-models/sci-fi-ak-rifle-gameready-free-2d0d3410970d49c6865d00be15048f72) của Egor Likhachev, dựng theo bản vẽ của Eldar Safin (https://www.artstation.com/ravenor), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), đã sửa dáng và sơn lại.
 
 Âm thanh, tất cả là bản thu thật:
 

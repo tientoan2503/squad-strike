@@ -1,4 +1,4 @@
-"""Số 7, on trial: a footballer on the free male body of Quaternius (Universal Base Characters, CC0, https://quaternius.com).
+"""Số 7 and Số 10, on trial: two footballers on the free male body of Quaternius (Universal Base Characters, CC0, https://quaternius.com).
 
 The body, face and skin are his; hair, kit and shoes are made here. Shown on /dev/ only.
 The model is not part of the project: unpack the free pack and point SEVEN_BODY at "Exports/Godot - UE/Male.glb".
@@ -26,7 +26,8 @@ class Body:
     """Stands in for agentkit.Body: arms lowered and hands closed exactly as those of the others, so that guns fit."""
     sex = 'male'
 
-    def __init__(self, base):
+    def __init__(self, base, big=1.0):
+        """big: the head, for somebody who is going to be made smaller as a whole."""
         before = set(bpy.data.objects)
         bpy.ops.import_scene.gltf(filepath=os.path.abspath(SOURCE))
         new = {o.name.split('.')[0]: o for o in set(bpy.data.objects) - before}
@@ -55,8 +56,13 @@ class Body:
             if key == 'body': self.w = self.weights(o)
         for n in ('Icosphere', 'M_Hair_SimpleParted', 'Armature'):
             if n in new: bpy.data.objects.remove(new[n])
-        self.v, self.f = K.coords(self.own['body']), K.faces_of(self.own['body'])
         at = lambda b: turned(b)
+        if big != 1:
+            foot = at('neck_01')
+            for o in self.own.values():
+                v = K.coords(o)
+                K.set_coords(o, v + (v - foot) * (big - 1) * (smoothstep(foot[2], foot[2] + .09, v[:, 2]) * (abs(v[:, 0]) < .14))[:, None])
+        self.v, self.f = K.coords(self.own['body']), K.faces_of(self.own['body'])
         self.j = dict(shoulder=at('upperarm_l'), elbow=at('lowerarm_l'), hip=at('thigh_l'), knee=at('calf_l'), ankle=at('foot_l') + V(0, 0, .025), toe=at('ball_l') + V(0, -.02, .008),
                       waist=at('spine_01') * V(0, 1, 1), neck=V(0, .022, at('neck_01')[2]), top=V(0, 0, self.v[:, 2].max()), wrist=at('hand_l'), wrist_r=at('hand_r'))
         self.hand = {s: dict(base.hand[s], W=at(f'hand_{n}')) for s, n, _ in SIDES}
@@ -270,10 +276,11 @@ def creases(o, lines):
     K.set_coords(o, v + n * up[:, None])
 
 
-def so7(base):
-    body = Body(base)
-    a = Agent('so7', body, 1.0)
-    red, green, cream, gold, ink = 0xc22a30, 0x0f684a, 0xf2e6cc, 0xe2d92c, 0x1f1511
+def footballer(base, id, look):
+    """look: see SEVEN and TEN at the end."""
+    body = Body(base, look.get('big', 1.0))
+    a = Agent(id, body, 1.0)
+    L, ink = look, look['hair']
     J, z0, own = a.joint, a.j['neck'][2], body.own
     # Which limb a place belongs to, told by the nearest skin.
     side = lambda *n: a.w[:, [IDX[k + i] for k in n for i in '01']].sum(1)
@@ -290,32 +297,24 @@ def so7(base):
     v = K.coords(head)
     e = a.eye
     x, y, z = v.T
-    side, h = np.sign(x), z - e[2]                       # height from the eyes
+    m = look.get('head', 1)                              # how much larger the head is than the one the numbers below were found on
+    side, h, x = np.sign(x), (z - e[2]) / m, x / m       # height from the eyes
     on = lambda cx, cz, rx, rz: np.exp(-((abs(x) - cx) / rx) ** 2 - ((h - cz) / rz) ** 2)
     front = 1 - smoothstep(-.03, .02, y)
     skull = (h > -.17) & (abs(x) < .13)
     d = np.zeros_like(v)
-    d[:, 2] -= .009 * smoothstep(.030, .110, -h) * (1 - smoothstep(.125, .165, -h)) * front           # a long lower face
-    d[:, 0] += side * (.0060 * on(.052, -.080, .022, .026) * (1 - smoothstep(.02, .06, y)))           # square jaw
-    d[:, 0] += side * .0050 * on(.022, -.112, .012, .016) * front                                       # broad chin that juts out
-    d[:, 1] -= .0045 * on(0, -.108, .024, .016) * front
-    d[:, 0] += side * .0030 * on(.055, -.030, .016, .014) * front                                       # cheekbones, hollow below
-    d[:, 0] -= side * .0040 * on(.050, -.058, .014, .014) * front
-    d[:, 1] -= .0030 * on(0, .020, .040, .010) * front                                                  # brow ridge
-    d[:, 0] += side * .0018 * on(.013, -.045, .008, .010) * front                                       # wings of the nose
-    d[:, 0] += side * .0030 * on(.027, -.083, .012, .010) * front                                       # wide mouth, the corners up
-    for s, k in ((1, .0046), (-1, .0032)): d[:, 2] += k * on(.028, -.083, .012, .010) * front * (side == s)
-    v += d * skull[:, None]
+    look['face'](d, abs(x), side, h, y, front, on)
+    v += d * m * skull[:, None]
     K.set_coords(head, v)
     b = K.coords(own['brows'])
     t = np.clip((abs(b[:, 0]) - .012) / .045, 0, 1)
-    b[:, 2] = b[:, 2] + .0062 * (1 - t) ** 1.2 + .0012 * np.exp(-((t - .60) / .25) ** 2) - .0050 * t ** 2
+    b[:, 2] += look['brow'](t)
     mean = np.interp(abs(b[:, 0]), *(lambda o: (abs(b[o, 0]), np.convolve(np.pad(b[o, 2], 20, 'edge'), np.ones(41) / 41, 'valid')))(np.argsort(abs(b[:, 0]))))
-    b[:, 2] = mean + (b[:, 2] - mean) * .85
+    b[:, 2] = mean + (b[:, 2] - mean) * look.get('brow_thick', .85)
     b[:, 1] -= .0024
     K.set_coords(own['brows'], b)
 
-    def skin(name, keep, planes=(), uvk=1.0):
+    def skin(name, keep, planes=(), uvk=1.0, paint=None):
         o = K.copy(own['body'], name)
         c = np.array([v[list(f)].mean(0) for f in a.f])
         bm = bmesh.new()
@@ -326,15 +325,16 @@ def so7(base):
         bm.to_mesh(o.data)
         bm.free()
         for p in planes: K.cut(o, *p)
-        a.add(o, 'skin', 0xffffff, uvk=uvk, img=tan)
+        a.add(o, 'skin', 0xffffff, uvk=uvk, img=tan, paint=paint)
         o.hide_render = False
         return o
     # Height above the neckline of the shirt.
     neck, tilt = V(0, 0, z0 + .020), unit(V(0, -.52, 1))
     over = lambda c: (c - neck) @ tilt
-    tan = picture('T_Human_Male_BaseColor', (1.0, .95, .885), .97)
-    skin('head', lambda c: (over(c) > -.030) & (abs(c[:, 0]) < .13), uvk=2.7)
+    tan = picture('T_Human_Male_BaseColor', *look['skin'])
+    skin('head', lambda c: (over(c) > -.030) & (abs(c[:, 0]) < .13), uvk=2.7, paint=look.get('shadow') and look['shadow'](e))
     carve(bpy.data.materials['skin:' + tan.name], 'T_Human_Male_Normal')
+    if look.get('shadow'): shaded(bpy.data.materials['skin:' + tan.name])
     skin('arms', lambda c: arm_f > .55, [(J('shoulder', s) + (J('elbow', s) - J('shoulder', s)) * .38, -unit(J('elbow', s) - J('shoulder', s)), on_arm(s)) for s in (1, -1)], uvk=1.25)
     skin('legs', lambda c: (c[:, 2] < .72) & (c[:, 2] > a.j['knee'][2] - .105) & (arm_f < .5), uvk=.9)
     for key, kind, color, img, uvk in (('eyes', 'eye', 0xffffff, picture('T_Eye_Brown'), 3.2), ('brows', 'crop', ink, None, 1.6), ('lashes', 'hair', 0x0c0808, None, 1.6)):
@@ -351,11 +351,11 @@ def so7(base):
         calf(o, J('knee', s), J('ankle', s), s)
         K.cut(o, (0, 0, top), (0, 0, 1))
         for z in (.0585, .0685): K.score(o, (0, 0, top - z), (0, 0, 1))
-        a.add(o, 'knit', red, lo=520, uvk=1.15, paint=lambda v, c: mix(c, lin(green), (v[:, 2] > top - .0585) * 1.0))
+        a.add(o, 'knit', L['sock'], lo=520, uvk=1.15, paint=lambda v, c: mix(c, lin(L['sock_top']), (v[:, 2] > top - .0585) * 1.0))
         q = K.coords(o)
         q = q[q[:, 2] > top - .02]
-        a.add(K.ring(K.bvh(o), V(q[:, 0].mean(), q[:, 1].mean(), top - .016), (0, 0, 1), width=.030, thick=.005, n=28, reach=.10, smooth=1), 'knit', green)
-        shoe(a, s, K.coords(o), white=0xeef0ea, red=red, sole=0x20262a, gold=gold)
+        a.add(K.ring(K.bvh(o), V(q[:, 0].mean(), q[:, 1].mean(), top - .016), (0, 0, 1), width=.030, thick=.005, n=28, reach=.10, smooth=1), 'knit', L['sock_top'])
+        shoe(a, s, K.coords(o), **L['shoe'])
 
     # ---- shorts: short and straight, cloth that hangs from the hips without flaring
     hip, low = a.j['hip'][2], knee + .150
@@ -421,9 +421,9 @@ def so7(base):
         """Under the shirt the shorts move exactly as the shirt does, so that neither comes through the other."""
         k = smoothstep(bottom - .045, bottom + .010, v[:, 2])[:, None]
         return hang(v) * (1 - k) + shirt_w[0](v) * k
-    lining(a, bare, lambda c: c[:, 2] < hip - .02, 0x0b4a35, 700, worn_shorts)
+    lining(a, bare, lambda c: c[:, 2] < hip - .02, L['shorts_in'], 700, worn_shorts)
     bpy.data.objects.remove(bare)
-    a.add(o, 'cloth', green, weights=worn_shorts, lo=1900, uvk=1.0, paint=lambda v, c: mix(c, lin(red), (v[:, 1] > -.004) * (v[:, 1] < .026) * (abs(v[:, 0]) > .10) * (v[:, 2] < hip + .06) * 1.0))
+    a.add(o, 'cloth', L['shorts'], weights=worn_shorts, lo=1900, uvk=1.0, paint=lambda v, c: mix(c, lin(L['shorts_side']), (v[:, 1] > -.004) * (v[:, 1] < .026) * (abs(v[:, 0]) > .10) * (v[:, 2] < hip + .06) * 1.0))
 
     # ---- shirt: falls from the chest and the shoulder blades instead of clinging to the waist
     hem, cut = bottom, .74
@@ -487,10 +487,13 @@ def so7(base):
     for s in (1, -1):
         K.score(o, mid[s] - way[s] * .020, way[s], on_arm(s), groove=.0014)
     K.score(o, (0, 0, hem + .022), (0, 0, 1), lambda x, y, z: z < hem + .06 and armness((x, y, z))[0] < .5, groove=.0014)
+    for x in L.get('stripes', ()):
+        for s in (1, -1): K.score(o, (s * x, 0, 0), (1, 0, 0), lambda x, y, z: armness((x, y, z))[0] < .75)
     sleeve = worn(o, armness(K.coords(o)), 40)
     def paint(v, c):
         k = sleeve(v) > .5
-        for s in (1, -1): c = mix(c, lin(green), k * (v[:, 0] * s > .1) * ((v - mid[s]) @ way[s] > -.020) * 1.0)
+        if 'stripes' in L: c = mix(c, lin(L['stripe']), (np.searchsorted(L['stripes'], abs(v[:, 0])) % 2 == 1) * 1.0)
+        for s in (1, -1): c = mix(c, lin(L['cuff']), k * (v[:, 0] * s > .1) * ((v - mid[s]) @ way[s] > -.020) * 1.0)
         return c
     t = K.bvh(o)
     sleeve_end = lambda p: any(p[0] * s > .1 and abs((p - mid[s]) @ way[s]) < .003 for s in (1, -1))
@@ -504,27 +507,28 @@ def so7(base):
         return w
     carried = worn(o, loosen(skin_weights(a, K.coords(o))), 60)
     shirt_w.append(carried)
-    lining(a, bare, lambda c: (c[:, 2] < hem + .15) & (sleeve(c) < .5), 0x8c1e24, 400, carried)
-    lining(a, bare, lambda c: (sleeve(c) > .6) & (np.maximum(*(along(c, sh[s], el[s]) * (c[:, 0] * s > 0) for s in (1, -1))) > .32), 0x8c1e24, 400, carried)
+    lining(a, bare, lambda c: (c[:, 2] < hem + .15) & (sleeve(c) < .5), L['shirt_in'], 400, carried)
+    lining(a, bare, lambda c: (sleeve(c) > .6) & (np.maximum(*(along(c, sh[s], el[s]) * (c[:, 0] * s > 0) for s in (1, -1))) > .32), L['shirt_in'], 400, carried)
     bpy.data.objects.remove(bare)
-    a.add(o, 'cloth', red, lo=3000, paint=paint, uvk=1.35, weights=carried)
-    a.add(K.ring(a.tree, neck + V(0, .02, .0104) - tilt * .004, tilt, width=.028, thick=.0055, n=48, lift=.0065, reach=.12, smooth=2), 'knit', green)
+    a.add(o, 'cloth', L['shirt'], lo=L.get('shirt_lo', 3000), paint=paint, uvk=1.35, weights=carried)
+    a.add(K.ring(a.tree, neck + V(0, .02, .0104) - tilt * .004, tilt, width=.028, thick=.0055, n=48, lift=.0065, reach=.12, smooth=2), 'knit', L['collar'])
     # The captain's band.
-    a.add(K.ring(t, mid[1] - way[1] * .066, way[1], width=.040, thick=.003, n=48, reach=.13, lift=.0055, smooth=2), 'cloth', gold, weights=worn(o, carried(K.coords(o)), 0, sleeve(K.coords(o)) > .7))
-    seven = lambda h: [(x * h, y * h) for x, y in ((-.33, .5), (.33, .5), (.33, .27), (.02, -.5), (-.24, -.5), (.05, .24), (-.33, .24))]
-    for face, z, h in ((-1, z0 - .232, .105), (1, z0 - .235, .225)):
+    a.add(K.ring(t, mid[1] - way[1] * .066, way[1], width=.040, thick=.003, n=48, reach=.13, lift=.0055, smooth=2), 'cloth', L['band'], weights=worn(o, carried(K.coords(o)), 0, sleeve(K.coords(o)) > .7))
+    def number(h): return [[(x * h, y * h) for x, y in part] for part in L['number']]
+    for face, z, h in ((-1, z0 - .232, .105 * L.get('digits', 1)), (1, z0 - .235, .225 * L.get('digits', 1))):
         r = V(1, 0, 0) if face < 0 else V(-1, 0, 0)
-        a.add(K.panel(t, seven(h), V(0, face * .5, z), r, (0, 0, 1), offset=.0022, thick=.0014, bevel=.0004, res=.010, soften=0, reach=.7, name='seven'), 'cloth', cream, uvk=1.3, weights=carried)
+        for q in number(h): a.add(K.panel(t, q, V(0, face * .5, z), r, (0, 0, 1), offset=.0022, thick=.0014, bevel=.0004, res=.010, soften=0, reach=.7, name='number'), 'cloth', L['ink'], uvk=1.3, weights=carried)
     # Small: a plain shield on the heart, the number on the leg of the shorts.
     front, up = V(1, 0, 0), (0, 0, 1)
     shield = lambda h: [(x * h, y * h) for x, y in ((-.42, .5), (0, .42), (.42, .5), (.42, -.02), (.26, -.34), (0, -.56), (-.26, -.34), (-.42, -.02))]
-    for h, c, off in ((.050, green, .0020), (.036, cream, .0038)):
+    for h, c, off in ((.050, L['shield'][0], .0020), (.036, L['shield'][1], .0038)):
         a.add(K.panel(t, shield(h), V(.078, -.5, z0 - .128), front, up, offset=off, thick=.0014, bevel=.0004, res=.008, soften=0, reach=.7, name='shield'), 'cloth', c, uvk=1.6, weights=carried)
-    a.add(K.panel(beneath, seven(.055), V(.098, -.5, low + .070), front, up, offset=.0022, thick=.0014, bevel=.0004, res=.010, soften=0, reach=.7, name='seven'), 'cloth', cream, uvk=1.5, weights=worn_shorts)
+    for q in number(.055 * L.get('digits', 1)): a.add(K.panel(beneath, q, V(.098, -.5, low + .070), front, up, offset=.0022, thick=.0014, bevel=.0004, res=.010, soften=0, reach=.7, name='number'), 'cloth', L['shorts_ink'], uvk=1.5, weights=worn_shorts)
     # A wristband.
-    for s in (1,): a.add(K.ring(a.tree, J('elbow', s) + (a.hand[s]['W'] - J('elbow', s)) * .86, a.hand[s]['W'] - J('elbow', s), width=.038, thick=.004, n=26, reach=.10, lift=.001, smooth=1), 'knit', cream)
-    hair(a, ink)
+    if 'wrist' in L: a.add(K.ring(a.tree, J('elbow', 1) + (a.hand[1]['W'] - J('elbow', 1)) * .86, a.hand[1]['W'] - J('elbow', 1), width=.038, thick=.004, n=26, reach=.10, lift=.001, smooth=1), 'knit', L['wrist'])
+    L['cut'](a, ink)
     a.fine = 2           # the seams of the kit are thin
+    if 'size' in L: shrink(a, L['size'])
     return a
 
 
@@ -655,3 +659,155 @@ def hair(a, color):
         q = a.v[(a.v[:, 0] * s > 0) & (abs(a.v[:, 2] - a.eye[2] + .030) < .006) & (a.v[:, 1] > -.02)]
         p = q[np.argmax(q[:, 0] * s)]
         a.add(K.place(K.rod(.0032, .0036, .0012, 10), p + V(s * .001, -.001, 0), V(s, 0, 0)), 'metal', 0xf4f4f0, bone='head')
+
+
+def shrink(a, k):
+    """Makes the whole figure smaller at the end, so that everything above may count in the metres of a tall body."""
+    for p in a.parts:
+        for o in {p.hi, p.lo}: K.set_coords(o, K.coords(o) * k)
+        if callable(p.weights): p.weights = (lambda w: lambda v: w(v / k))(p.weights)
+    K.set_coords(a.body, K.coords(a.body) * k)
+    a.v = a.v * k
+    a.tree = K.bvh(a.body)
+    a.j = {n: p * k for n, p in a.j.items()}
+    a.hand = {s: dict(h, W=h['W'] * k) for s, h in a.hand.items()}
+    a.eye, a.eye_r, a.scale = a.eye * k, a.eye_r * k, k
+
+
+def shaded(material):
+    """Lets the colour of the vertices darken the picture of the skin."""
+    N = material.node_tree
+    tex = next(n for n in N.nodes if n.type == 'TEX_IMAGE' and n.outputs[0].links and n.outputs[0].links[0].to_node.type != 'NORMAL_MAP')
+    to = [q.to_socket for q in tex.outputs[0].links]
+    col, mul = N.nodes.new('ShaderNodeAttribute'), N.nodes.new('ShaderNodeVectorMath')
+    col.attribute_name, mul.operation = 'Col', 'MULTIPLY'
+    N.links.new(tex.outputs[0], mul.inputs[0])
+    N.links.new(col.outputs['Color'], mul.inputs[1])
+    for q in to: N.links.new(mul.outputs[0], q)
+
+
+# ---------------------------------------------------------------- Số 7
+
+def face7(d, x, side, h, y, front, on):
+    d[:, 2] -= .009 * smoothstep(.030, .110, -h) * (1 - smoothstep(.125, .165, -h)) * front           # a long lower face
+    d[:, 0] += side * (.0060 * on(.052, -.080, .022, .026) * (1 - smoothstep(.02, .06, y)))           # square jaw
+    d[:, 0] += side * .0050 * on(.022, -.112, .012, .016) * front                                       # broad chin that juts out
+    d[:, 1] -= .0045 * on(0, -.108, .024, .016) * front
+    d[:, 0] += side * .0030 * on(.055, -.030, .016, .014) * front                                       # cheekbones, hollow below
+    d[:, 0] -= side * .0040 * on(.050, -.058, .014, .014) * front
+    d[:, 1] -= .0030 * on(0, .020, .040, .010) * front                                                  # brow ridge
+    d[:, 0] += side * .0018 * on(.013, -.045, .008, .010) * front                                       # wings of the nose
+    d[:, 0] += side * .0030 * on(.027, -.083, .012, .010) * front                                       # wide mouth, the corners up
+    for s, k in ((1, .0046), (-1, .0032)): d[:, 2] += k * on(.028, -.083, .012, .010) * front * (side == s)
+
+
+SEVEN = dict(
+    face=face7, brow=lambda t: .0062 * (1 - t) ** 1.2 + .0012 * np.exp(-((t - .60) / .25) ** 2) - .0050 * t ** 2, skin=((1.0, .95, .885), .97), hair=0x1f1511, cut=hair,
+    sock=0xc22a30, sock_top=0x0f684a, shorts=0x0f684a, shorts_in=0x0b4a35, shorts_side=0xc22a30, shorts_ink=0xf2e6cc, shirt=0xc22a30, shirt_in=0x8c1e24, cuff=0x0f684a, collar=0x0f684a, band=0xe2d92c, shield=(0x0f684a, 0xf2e6cc), ink=0xf2e6cc, wrist=0xf2e6cc,
+    shoe=dict(white=0xeef0ea, red=0xc22a30, sole=0x20262a, gold=0xe2d92c), number=[[(-.33, .5), (.33, .5), (.33, .27), (.02, -.5), (-.24, -.5), (.05, .24), (-.33, .24)]])
+
+
+def so7(base): return footballer(base, 'so7', SEVEN)
+
+
+# ---------------------------------------------------------------- Số 10
+
+def face10(d, x, side, h, y, front, on):
+    d[:, 2] += .004 * smoothstep(.040, .110, -h) * (1 - smoothstep(.125, .165, -h)) * front           # a shorter, rounder face
+    d[:, 0] -= side * .0045 * on(.056, -.088, .020, .026) * (1 - smoothstep(.02, .06, y))             # soft jaw
+    d[:, 0] += side * .0030 * on(.052, -.050, .020, .020) * front                                       # fuller cheeks
+    d[:, 0] -= side * .0025 * on(.022, -.114, .012, .014) * front                                       # narrow chin
+    d[:, 1] -= .0030 * on(0, -.040, .010, .012) * front                                                 # a long, strong nose
+    d[:, 2] -= .0025 * on(0, -.047, .012, .010) * front
+    d[:, 0] += side * .0022 * on(.012, -.046, .008, .010) * front
+    d[:, 1] += .0012 * on(0, -.083, .022, .008) * front                                                 # thin lips, a small smile
+    d[:, 2] += .0052 * on(.029, -.083, .013, .010) * front
+    d[:, 2] += .0016 * on(.030, .014, .020, .010) * front                                              # calm lids
+
+
+def shadow10(eye):
+    """Where the beard grows, a darker and redder skin that fades out."""
+    def paint(v, c):
+        return mix(c, np.array((.34, .22, .15)), .85 * grown(*jaw(v, eye), .010))
+    return paint
+
+
+def jaw(v, eye):
+    """Where a place lies on a head of the usual size, as grown() wants it."""
+    m = TEN['head']
+    return abs(v[:, 0]) / m, (v[:, 2] - eye[2]) / m, -.0707 + (v[:, 1] - eye[1]) / m
+
+
+def grown(x, h, y, soft):
+    """0..1: how much beard there is. x from the middle, h from the eyes, y to the back. soft: metres over which it ends."""
+    edge = lambda q: np.clip(q / soft + .5, 0, 1)
+    lip = np.interp(x, (0, .016, .028, .036, .045), (-.0605, -.0600, -.0650, -.0715, -.0790))
+    cheek = np.interp(y, (-.125, -.100, -.080, -.065, -.055, -.047), (-.081, -.078, -.071, -.056, -.028, .012))      # up to the hair in front of the ear
+    k = smoothstep(.030, .048, x)
+    top = lip * (1 - k) + cheek * k
+    low = np.interp(y, (-.14, -.09, -.03, .03), (-.140, -.137, -.122, -.100))
+    back = np.interp(h, (-.110, -.085, -.065, -.045), (.008, .002, -.014, -.028))
+    lips = ((x / .0255) ** 2 + ((h + .0765) / .0066) ** 2) ** .5
+    return edge(top - h) * edge(h - low) * edge(back - y) * edge((lips - 1) * .010)
+
+
+def beard10(a, color):
+    """Short and close: the skin of the jaw itself, a few millimetres out."""
+    e = a.eye
+    o = K.garment(a.body, 'beard', lambda c: (abs(c[:, 0]) < .12) & (c[:, 2] < e[2] + .02) & (c[:, 2] > e[2] - .18) & (c[:, 1] < .05), [], offset=0, smooth=0, levels=2)
+    at = lambda v: grown(*jaw(v, e), .004)
+    c, _ = K.filtered(o, 'beard', lambda q: at(q) > .5)
+    bpy.data.objects.remove(o)
+    K.drop_loose(c)
+    K.relax_border(c, 6)
+    v, n, edge = K.coords(c), K.normals(c), K.border(c)
+    full = .0016 + .0026 * smoothstep(.085, .125, -jaw(v, e)[1])
+    K.set_coords(c, v + n * np.where(edge, -.0006, full)[:, None])
+    K.clear(c, a.tree, .0017, 2, keep=edge)              # smoothing has sunk it into the cheeks
+    thin = lambda v, c: mix(c, lin(0xa06c49), .7 * (1 - grown(*jaw(v, e), .011)))
+    a.add(c, 'crop', color, lo=900, bone='head', uvk=2.2, paint=thin)
+
+
+LINE10 = ((0, 20, 34, 46, 54, 62, 72, 82, 90, 100, 112, 135, 180), (35, 35, 37, 33, 20, 8, -2, 0, 14, 12, -6, -28, -36))
+
+
+def hair10(a, color):
+    """Short at the sides, longer on top, brushed across the forehead and up a little. Comes with the beard."""
+    from agentlooks import haircap
+    skull = K.Scalp(a.body)
+    skull.c = skull.c - V(0, 0, .105 * (TEN['head'] - 1))  # the middle of a larger head lies lower
+    rng = np.random.default_rng(10)
+    haircap(a, skull, color, line=LINE10, offset=.0070)
+    def lock(az, el, length, w, lift, turn, ahead=1, thick=.34, root=.45, tip=.14):
+        length, w, lift = length * TEN['head'], w * TEN['head'], np.array(lift) * TEN['head']
+        path, nn = skull.strand(skull.point(az, el), V(turn + rng.uniform(-.10, .10), ahead, 0), length, 10, lift=(0, 0), curl=rng.uniform(-.06, .06), stick=1.0)
+        path = path + nn * np.interp(np.linspace(0, 1, len(path)), (0, .22, .5, 1), lift)[:, None]
+        a.add(K.clump(path, nn, w, thick, tip=tip, root=root, belly=.45), 'hair', color, bone='head')
+    # From the crown forward, so that the front lies on top: all of it goes over to one side.
+    for el, n, spread, length, w, lift in ((50, 8, 84, .060, .036, (.002, .005, .003, -.002)), (64, 8, 150, .090, .038, (.004, .009, .007, .000)), (79, 6, 130, .110, .038, (.005, .014, .012, .003))):
+        for i in range(n):
+            az = (i / (n - 1) - .5) * 2 * spread + rng.uniform(-5, 5)
+            lock(180 + az if el == 50 else az, el + rng.uniform(-2, 2), length * rng.uniform(.9, 1.1), w * rng.uniform(.85, 1.15), lift, .30)
+    for el, n, spread, length, w, up in ((70, 7, 60, .115, .032, .019), (58, 9, 54, .110, .028, .026), (46, 11, 42, .090, .0235, .027)):
+        for i in range(n):
+            az = (i / (n - 1) - .5) * 2 * spread + rng.uniform(-3, 3)
+            k = .72 + .28 * math.cos(math.radians(az + 20) * 1.6)
+            lock(az, el + rng.uniform(-1.5, 1.5), length * rng.uniform(.85, 1.12) * (.8 if az > 30 else 1), w * rng.uniform(.85, 1.15), (.001, up * k, up * k, .006), .62, thick=.44, tip=.10)
+    beard10(a, 0x74482c)
+
+
+def arc(x, rx, ry, wx, wy, turn, n=10):
+    """Half of a round 0, open to one side: turn 1 or -1."""
+    t = np.linspace(-np.pi / 2, np.pi / 2, n)
+    p = lambda a, b: [(x + turn * a * math.copysign(abs(math.cos(q)) ** .75, 1), b * math.copysign(abs(math.sin(q)) ** .75, math.sin(q))) for q in t]
+    return p(rx, ry) + p(rx - wx, ry - wy)[::-1]
+
+
+TEN = dict(
+    size=.895, big=1.19, head=1.13, face=face10, brow=lambda t: .0098 * (1 - t) ** 1.2 - .0034 * t ** 2, brow_thick=.70, skin=((1.0, .945, .90), .84), hair=0x553521, cut=hair10, shadow=shadow10,
+    sock=0xf1f3f2, sock_top=0x74b3df, shorts=0x1b2130, shorts_in=0x11151f, shorts_side=0xf1f3f2, shorts_ink=0xf1f3f2, shirt=0xf1f3f2, shirt_in=0xb4bcc2, stripe=0x74b3df, stripes=(.030, .088, .146), shirt_lo=3600, cuff=0x74b3df, collar=0x74b3df, band=0xe9b53a,
+    shield=(0x1b2130, 0xe9b53a), ink=0x1b2130, shoe=dict(white=0xe0b455, red=0xf1f3f2, sole=0x20262a, gold=0x74b3df), digits=.92,
+    number=[[(-.46, .30), (-.46, .14), (-.33, .22), (-.33, -.5), (-.11, -.5), (-.11, .5), (-.29, .5)], arc(.24, .29, .5, .20, .20, 1), arc(.24, .29, .5, .20, .20, -1)])
+
+
+def so10(base): return footballer(base, 'so10', TEN)

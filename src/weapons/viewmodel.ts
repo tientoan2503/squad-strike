@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AGENTS, CONJURED, WEAPONS } from '../core/defs';
+import { AGENTS, CONJURED, WEAPONS, handlingOf } from '../core/defs';
 import { flash } from '../effects/textures';
 import { cadence } from '../characters/gait';
 import { GRIP, gripOf, holdArm, leaving } from '../characters/arms';
@@ -33,7 +33,11 @@ export interface ViewState { ads: number; sprint: number; speed: number; ground:
 
 /** Radians a second of the steps the gun rocks with. */
 export const stepping = (speed: number) => (speed > 0.2 ? cadence(speed, 1) : 0);
+/** The fire at the muzzle in the first person: how far ahead of the barrel it and its light are, in metres, and what is left of its size, its brightness and its light on the gun when aiming. */
+const FIRE = { color: 0xffb060, ahead: 0.03, lightAhead: 0.12, aimedSize: 0.9, aimedGlow: 0.6, aimedLight: 0.4 };
 
+/** How much of a change of guns is over when the new one may fire and aim, 0..1. */
+const UP = 0.86;
 /** The player's own gun and arms, drawn in a separate scene on top of the world. */
 export class ViewModel {
   scene = new THREE.Scene();
@@ -61,7 +65,9 @@ export class ViewModel {
   act = 0;
   private fl: THREE.Sprite;
   private flT = 0;
-  private flash = new THREE.PointLight(0xffb060, 0, 3);
+  /** How much larger or smaller than usual the flash of this shot is. */
+  private puff = 1;
+  private flash = new THREE.PointLight(FIRE.color, 0, 3);
   private dip = 0;
   private slid = 0;
   private wasGround = true;
@@ -84,7 +90,7 @@ export class ViewModel {
     shadow.normalBias = 0.004;
     this.sun.target.position.set(0.05, -0.15, -0.5);
     this.scene.add(this.sun, this.sun.target, this.hold, this.flash, this.arms, this.casings.group);
-    this.fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flash(), blending: THREE.AdditiveBlending, depthTest: false, color: new THREE.Color(2.2, 1.8, 1.4) }));
+    this.fl = new THREE.Sprite(new THREE.SpriteMaterial({ map: flash(), blending: THREE.AdditiveBlending, depthWrite: false, color: new THREE.Color(2.2, 1.8, 1.4) }));
     this.fl.visible = false;
     this.scene.add(this.fl);
   }
@@ -142,7 +148,7 @@ export class ViewModel {
   /** Brings the gun up from below, as after changing guns. */
   raise() { this.swap = 0.5; }
   /** False while the gun is being raised or changes shoulders. */
-  get ready() { return this.swap >= 0.86 && !this.side.moving; }
+  get ready() { return this.swap >= UP && !this.side.moving; }
 
   fire() {
     const w = WEAPONS[this.cur], { flash } = handling(this.cur);
@@ -152,7 +158,7 @@ export class ViewModel {
     this.fl.visible = flash > 0;
     this.flT = 0.034;
     this.fl.material.rotation = Math.random() * 6;
-    this.fl.scale.setScalar(flash).multiplyScalar(0.75 + Math.random() * 0.5);
+    this.puff = 0.75 + Math.random() * 0.5;
     this.casings.eject(this.cur, this.guns[this.cur].group);
     this.flash.intensity = flash ? 1.2 : 0;
   }
@@ -198,7 +204,7 @@ export class ViewModel {
     if (!g) return;
     const k = (r: number) => 1 - Math.exp(-r * dt);
     if (this.swap < 1) {
-      this.swap = Math.min(1, this.swap + dt * 3.2);
+      this.swap = Math.min(1, this.swap + dt * UP / handlingOf(WEAPONS[this.next]).draw);
       if (this.swap >= 0.5 && this.cur !== this.next) this.mount();
     }
     const sd = this.side;
@@ -326,9 +332,12 @@ export class ViewModel {
     this.flT -= dt;
     if (this.flT <= 0) this.fl.visible = false;
     this.flash.intensity *= Math.exp(-30 * dt);
-    const mz = g.group.localToWorld(g.muzzle.clone());
-    this.fl.position.copy(mz);
-    this.flash.position.copy(mz);
+    // Fire and its light stand ahead of the barrel, and the gun hides what is behind it. With the sight at the eye both are weaker, to leave the target in view.
+    this.fl.position.copy(g.group.localToWorld(g.muzzle.clone().add(v(0, 0, -FIRE.ahead))));
+    this.fl.scale.setScalar(how.flash * this.puff * mix(1, FIRE.aimedSize, a));
+    this.fl.material.opacity = mix(1, FIRE.aimedGlow, a);
+    this.flash.position.copy(g.group.localToWorld(g.muzzle.clone().add(v(0, 0, -FIRE.lightAhead))));
+    this.flash.color.setHex(FIRE.color).multiplyScalar(mix(1, FIRE.aimedLight, a));
     this.casings.update(dt);
   }
 

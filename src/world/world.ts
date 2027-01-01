@@ -234,6 +234,8 @@ export class World {
     this.fog.far = fog.far;
     this.setMoving(spec.moving);
   }
+  /** Draws the shadows of the map anew: something that stands still came or went. */
+  shadows() { this.renderer.shadowMap.needsUpdate = true; }
   /** Told whenever the reflections change, so the first-person arms can follow. */
   onEnv = (_t: THREE.Texture, _k: number) => {};
 

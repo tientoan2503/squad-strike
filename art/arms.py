@@ -119,6 +119,7 @@ LOOKS = {
     'meo': dict(sleeve=[(-1, 0x2145a8), (1.28, 0xeae0c9)], trim=(1.28, 0xe0a83f), cuff=0x5f3a1f, glove=0x99592b, accent=0xe0a83f),
     # On trial, see art/agentseven.py.
     'so7': dict(sleeve=[(-1, 0xae2f2c), (.66, 0xc08a66)], bare=True, skin=0xc08a66, open=True, bands=[(.60, .66, 0x1c6a4c)], cuff=0xe6dcc6, glove=0xc08a66),
+    'so10': dict(sleeve=[(-1, 0x74b3df), (.66, 0xd0a283)], bare=True, skin=0xd0a283, open=True, bands=[(.50, .57, 0xe9b53a)], cuff=0xf1f3f2, glove=0xd0a283),
 }
 
 

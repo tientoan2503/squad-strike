@@ -49,6 +49,8 @@ const SCRIPTS: Record<string, Script> = {
   ar: RIFLE,
   // The magazine sits behind the grip, so the gun comes further up and turns over more; the knob rides in the open fore-end.
   ar2: { ...RIFLE, pull: V(0, -0.15, 0.02), tip: -0.25, hold: V(0, -0.095, -0.005), up: 0.36, roll: -0.6, out: 0.14, bolt: { ...RIFLE.bolt, at: V(-0.042, 0.079, -0.186) } },
+  // A short straight magazine; the knob sits low on the left of the receiver.
+  ar3: { ...RIFLE, pull: V(0, -0.15, 0.01), tip: 0.15, hold: V(0, -0.085, 0.005), bolt: { ...RIFLE.bolt, at: V(-0.042, 0.056, -0.163) } },
   br: { ...RIFLE, bolt: { ...RIFLE.bolt, at: V(-0.049, 0.08, -0.034) } },
   dmr: { ...RIFLE, hold: V(0, -0.075, -0.01), bolt: { ...RIFLE.bolt, at: V(-0.043, 0.077, -0.026) } },
   smg: { ...RIFLE, tip: 0.12, hold: V(0, -0.11, -0.015), bolt: { ...RIFLE.bolt, at: V(-0.041, 0.079, -0.062) } },

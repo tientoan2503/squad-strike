@@ -107,7 +107,7 @@ export class Room {
       ready: [0, 0, 0, 0], buffs: {}, fx: {}, loaded: 0, armor: 0, armorUntil: 0, ult: 0, ultSent: 0, freeUntil: 0, freeCap: 12,
       kills: 0, deaths: 0, assists: 0, dealt: 0, taken: 0, streak: 0, multi: 0, lastKill: 0,
       hurtBy: new Map(), hist: [], motion: { ...still(), steps: Math.random() * 6 }, vault: null, over: null, brain: bot ? newBrain() : null,
-      cheat: {}, // set by server/debug.js only: god, ammo, cd, arms (other guns than those of the agent)
+      cheat: {}, // set by server/debug.js only: god, ammo, cd, arms (other guns than those of the agent), trial (numbers of a gun on trial, by the id of the one it stands in for), over (a motion on trial, for the hit zones), safe (nothing hurts them, themselves included)
     };
     this.players.set(p.id, p);
     if (!bot && !this.players.has(this.host)) this.host = p.id;
@@ -333,7 +333,7 @@ export class Room {
     Object.assign(p, {
       x: best.x, y: best.y, z: best.z, yaw: best.yaw, pitch: 0, f: 0, w: 0, seq: p.seq + 1,
       hp: a.hp, alive: true, protectUntil: now + PROTECT_MS, hurtAt: 0,
-      ammo: this.arms(p).map((w) => WEAPONS[w].mag), reloadUntil: 0, nades: this.guns ? 0 : nadeCount(p.agent), plain: this.guns,
+      ammo: this.arms(p).map((w) => this.numbers(p, w).mag), reloadUntil: 0, nades: this.guns ? 0 : nadeCount(p.agent), plain: this.guns,
       buffs: {}, fx: {}, pilot: null, wing: 0, veiled: false, mending: 0, loaded: 0, armor: 0, armorUntil: 0, freeUntil: 0, lastSt: now, budget: 2, hist: [], motion: { ...still(), steps: Math.random() * 6 }, vault: null, over: null, streak: 0, exe: null, exeSafe: 0,
     });
     p.hurtBy.clear();
@@ -410,7 +410,9 @@ export class Room {
     fallen(this, p, now);
   }
 
-  gun(p) { return WEAPONS[this.arms(p)[p.w]]; }
+  gun(p) { return this.numbers(p, this.arms(p)[p.w]); }
+  /** What a gun does in the hands of p. */
+  numbers(p, wid) { return p.cheat.trial?.[wid] ?? WEAPONS[wid]; }
 
   reload(p, now) {
     if (!p.alive || p.exe || this.special(p, now)) return;
@@ -435,7 +437,7 @@ export class Room {
       const a = h[i - 1], b = h[i];
       if (a.t <= t && t <= b.t) {
         const k = (t - a.t) / (b.t - a.t || 1);
-        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: b.yaw, f: b.f, pitch: a.pitch + (b.pitch - a.pitch) * k, motion: between(a.motion, b.motion, k), over: b.vault && crossing(b.vault.way, (t - b.vault.at) / 1000) };
+        return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, yaw: b.yaw, f: b.f, pitch: a.pitch + (b.pitch - a.pitch) * k, motion: between(a.motion, b.motion, k), over: b.vault ? crossing(b.vault.way, (t - b.vault.at) / 1000) : b.over && a.over?.as === b.over.as ? { ...b.over, k: a.over.k + (b.over.k - a.over.k) * k, rest: a.over.rest + (b.over.rest - a.over.rest) * k } : b.over };
       }
     }
     return h.length && t < h[0].t ? h[0] : q;
@@ -486,7 +488,7 @@ export class Room {
   /** all: throws every blade left in one go. */
   shoot(p, o, dirs, t, now, all = false) {
     if (this.phase !== 'play' || !p.alive || this.under(p, 'lock', now) || this.busy(p, now)) return;
-    const wid = this.wid(p, now), w = WEAPONS[wid], special = this.special(p, now), beam = wid === 'beam';
+    const wid = this.wid(p, now), w = this.numbers(p, wid), special = this.special(p, now), beam = wid === 'beam';
     this.settleReload(p, now);
     const gap = 60000 / w.rpm / this.boost(p, 'rate', now);
     if (special ? p.loaded <= 0 : !beam && (p.reloadUntil || p.ammo[p.w] <= 0)) return;
@@ -548,7 +550,7 @@ export class Room {
 
   /** part: where a bullet landed; blasts and skills have none. */
   damage(q, by, dmg, wid, head, now, part) {
-    if (!q.alive || this.phase !== 'play' || dmg <= 0 || q.cheat.god || this.has(q, 'phase', now)) return;
+    if (!q.alive || this.phase !== 'play' || dmg <= 0 || q.cheat.god || (q.cheat.safe && by === q) || this.has(q, 'phase', now)) return;
     // Nobody else can take away, or spoil, what is about to happen to them.
     if (q.exe?.victim === q && wid !== 'execute') { if (WEAPONS[wid]) this.send(by, { t: 'hm', dmg: 0 }); return; }
     if (now < q.protectUntil && by !== q) { this.send(by, { t: 'hm', dmg: 0 }); return; }
@@ -834,8 +836,8 @@ export class Room {
       // Going over something began with the last place they were seen at without it, just as on the screens of the others.
       const last = p.hist.at(-1);
       if (p.f & F.VAULT && !(last?.f & F.VAULT)) p.vault = { at: last?.t ?? now, way: vaulting(p.agent, { ...(last ?? p), yaw: p.yaw }) };
-      p.over = p.vault && crossing(p.vault.way, (now - p.vault.at) / 1000);
-      if (!p.over) p.vault = null;
+      p.over = p.cheat.over ?? (p.vault && crossing(p.vault.way, (now - p.vault.at) / 1000));
+      if (!p.over || p.cheat.over) p.vault = null;
       // What the hit zones go by. A new one each time: the past keeps its own.
       p.motion = last ? walked(p.agent, { ...p.motion }, (now - last.t) / 1000, p.f, last, p, p.yaw) : { ...p.motion };
       p.hist.push({ t: now, x: p.x, y: p.y, z: p.z, yaw: p.yaw, pitch: p.pitch, f: p.f, motion: p.motion, vault: p.vault, over: p.over });

@@ -84,7 +84,7 @@ export class Hub {
 
   tick(now) {
     for (const r of this.rooms.values()) {
-      try { this.debug?.tend(r); r.tick(now); } catch (e) { console.error('Room', r.code, e); }
+      try { this.debug?.tend(r, now); r.tick(now); } catch (e) { console.error('Room', r.code, e); }
     }
   }
 }

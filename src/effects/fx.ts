@@ -59,6 +59,9 @@ function slanted(b: Box, p: V3, best: number, n: THREE.Vector3) {
   return best;
 }
 
+/** The streak of a bullet: from a along d for len metres, `at` being how far its tip has come. */
+export interface Streak { m: THREE.Mesh; to: V3; a: THREE.Vector3; d: THREE.Vector3; len: number; at: number }
+
 export class Fx {
   private sparks: Spark[] = [];
   private geo = new THREE.BufferGeometry();
@@ -66,7 +69,7 @@ export class Fx {
   private col = new Float32Array(MAX * 4);
   private info = new Float32Array(MAX * 3);
   private mat: THREE.ShaderMaterial;
-  private tracers: { m: THREE.Mesh; a: THREE.Vector3; d: THREE.Vector3; len: number; at: number }[] = [];
+  private tracers: Streak[] = [];
   private free: THREE.Mesh[] = [];
   private holes: THREE.InstancedMesh;
   private hole = 0;
@@ -191,16 +194,28 @@ export class Fx {
     s.fade = fade;
   }
 
-  tracer(from: THREE.Vector3, to: V3, color = 0xffd890) {
-    const d = new THREE.Vector3(...to).sub(from), len = d.length();
-    if (len < 1.5) return;
+  tracer(from: THREE.Vector3, to: V3, color = 0xffd890): Streak | undefined {
+    if (from.distanceTo(new THREE.Vector3(...to)) < 1.5) return;
     const m = this.free.pop() ?? new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.018, 1), new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
     (m.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(2.2);
-    d.divideScalar(len);
     m.renderOrder = 64;
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), d);
     this.scene.add(m);
-    this.tracers.push({ m, a: from.clone(), d, len, at: 0 });
+    const t: Streak = { m, to, a: new THREE.Vector3(), d: new THREE.Vector3(), len: 0, at: 0 };
+    this.lead(t, from);
+    this.tracers.push(t);
+    return t;
+  }
+  /** Lets a streak come from somewhere else, and end where it did. */
+  lead(t: Streak, from: THREE.Vector3) {
+    t.a.copy(from);
+    t.len = t.d.set(...t.to).sub(from).length() || 1e-3;
+    t.m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), t.d.divideScalar(t.len));
+    this.stretch(t);
+  }
+  private stretch({ m, a, d, len, at }: Streak) {
+    const tail = Math.min(len, Math.max(0, at - 7)), head = Math.min(len, at);
+    m.scale.z = Math.max(0.05, head - tail);
+    m.position.copy(a).addScaledVector(d, (head + tail) / 2);
   }
   private retire(m: THREE.Mesh) { m.removeFromParent(); this.free.push(m); }
 
@@ -297,10 +312,8 @@ export class Fx {
 
     this.tracers = this.tracers.filter((t) => {
       t.at += dt * 260;
-      const tail = Math.max(0, t.at - 7), head = Math.min(t.len, t.at);
-      if (tail >= t.len) { this.retire(t.m); return false; }
-      t.m.scale.z = Math.max(0.05, head - tail);
-      t.m.position.copy(t.a).addScaledVector(t.d, (head + tail) / 2);
+      if (t.at - 7 >= t.len) { this.retire(t.m); return false; }
+      this.stretch(t);
       return true;
     });
     for (const s of this.lights) s.l.intensity *= Math.exp(-s.fade * dt);

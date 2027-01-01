@@ -1,4 +1,4 @@
-"""Ong Vàng, a new shape on trial, from a model of someone else:
+"""LS-20, on trial in place of Ong Vàng, from a model of someone else:
   "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) by Léonard_Doye / Leoskateman, licensed under CC-BY-4.0.
 Here it is made lower and slimmer with a steeper grip and a narrower stock; the side handles, the iron sights and the emblem are gone, a sight, a rail and number plates are new, and it is painted anew. Run with
   Blender -b --factory-startup -P art/smg2.py -- <light-auto-gun.glb>     writes dev/guns_new/smg2.json and three textures.
