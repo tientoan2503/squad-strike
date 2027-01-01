@@ -44,8 +44,8 @@ export async function loadGuns(onProgress?: (k: number) => void) {
   if (old) { await loadTrial(id); shownAs.set(old, id); }
 }
 
-/** Weapons on trial (made by art/guns_new.py), and the one each would replace. */
-export const TRIALS: Record<string, string> = { ar2: 'ar' };
+/** Weapons on trial (made by art/guns_new.py and art/smg2.py), and the one each would replace. */
+export const TRIALS: Record<string, string> = { ar2: 'ar', smg2: 'smg' };
 
 /** Fetches a weapon on trial under its own name. */
 export async function loadTrial(id: string) { kits.set(id, await fetchKit(id, 'dev/guns_new')); }

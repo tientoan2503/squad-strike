@@ -52,6 +52,8 @@ const SCRIPTS: Record<string, Script> = {
   br: { ...RIFLE, bolt: { ...RIFLE.bolt, at: V(-0.049, 0.08, -0.034) } },
   dmr: { ...RIFLE, hold: V(0, -0.075, -0.01), bolt: { ...RIFLE.bolt, at: V(-0.043, 0.077, -0.026) } },
   smg: { ...RIFLE, tip: 0.12, hold: V(0, -0.11, -0.015), bolt: { ...RIFLE.bolt, at: V(-0.041, 0.079, -0.062) } },
+  // The magazine goes up through the raked grip, so it comes out down and backward, and the gun is pushed further ahead to show it.
+  smg2: { ...RIFLE, pull: V(0, -0.15, 0.08), tip: 0, hold: V(0, -0.16, 0.088), up: 0.3, roll: -0.55, out: 0.13, bolt: { ...RIFLE.bolt, at: V(-0.05, 0.108, -0.252) } },
   carbine: { ...RIFLE, bolt: { ...RIFLE.bolt, at: V(-0.042, 0.078, -0.024) } },
   drumgun: { ...RIFLE, tip: 0.12, hold: V(0, -0.075, 0), bolt: { ...RIFLE.bolt, at: V(-0.045, 0.078, -0.04) } },
   // The right hand lets go of the grip to work these two.

@@ -252,6 +252,7 @@ class Gun:
         self.gap = None  # space between the pieces of the texture, when it should not grow with coarse
         self.cage = None  # how far the bake looks outward, when large round parts need more than coarse gives
         self.relief = None  # a normal map the shapes already have, on their uv layer 'UVMap'
+        self.ink = None  # a grey picture on the same uv layer: how dark its grooves and holes are
         self.coarse = 1  # how many times larger than a weapon it is: the margins of the bake grow with it
 
     def part(self, name, shape, mat, cut=(), bevel=.0014, group='body', angle=32, uvk=1.0, wear=1.0, lo_bevel=True):
@@ -415,7 +416,7 @@ def unwrap(o, g, margin):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def materials(relief=None):
+def materials(relief=None, ink=None):
     """Emitters that show data instead of colour."""
     def make(name):
         m = bpy.data.materials.new(name)
@@ -459,6 +460,13 @@ def materials(relief=None):
         N.links.new(nm.outputs[0], d.inputs['Normal'])
         N.links.new(d.outputs[0], N.nodes['Material Output'].inputs[0])
         N.nodes.active = N.nodes['target']
+    if ink:
+        out['ink'], N, em = make('ink')
+        uv, im = N.nodes.new('ShaderNodeUVMap'), N.nodes.new('ShaderNodeTexImage')
+        uv.uv_map, im.image = 'UVMap', ink
+        N.links.new(uv.outputs[0], im.inputs[0])
+        N.links.new(im.outputs[0], em.inputs[0])
+        N.nodes.active = N.nodes['target']
     return out
 
 
@@ -467,13 +475,13 @@ def wear_material(o, m):
     o.data.materials.append(m)
 
 
-def bake_maps(lo, hi, size, coarse=1, cage=None, relief=None):
+def bake_maps(lo, hi, size, coarse=1, cage=None, relief=None, ink=None):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     sc.cycles.device = 'CPU'
     b = sc.render.bake
     b.use_clear, b.margin, b.max_ray_distance = True, 0, 0
-    M = materials(relief)
+    M = materials(relief, ink)
     # Parts are pulled apart, so that every ray meets only its own original.
     flat = {}
     for o in (lo, hi):
@@ -504,6 +512,7 @@ def bake_maps(lo, hi, size, coarse=1, cage=None, relief=None):
     run('pos', 'EMIT', 'pos', 1, size)
     run('id', 'EMIT', 'id', 1, size, active=False)
     if 'tint' in lo.data.attributes: run('tint', 'EMIT', 'tint', 1, size, active=False)
+    if ink: run('ink', 'EMIT', 'ink', 4, size)
     run('n', 'NORMAL', 'relief' if relief else 'pos', 4 if relief else 1, size)
     run('no', 'NORMAL', 'pos', 1, size, space='OBJECT')
     run('mask', 'EMIT', 'mask', 10, size // 2)
@@ -556,7 +565,16 @@ def shade(g, maps, size, mats):
     x, f, u = P.T
     N = maps['no'][iy, ix, :3] * 2 - 1
     pid = np.round(maps['id'][iy, ix, 0]).astype(int)
-    half = lambda k, c: maps[k][iy // 2, ix // 2, c]
+    # These two are baked at half the size, so texels at the very edge can be empty: they take the value of a neighbour
+    small = {}
+    for k in ('mask', 'ao'):
+        v = maps[k].copy()
+        for _ in range(3):
+            for axis, way in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                near, empty = np.roll(v, way, axis), v[..., :3].max(2) <= 0
+                v[empty] = near[empty]
+        small[k] = v
+    half = lambda k, c: small[k][iy // 2, ix // 2, c]
     edge, cav, ao = 1 - half('mask', 0), 1 - half('mask', 1), half('ao', 0)
     edge[~np.isfinite(edge)] = 0
     names = np.array([p.name for p in g.parts])
@@ -569,6 +587,11 @@ def shade(g, maps, size, mats):
     if 'tint' in maps: mid = np.clip(np.round(maps['tint'][iy, ix, 0]).astype(int), 0, len(order) - 1)
     height = np.zeros(len(x), np.float32)
     dirt = np.zeros(len(x), np.float32)
+    if 'ink' in maps:
+        # The old picture is dark around its islands, so nothing is taken from the last texels before an edge
+        deep = mask
+        for _ in range(5): deep = deep & np.roll(deep, 1, 0) & np.roll(deep, -1, 0) & np.roll(deep, 1, 1) & np.roll(deep, -1, 1)
+        dirt = np.clip(maps['ink'][iy, ix, 0], 0, 1) * deep[iy, ix]
     ink = {}
     for m in g.marks:
         k = m[0]
@@ -768,7 +791,7 @@ def export(g, mats, folder, size=1024, far=1700):
     print(f'  {g.id}: {len(g.parts)} parts, {tris(lo)} triangles, original {tris(hi)}', flush=True)
     if os.environ.get('GUN_COUNT'): print('    ', ', '.join(f'{p.lo.name[:-3]} {tris(p.lo)}' for p in sorted(g.parts, key=lambda p: -tris(p.lo))[:9]), flush=True)
     unwrap(lo, g, g.gap or .0032 * g.coarse)
-    maps = bake_maps(lo, hi, size * 2, g.coarse, g.cage, g.relief)
+    maps = bake_maps(lo, hi, size * 2, g.coarse, g.cage, g.relief, g.ink)
     tex, mask = shade(g, maps, size * 2, mats)
     small = {k: halve(v, mask) for k, v in tex.items()}
     cover = small['c'][1]

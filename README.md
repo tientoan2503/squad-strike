@@ -125,6 +125,8 @@ Sửa khối va chạm trong `shared/maps.js` hay `shared/maps/` thì phải ch�
 
 Bản đồ: mặt bằng tự thiết kế. Vật liệu: tự vẽ bằng `art/paint.py`, phần còn lại từ Poly Haven (CC0), vẽ lại bằng `art/stylise.py`. Cơ thể gốc: Human Base Meshes của Blender Studio (CC0). Font: Big Shoulders Display, Be Vietnam Pro (OFL).
 
+Súng đang thử `smg2`, chưa có trong game: "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) của Léonard_Doye (Leoskateman), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), đã sửa dáng và sơn lại.
+
 Âm thanh, tất cả là bản thu thật:
 
 - Tiếng súng: The Free Firearm Sound Library của Ben Jaszczak, Brian Nelson, Kevin Heras, Matthew Nanney (CC0, opengameart.org).
