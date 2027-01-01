@@ -1,5 +1,5 @@
 import { HALF, MAP, bottomAt, overlaps, moveBody, topAt } from '../shared/map.js';
-import { AGENTS, DRILL, ORB, WEAPONS, PLAYER, PROJ, QUAKE, F, TICK_MS, spare } from '../shared/config.js';
+import { AGENTS, DRILL, ORB, PLAYER, PROJ, QUAKE, F, TICK_MS, handlingOf, spare } from '../shared/config.js';
 import { steer } from './drone.js';
 import { hurting } from './mend.js';
 import { behind, chest, flat } from './space.js';
@@ -161,7 +161,7 @@ export function hidden(eye, q) {
 /** One server tick for a living bot. */
 export function thinkBot(room, p, now) {
   if (p.pilot) { steer(room, p, now); return; }
-  const b = p.brain, cls = AGENTS[p.agent], w = WEAPONS[room.wid(p, now)], loaded = room.special(p, now) || room.has(p, 'storm', now), away = room.has(p, 'phase', now) || room.has(p, 'heal', now);
+  const b = p.brain, cls = AGENTS[p.agent], w = room.numbers(p, room.wid(p, now)), loaded = room.special(p, now) || room.has(p, 'storm', now), away = room.has(p, 'phase', now) || room.has(p, 'heal', now);
   const dt = TICK_MS / 1000;
   const eye = [p.x, p.y + PLAYER.eye, p.z];
 
@@ -190,7 +190,7 @@ export function thinkBot(room, p, now) {
   if (foe) b.lost = { x: foe.x, z: foe.z, until: now + 700 }; else if (b.lost && now > b.lost.until) b.lost = null;
 
   let mx = 0, mz = 0, wantYaw = p.yaw, wantPitch = 0;
-  const ideal = w.range < 12 ? 4 : cls.weapons[0] === 'sniper' ? 30 : 13;
+  const ideal = w.range < 12 ? 4 : room.arms(p)[0] === 'sniper' ? 30 : 13;
   if (foe) {
     const dx = foe.x - p.x, dz = foe.z - p.z;
     const ty = foe.y + ((foe.f & F.CROUCH) ? 0.8 : 1.2) - eye[1];
@@ -234,7 +234,7 @@ export function thinkBot(room, p, now) {
   b.spin += (Math.max(-turn, Math.min(turn, wrap(wantYaw - p.yaw) * 0.6)) - b.spin) * 0.6;
   p.yaw += b.spin;
   p.pitch += (wantPitch - p.pitch) * 0.35;
-  const pace = now < b.dashUntil ? 20 : cls.speed * (foe ? 0.8 : 1.05) * room.boost(p, 'speed', now) * (room.under(p, 'snare', now) ? 0 : room.under(p, 'slow', now) || room.under(p, 'daze', now) ? 0.5 : 1);
+  const pace = now < b.dashUntil ? 20 : cls.speed * handlingOf(w).walk * (foe ? 0.8 : 1.05) * room.boost(p, 'speed', now) * (room.under(p, 'snare', now) ? 0 : room.under(p, 'slow', now) || room.under(p, 'daze', now) ? 0.5 : 1);
   const v = { x: mx * pace, y: b.vy - 20 * dt, z: mz * pace };
   const ox = p.x, oz = p.z;
   const ground = moveBody(p, v, dt, PLAYER.h);

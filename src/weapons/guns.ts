@@ -40,14 +40,13 @@ export async function loadGuns(onProgress?: (k: number) => void) {
     onProgress?.(++n / ids.length);
   }));
   // While developing, ?gun=ar2 shows a weapon on trial in place of the one it is meant for. Nobody else sees it.
-  const id = import.meta.env.DEV ? new URLSearchParams(location.search).get('gun') : null, old = id && TRIALS[id];
-  if (old) { await loadTrial(id); shownAs.set(old, id); }
+  if (import.meta.env.DEV) {
+    const id = new URLSearchParams(location.search).get('gun') ?? '', { TRIALS, NUMBERS } = await import('../../dev/trialguns.js');
+    if (Object.hasOwn(TRIALS, id)) { await loadTrial(id); shownAs.set(TRIALS[id], id); Object.assign(WEAPONS[TRIALS[id]], NUMBERS[id]); }
+  }
 }
 
-/** Weapons on trial (made by art/guns_new.py and art/smg2.py), and the one each would replace. */
-export const TRIALS: Record<string, string> = { ar2: 'ar', smg2: 'smg' };
-
-/** Fetches a weapon on trial under its own name. */
+/** Fetches a weapon on trial (dev/trialguns.js; made by art/guns_new.py, art/ar3.py and art/smg2.py) under its own name. */
 export async function loadTrial(id: string) { kits.set(id, await fetchKit(id, 'dev/guns_new')); }
 
 

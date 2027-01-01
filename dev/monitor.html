@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Monitor súng · Squad Strike dev</title><base href="/">
+<style>
+  body { margin: 0 auto; max-width: 1480px; box-sizing: border-box; padding: 20px 24px 48px; background: #161e23; color: #e8edf0; font: 14px/1.45 system-ui, sans-serif; }
+  h1 { margin: 0 0 12px; font-size: 22px; }
+  #f { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: end; margin-bottom: 8px; }
+  form .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end; margin: 10px 0; }
+  form label { display: grid; gap: 3px; color: #aebac1; }
+  #lab-box { margin-bottom: 20px; padding: 10px 16px; border-radius: 6px; background: #1d272d; } summary { cursor: pointer; font-size: 16px; font-weight: 600; } summary span { margin-left: 8px; color: #aebac1; font-size: 14px; font-weight: 400; }
+  fieldset { margin: 0 0 10px; padding: 0; border: 0; } legend { padding: 0; margin-bottom: 6px; color: #aebac1; } legend button { min-height: 26px; margin-left: 8px; font-size: 13px; }
+  .ticks { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 2px 12px; } .ticks label { display: flex; gap: 7px; align-items: center; min-height: 26px; color: inherit; }
+  .ticks input:disabled { opacity: .4; } input[type=number] { width: 84px; min-height: 34px; box-sizing: border-box; padding: 0 8px; border: 1px solid #45525b; border-radius: 5px; background: #232d34; color: inherit; font: inherit; }
+  button.main { border-color: #ffd666; background: #ffd666; color: #1b1705; font-weight: 600; } button.main:hover { background: #ffe08c; } button:disabled { opacity: .45; cursor: default; } progress { width: 220px; height: 12px; }
+  form label.tick { display: flex; gap: 7px; align-items: center; min-height: 34px; color: inherit; }
+  select, button, a.to { min-height: 34px; box-sizing: border-box; padding: 0 10px; border: 1px solid #45525b; border-radius: 5px; background: #232d34; color: inherit; font: inherit; }
+  a.to { display: inline-grid; place-items: center; text-decoration: none; }
+  button { cursor: pointer; } button:hover, a.to:hover { background: #2f3b44; }
+  :focus-visible { outline: 2px solid #ffd666; outline-offset: 2px; }
+  #f { position: sticky; top: 0; z-index: 20; margin: 0 -24px 8px; padding: 10px 24px; background: #161e23; border-bottom: 1px solid #2c383f; } #f select { max-width: 190px; } html { overflow-y: scroll; }
+  nav { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 12px; } nav a { color: #8ac7ff; }
+  h2 { scroll-margin-top: 130px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(500px, 100%), 1fr)); gap: 14px; align-items: start; }
+  .tiles { display: flex; flex-wrap: wrap; gap: 14px 40px; padding: 4px 0 2px; } .tiles div { display: grid; } .tiles span { color: #aebac1; } .tiles b { font-size: 25px; font-weight: 600; line-height: 1.3; font-variant-numeric: normal; }
+  .axes { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-bottom: 8px; } .axes label { display: flex; gap: 7px; align-items: center; color: #aebac1; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; } .chips button { min-height: 32px; } .chips button[aria-pressed=true], .gb .name[aria-pressed=true] { border-color: var(--key); } .chips button[aria-pressed=true]::before, .gb .name[aria-pressed=true]::before, .gb th.key::before { content: ''; display: inline-block; width: 10px; height: 10px; margin-right: 7px; border-radius: 50%; background: var(--key); }
+  .gb th button, .gb .name { min-height: 26px; padding: 0 4px; border: 0; background: none; color: inherit; } .gb th button:hover { background: #2f3b44; }
+  .gb td.best { color: #e8edf0; font-weight: 600; } .gb td.part { padding-top: 14px; color: #aebac1; font-weight: 600; text-align: left; }
+  .gb table.heat { border-collapse: separate; border-spacing: 2px; } .gb .heat th, .gb .heat td { padding: 5px 6px; border: 0; text-align: center; } .gb .heat th:first-child { text-align: left; color: #e8edf0; } .gb .heat td { min-width: 30px; border-radius: 3px; } .gb .heat td.few { background: #232d34; } .gb .heat td.mine { box-shadow: inset 0 0 0 2px #e8edf0; }
+  .gb table.cells { border-collapse: separate; border-spacing: 2px; } .gb .cells td { border: 0; border-radius: 3px; text-align: left; white-space: normal; } .gb .cells th { text-align: left; } .gb .cells small { color: #c9d3d8; }
+  .scale { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 8px; color: #aebac1; font-size: 13px; } .scale i { width: 130px; height: 10px; border-radius: 3px; } .scale small { margin-left: 8px; color: #8d9ba3; }
+  #ai { margin-bottom: 8px; } #ai h2 { margin: 18px 0 4px; font-size: 17px; } #ai > p, #ai .help p, .review > p { margin: 0 0 10px; max-width: 84ch; color: #aebac1; } #ai .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 10px; } #ai select { max-width: min(420px, 100%); } #ai small { color: #aebac1; }
+  .review .lead { color: #e8edf0; font-size: 18px; line-height: 1.4; } .review .grid { margin-bottom: 14px; grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr)); } .review .card p { margin: 4px 0 6px; color: #c9d3d8; font-size: 14px; } .review .card b { color: #e8edf0; font-weight: 600; } .review .card .change { padding-top: 6px; border-top: 1px solid #2c383f; }
+  .hot { color: #ff9d7a !important; } .cold { color: #8ac7ff; } .ok { color: #a5dc9a; } .few { color: #8d9ba3; } .warn { color: #ffd666 !important; } .help ol { margin: 6px 0 10px; padding-left: 20px; }
+  #f select#who { max-width: 130px; }
+  @media (max-width: 900px) { body { padding: 14px 12px 40px; } #f { position: static; margin: 0 0 8px; padding: 10px 0; } h2 { scroll-margin-top: 12px; } form label, .axes label { min-width: 0; } select { max-width: 100%; } }
+  #note { margin: 0 0 14px; color: #aebac1; max-width: 90ch; }
+</style>
+<h1>Monitor súng</h1>
+<details id="lab-box">
+<summary>Cho bot đánh thử <span id="lab-count"></span></summary>
+<form id="lab" onsubmit="return false">
+  <div class="row">
+    <button type="button" data-kind="guns">So súng: 1 nhân vật, mọi súng</button>
+    <button type="button" data-kind="agents">So nhân vật: mọi người, 1 súng</button>
+    <button type="button" data-kind="all">Mọi người, mọi súng</button>
+    <button type="button" data-kind="real">Như trận thật: súng riêng, có kỹ năng</button>
+  </div>
+  <fieldset><legend>Nhân vật <button type="button" data-none="who">Chọn hoặc bỏ hết</button></legend><div class="ticks" id="lab-agents"></div></fieldset>
+  <fieldset><legend>Súng <button type="button" data-none="what">Chọn hoặc bỏ hết</button></legend><div class="ticks" id="lab-guns"></div></fieldset>
+  <div class="row">
+    <label>Bản đồ<select id="lab-map"></select></label>
+    <label>Số bot<input id="lab-bots" type="number" min="2" max="12" value="10" required></label>
+    <label>Phút mỗi trận<input id="lab-minutes" type="number" min="1" max="30" value="10" required></label>
+    <label>Số trận<input id="lab-matches" type="number" min="1" max="60" value="12" required></label>
+    <label class="tick"><input id="lab-own" type="checkbox">Súng riêng của từng người</label>
+    <label class="tick"><input id="lab-skills" type="checkbox">Dùng kỹ năng và lựu đạn</label>
+    <button type="button" id="lab-go" class="main">Chạy</button><button type="button" id="lab-stop" hidden>Dừng</button>
+  </div>
+  <div class="row"><progress id="lab-bar" max="1" value="0" hidden></progress><span id="lab-say" role="status"></span></div>
+</form>
+</details>
+<form id="f">
+  <a class="to" href="/dev/">Trang dev</a>
+  <label>Trận<select id="match"></select></label>
+  <label>Bản đồ<select id="map"></select></label>
+  <label>Chế độ<select id="mode"></select></label>
+  <label>Số liệu của<select id="who"><option value="h">Người chơi</option><option value="t">Bot test</option><option value="b">Bot thường trong trận</option></select></label>
+  <label>So với<select id="versus"></select></label>
+  <label class="tick"><input id="old" type="checkbox">Tính cả trước khi đổi số súng</label>
+  <label class="tick"><input id="test" type="checkbox">Tính cả trận thử</label>
+  <button type="button" id="again">Tải lại</button>
+</form>
+<p id="note"></p>
+<nav aria-label="Các phần"><a href="/dev/monitor.html#ai">AI đánh giá</a><a href="/dev/monitor.html#tong">Tổng quan</a><a href="/dev/monitor.html#sosanh">So sánh súng</a><a href="/dev/monitor.html#doidau">Tầm và đối đầu</a><a href="/dev/monitor.html#thieu">Chỗ thiếu súng</a><a href="/dev/monitor.html#nhanvat">Nhân vật</a></nav>
+<section id="ai"></section>
+<main id="out"></main>
+<script type="module" src="/dev/monitor.ts"></script>
+</html>

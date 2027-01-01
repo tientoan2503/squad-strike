@@ -3,7 +3,7 @@ import * as C from '../../shared/config.js';
 
 export interface Weapon {
   name: string; kind: string; dmg: number; head: number; rpm: number; mag: number; reload: number; auto: boolean;
-  pellets: number; spread: number; bloom: number; run: number; up: number; side: number; climb: number; range: number; scope?: { fov: number; spread: number }; sight?: number; bolt?: number; sidearm?: boolean; quiet?: boolean;
+  pellets: number; spread: number; bloom: number; run: number; up: number; side: number; climb: number; range: number; scope?: { fov: number; spread: number }; sight?: number; bolt?: number; draw?: number; aim?: number; walk?: number; free?: { up: number; side: number }; held?: number; jolt?: number; low?: number; sidearm?: boolean; quiet?: boolean;
 }
 export interface Skill { id: string; name: string; desc: string; cd: number; dur: number; ult?: boolean; aim?: boolean; radius?: number; speed?: number; reach?: number; again?: string; charges?: number; shots?: number; hold?: number }
 export interface Agent {
@@ -22,6 +22,8 @@ export const stock = C.stock as (s: Skill, ready: number, now: number) => number
 export const LIMITS = C.LIMITS as Record<string, number>;
 export const boost = C.boost as (ids: Iterable<string>, stat: 'speed' | 'slide' | 'rate' | 'reload') => number;
 export const partDamage = C.partDamage as (w: Weapon, part: string) => number;
+export const hipOf = C.hipOf as (w: Weapon) => { spread: number; kick: number };
+export const handlingOf = C.handlingOf as (w: Weapon) => { draw: number; aim: number; walk: number };
 export { HAWK, SANCTUM, VOLCANO, SLAM, STRIKE, BEATS, F, MOVE, ORB, ULT, PLAYER, SHIELD, SMOKE, FIRE, WIRE, THORNS, SEED, BLIZZARD, DRUM, LOCK, BUG, TURRET, OWL, KEG, MAGNET, DRILL, DISC, GLOOM, QUAKE, COMBO, CONJURED, TARGETS, SQUAD, MAX_PLAYERS, nadeCount, gunsOnly, KILLS, MINUTES } from '../../shared/config.js';
 
 /** Colours follow the viewer: your own side is always blue, everyone to shoot at is always red. */

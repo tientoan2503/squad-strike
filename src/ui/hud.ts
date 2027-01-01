@@ -125,7 +125,9 @@ export class Hud {
     const t = Math.max(0, Math.ceil(ms / 1000));
     this.text(this.clock, `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`);
   }
-  crosshair(visible: boolean, on: '' | 'foe' | 'own', locked: boolean) {
+  /** wide: how far from the middle the next shot may land, in pixels; the lines stand that far apart. */
+  crosshair(visible: boolean, on: '' | 'foe' | 'own', locked: boolean, wide = 0) {
+    this.put('gap', Math.max(3, wide).toFixed(1), (v) => { this.cross.style.setProperty('--gap', `${v}px`); });
     this.put('cross', `cross ${on}${visible && !locked ? '' : ' off'}`, (v) => { this.cross.className = v; });
     this.put(this.jam, String(!locked), (v) => { this.jam.hidden = v === 'true'; });
   }

@@ -9,7 +9,9 @@ import { AGENTS, F } from '../src/core/defs';
 import { Duel } from './duel';
 import { held } from './hitrange.js';
 import { Hurdle, RUN } from './hurdle';
+import { NEWCOMERS } from './newcomers.js';
 import { poseSum } from './posesum.js';
+import { played } from './siuu';
 
 type Numbers = Record<string, number>;
 type Sets = Record<string, Numbers>;
@@ -24,7 +26,7 @@ const GOING: Record<string, [number, number, number][]> = {
   aimWalk: [[0, 0.6, F.ADS]], sneak: [[0, 0.55, F.CROUCH]], sneakAds: [[0, 0.55, F.CROUCH | F.ADS]], air: [[0, 0.9, F.AIR]], slide: [[0, 1.6, F.SLIDE]],
 };
 /** Moments on the way over something and of finishing somebody off, both ends included. */
-const MOMENTS = 15, KILLING = 13;
+const MOMENTS = 15, KILLING = 13, CHEERING = 42;
 /** Moments of two steps. */
 const TREADS = 8;
 /** What else the steps of a motion are measured for, besides straight ahead: see STEPS in shared/hit.js. */
@@ -154,13 +156,14 @@ function measure(id: string, motions: string[], duel: Duel) {
     paths.kill = Array.from({ length: KILLING }, (_, n) => { duel.show(s, Math.min(KILL - 0.001, (KILL * n) / (KILLING - 1)), 0, FIRST); return row(around([now()])); });
     s.act = null;
   }
+  if ((NEWCOMERS as Record<string, { own?: string[] }>)[id]?.own?.includes('siuuu')) { go(GOING.idle[0], 90); paths.siuuu = []; played(s, CHEERING, () => paths.siuuu.push(row(around([now()])))); }
   const { vaultLow, vaultHigh } = posesOf(id);
   s.dispose();
   return { zones, steps, paths: { ...paths, pace: [vaultLow.overTime, vaultHigh.overTime] } };
 }
 
-const post = async (body: unknown) => {
-  const r = await fetch('/dev/save-fit', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const post = async (body: unknown, to = 'fit') => {
+  const r = await fetch(`/dev/save-${to}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   if (!r.ok) throw new Error(await r.text());
 };
 type Paths = Record<string, { from: Record<string, string>; steps: Record<string, number[][]>; gait?: number[] }>;
@@ -183,7 +186,7 @@ export async function fit(book: Book, agents = Object.keys(PLAIN), motions = SHO
     }
     duel.victim?.dispose();
     // What everybody shares is the middle of them all.
-    const ids = Object.keys(hits.own);
+    const ids = Object.keys(hits.own).filter((a) => Object.keys(PLAIN).includes(a));
     if (agents.length === Object.keys(PLAIN).length) for (const m of motions) if (GOING[m]) hits.all[m] = Object.fromEntries(NUMBERS.map((k) => [k, held(k, ids.reduce((n, a) => n + (hits.own[a][m] ?? hits.all[m])[k], 0) / ids.length)]));
   }
   for (const id of agents) for (const m of motions) if (paths[id]) paths[id].from[m] = poseSum(book as Parameters<typeof poseSum>[0], id, m);
@@ -193,4 +196,16 @@ export async function fit(book: Book, agents = Object.keys(PLAIN), motions = SHO
   await post({ hits, paths });
   useHits(hits);
   useVaults(paths);
+}
+/** Measures those on trial for everything and stores that in dev/hit-trials.json. */
+export async function fitTrials(book: Book) {
+  const duel = new Duel(new THREE.Group()), ids = Object.keys(NEWCOMERS), hits: Record<string, Sets> = {}, paths: Record<string, unknown> = {}, { all } = book as { all: Record<string, { gait: number }> };
+  await Promise.all([loadAgents(ids), duel.wear('bong')]);
+  for (const id of ids) {
+    const { zones, steps, paths: own } = measure(id, SHOT, duel);
+    hits[id] = zones;
+    paths[id] = { from: Object.fromEntries(SHOT.map((m) => [m, poseSum(book as Parameters<typeof poseSum>[0], id, m)])), ...own, steps, gait: ['run', 'back', 'side', 'sprint'].map((m) => all[m].gait) };
+  }
+  duel.victim?.dispose();
+  await post({ hits, paths }, 'trials');
 }

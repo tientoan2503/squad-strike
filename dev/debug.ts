@@ -10,6 +10,7 @@ import type { Match, Player, RoomInfo } from '../src/match/match';
 import type { Net } from '../src/net/net';
 import type { Quality } from '../src/render/quality';
 import type { World } from '../src/world/world';
+import { afterMatch } from './aftermatch';
 import { Panel, leaveSpot, takeSpot, testMap } from './panel';
 import { Range, STAND } from './range';
 import { boxLines, hitboxes } from './shapes';
@@ -21,20 +22,21 @@ const SERVER = ['god', 'ammo', 'cd', 'freeze', 'endless'];
 interface Game { match: Match; net: Net; world: World; players: Map<number, Player>; quality: Quality; room: () => RoomInfo; me: () => number; renderer: THREE.WebGLRenderer; MAPS: object }
 /** Private parts of the match that the panel reads or tops up. */
 interface Inside {
-  wid: string; spread(): number; dropFigure(): void; vm: { agent: string };
+  wid: string; ads: number; grip: { held: number }; spread(): number; dropFigure(): void; vm: { agent: string };
   p: THREE.Vector3; yaw: number; pitch: number; alive: boolean; ammo: number[]; nades: number; readyAt: number[];
   remotes: Map<number, { x: number; y: number; z: number; yaw: number; f: number; pitch: number; dead: boolean; s: { root: THREE.Object3D } }>;
 }
 
 export function attach(g: Game) {
+  afterMatch(g.net, () => (g.room() as RoomInfo & { code: string }).code);
   const m = g.match as unknown as Inside, scene = g.world.scene, q = new URLSearchParams(location.search);
-  const siuu = celebrate(g.match);
   let trying = q.get('try') ?? '';
   if (trying && !Object.hasOwn(AGENTS, trying)) trying = '';
   /** Those on trial are not among the files the game fetches by itself. */
   const fetched = (id: string) => (onTrial(id) ? Promise.all([loadAgents([id]), whenSleeves(id)]).then(() => {}, (e) => console.error(e)) : Promise.resolve());
-  const push = () => g.net.send({ t: 'dbg', set: Object.fromEntries(SERVER.map((k) => [k, !!on[k]])) });
+  const push = () => g.net.send({ t: 'dbg', set: { ...Object.fromEntries(SERVER.map((k) => [k, !!on[k]])), trial: q.get('gun') ?? '' } });
   const act = (what: string, more = {}) => g.net.send({ t: 'dbg', do: what, ...more });
+  const siuu = celebrate(g.match, (at) => act('siuu', { at }));
   const panel = new Panel({
     who: trying, set: push, pick: (id) => { void swap(id); },
     arm: (id) => { arm(id); act('gun', { gun: id }); range?.clear(); },
@@ -45,7 +47,7 @@ export function attach(g: Game) {
   addEventListener('beforeunload', (e) => e.stopImmediatePropagation(), { capture: true });
 
   /* ---------- The shooting range, in the test map only ---------- */
-  let range: Range | null = null, spot = q.get('map') === 'yard' ? takeSpot() : null, toLine = q.has('range'), own: { id: string; weapons: string[] } | null = null;
+  let range: Range | null = null, spot = q.get('map') === 'yard' ? takeSpot() : null, toLine = q.has('range') || q.has('dark'), own: { id: string; weapons: string[] } | null = null;
   /** Everything here asks AGENTS which guns somebody carries, so another gun is put in there for as long as it is held. */
   const arm = (gun: string) => {
     if (own) { AGENTS[own.id].weapons = own.weapons; own = null; }
@@ -64,11 +66,13 @@ export function attach(g: Game) {
     act('agent', { agent: id });
     range?.clear();
   };
-  const setUp = () => new Range(scene, { stand, cone: () => m.spread(), gun: () => WEAPONS[m.wid] });
+  const setUp = () => new Range(g.world, { stand, cone: () => m.spread(), gun: () => WEAPONS[m.wid] });
   const send = g.net.send.bind(g.net);
   g.net.send = (msg: Parameters<Net['send']>[0]) => {
     const s = msg as { t: string; o: number[]; d: number[][] };
     if (range && s.t === 'shoot' && g.room().map === 'yard') range.shot(s.o, s.d);
+    // For the gun monitor (dev/monitor.js): the server cannot see these two.
+    if (s.t === 'shoot') send({ t: 'dbg', do: 'shot', a: +m.ads.toFixed(2), h: +m.grip.held.toFixed(2) });
     return send(msg);
   };
 
@@ -90,6 +94,7 @@ export function attach(g: Game) {
 
   /* ---------- Every frame ---------- */
   const marks = new Map<number, ReturnType<typeof hitboxes>>();
+  let mine: ReturnType<typeof hitboxes> | null = null;
   let walls: THREE.LineSegments | null = null, drawn: unknown = null, last = performance.now(), frames = 0, fps = 0;
   const drop = (id: number) => {
     marks.get(id)?.group.traverse((o) => { if (o instanceof THREE.Mesh || o instanceof THREE.LineSegments) { o.geometry.dispose(); (o.material as THREE.Material).dispose(); } });
@@ -115,7 +120,7 @@ export function attach(g: Game) {
     if (!live && own) { arm(''); panel.own(); }
     if (siuu.dead || (!live && siuu.now)) siuu.stop();
     if (!live || !self) return;
-    if (there && !range) range = setUp();
+    if (there && !range) { range = setUp(); if (q.has('dark')) range.dark(true); }
     if (there && m.alive && (spot || toLine)) {
       if (spot) { act('stand', { at: spot.p }); m.yaw = spot.yaw; m.pitch = spot.pitch; } else stand();
       spot = null;
@@ -134,6 +139,15 @@ export function attach(g: Game) {
       b.group.rotation.y = o.yaw;
       b.pose((o.s as unknown as { agent: string }).agent, o);
     }
+    // His own, while he can see himself celebrate.
+    if (on.hit && siuu.over) {
+      if (!mine) scene.add((mine = hitboxes()).group);
+      mine.group.position.copy(m.p);
+      mine.group.rotation.y = m.yaw;
+      mine.pose(self.agent, { f: 0, over: siuu.over });
+    }
+    // Not once the camera is back in his head.
+    if (mine) mine.group.visible = !!on.hit && !!siuu.over && Math.hypot(g.match.camera.position.x - m.p.x, g.match.camera.position.z - m.p.z) > 0.6;
     const now = performance.now();
     if (now - last < 400) return;
     fps = Math.round((frames * 1000) / (now - last));

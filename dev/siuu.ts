@@ -1,5 +1,5 @@
 // Số 7 on trial: a jump out of a sprint becomes a goal celebration. He turns round in the air while the camera swings round him the other way, so that it sees his face in passing and his back with the number when he lands, legs apart, arms thrown down, with a shout.
-// dev/debug.ts puts it on top of a running match; the game itself knows nothing of it. Only the player's own figure does it: nobody else sees it, and the hit zones stay those of a jump and of standing.
+// dev/debug.ts puts it on top of a running match; the game itself knows nothing of it. Only the player's own figure does it: nobody else sees it. The server of npm run dev is told, lets nothing hurt him meanwhile and moves the hit zones along (server/debug.js).
 import * as THREE from 'three';
 import { reach } from '../src/characters/arms';
 import { HUNG, type Act } from '../src/characters/execute';
@@ -10,11 +10,10 @@ import type { Place } from '../src/match/shoulder';
 import { sound } from '../src/audio';
 import { F } from '../src/core/defs';
 import type { Engine } from '../src/audio/engine';
+import { AIR, BACK, LENGTH, STAND, later, zonesAt } from './siuuclock.js';
 import { siuu } from './siuvoice.js';
 
 const WHO = 'so7';
-/** Seconds: in the air on flat ground, standing there, and back to the gun. */
-const AIR = 0.7, STAND = 1, BACK = 0.34;
 const RATE = 48000;
 /** Where the camera goes: far enough for the whole figure. */
 const FILM: Place = { back: 2.2, side: 0, up: -0.3 };
@@ -42,6 +41,8 @@ const STANCE: Partial<Record<keyof Stances['idle'], Track>> = {
 const HAND: [number, THREE.Vector3][] = [
   [0, V(0.05, -0.55, 0.45)], [0.14, V(-0.02, 0.05, 0.72)], [0.32, V(0.1, 0.72, 0.45)], [0.46, V(0.36, 0.76, 0.16)], [0.6, V(0.84, 0.36, 0.14)], [0.69, V(0.86, -0.34, 0.12)], [0.79, V(0.5, -0.78, -0.36)], [0.98, V(0.6, -0.74, -0.24)],
 ];
+/** Where the gun hangs, from the place it has in a takedown: clear of the sleeves while the arms swing, then closer to the chest. And how far it swings out on the way there. */
+const SLING = { side: 0.03, up: -0.1, out: 0.215, close: 0.185, round: 0.11 };
 const A = V(), B = V(), P = V(), Q = new THREE.Quaternion(), M = new THREE.Matrix4();
 
 /** Private parts of the match that this needs. */
@@ -55,14 +56,14 @@ export interface Stage {
 }
 
 /** Stands in for a takedown in the figure: it takes the same parts of the body away from the usual pose. */
-class Siuu {
+export class Siuu {
   readonly role = 'siuu'; readonly crossing = null; readonly armed = false;
   /** On the clock of the motion, which waits in the air until he lands. */
   t = 0; landed = false; done = false;
   /** Metres the camera stays below the eyes while he is up. */
   low = 0;
   private from: number;
-  constructor(private m: Stage, private yaw: number, readonly third: boolean) { this.from = m.p.y; }
+  constructor(private m: Pick<Stage, 'p' | 'yaw'>, private yaw: number, readonly third: boolean) { this.from = m.p.y; }
   /** 0..1: back to the gun. */
   get leaving() { return ease(this.t, AIR + STAND, AIR + STAND + BACK); }
   /** How far the camera is round him. He turns the other way, and both go back together. */
@@ -71,10 +72,9 @@ class Siuu {
   cancel() { this.done = true; }
   step() {}
   run(dt: number) {
-    // Landing early, on something higher, it catches up instead of jumping ahead.
-    this.t = this.landed ? this.t + dt * (this.t < AIR ? 4 : 1) : Math.min(AIR - 0.03, this.t + dt);
+    this.t = later(this.t, dt, this.landed);
     this.low = this.landed ? this.low * Math.exp(-9 * dt) : Math.max(0, this.m.p.y - this.from) * (1 - FOLLOW);
-    if (this.t >= AIR + STAND + BACK) this.done = true;
+    if (this.t >= LENGTH) this.done = true;
   }
   private get force() { return ease(this.t, 0, 0.12) * (1 - this.leaving); }
   get usual() { return 1 - this.force; }
@@ -88,7 +88,14 @@ class Siuu {
     A.set(...HUNG.muzzle).normalize().negate();
     B.set(...HUNG.top).addScaledVector(A, -A.dot(B)).normalize();
     gun.quaternion.slerp(Q.setFromRotationMatrix(M.makeBasis(P.crossVectors(B, A), B, A)).premultiply(torso.quaternion), k);
-    gun.position.lerp(P.set(HUNG.at[0] + 0.03, HUNG.at[1] - 0.1, 0.215).applyQuaternion(torso.quaternion).add(torso.position), k);
+    gun.position.lerp(P.set(HUNG.at[0] + SLING.side, HUNG.at[1] + SLING.up, SLING.out + (SLING.close - SLING.out) * ease(this.t, 0.4, 0.72)).applyQuaternion(torso.quaternion).add(torso.position), k);
+    // Around the chest on the way there and back, not through it.
+    gun.position.add(P.set(0, 0, SLING.round * Math.sin(Math.PI * k)).applyQuaternion(torso.quaternion));
+  }
+  /** Toes down in the air. Call once the figure is in its pose. */
+  toes(rig: Rig) {
+    const k = this.landed ? 0 : 0.75 * ease(this.t, 0.02, 0.16) * (1 - ease(this.t, 0.52, 0.67));
+    if (k) { for (const i of [0, 1]) rig.bone['foot' + i].rotateX(k); rig.settle(); }
   }
   arms(rig: Rig, body: THREE.Object3D, _knife: unknown, shoulder: (i: number, out: THREE.Vector3) => THREE.Vector3) {
     // Half a turn in the air and the other half at the end. Meanwhile the mouse turns only the view.
@@ -111,7 +118,23 @@ class Siuu {
   }
 }
 
-export function celebrate(match: unknown) {
+/** Takes a figure through all of it on the spot, `n` moments evenly spread from start to end. For measuring. */
+export function played(s: Soldier, n: number, see: (t: number) => void) {
+  const a = new Siuu({ p: V(), yaw: 0 }, 0, false);
+  s.act = a as unknown as Act;
+  for (let i = 0; i < n; i++) {
+    a.t = (LENGTH * i) / (n - 1);
+    a.landed = a.t >= AIR;
+    s.update(1 / 60, { vx: 0, vz: 0, pitch: 0, flags: 0 });
+    a.toes(s.rigging()!.rig);
+    see(a.t);
+  }
+  s.act = null;
+  s.rigging()!.body.rotation.y = Math.PI;
+}
+
+/** tell: where he is in it, for the server: 'up', 'down' on the ground, or 'off'. */
+export function celebrate(match: unknown, tell: (at: string) => void) {
   const m = match as Stage, { move, tread, pose, reachOut, seat, turnView } = m, cross = m.hud.crosshair;
   let now: Siuu | null = null, wave: Float32Array<ArrayBuffer> | undefined, voice: AudioBuffer | null = null, fresh = new Set<string>();
 
@@ -127,6 +150,7 @@ export function celebrate(match: unknown) {
   const stop = () => {
     const s = now!;
     now = null;
+    tell('off');
     s.cancel();
     const body = m.figure?.rigging()?.body;
     if (body) body.rotation.y = Math.PI;
@@ -137,6 +161,7 @@ export function celebrate(match: unknown) {
     tread.call(m, gait);
     if (gait !== 'jump' || now || m.self.agent !== WHO || m.climb || m.sprint < 0.5 || m.fireHeld || m.aimHeld || m.held || m.drone) return;
     now = new Siuu(m, m.yaw, m.third);
+    tell('up');
     if (!m.third) { m.third = true; m.arm = { back: 0, side: 0, up: 0 }; }
   };
   m.move = (dt) => {
@@ -149,17 +174,17 @@ export function celebrate(match: unknown) {
     move.call(m, dt);
     m.keys = keys;
     if (!now) return;
-    if (!now.landed && m.ground) { now.landed = true; fresh = new Set(keys); shout(); }
+    if (!now.landed && m.ground) { now.landed = true; tell('down'); fresh = new Set(keys); shout(); }
     now.run(dt);
   };
   m.pose = (dt, how, away) => {
     if (!now) { pose.call(m, dt, how, away); return; }
-    const f = m.shape(), up = now.landed ? 0 : 1;
+    const f = m.shape();
     f.act = now as unknown as Act;
     // No running or jumping legs of the game underneath: these are his own.
     pose.call(m, dt, { vx: 0, vz: 0, flags: how.flags & ~(F.AIR | F.MOVING | F.SPRINT | F.ADS) }, away);
-    const rig = f.rigging()?.rig, toes = up * 0.75 * ease(now.t, 0.02, 0.16) * (1 - ease(now.t, 0.52, 0.67));
-    if (rig && toes) { for (const i of [0, 1]) rig.bone['foot' + i].rotateX(toes); rig.settle(); }
+    const rig = f.rigging()?.rig;
+    if (rig) now.toes(rig);
   };
   m.reachOut = (at, yaw, pitch, place, dt, haste) => {
     if (!now || m.caught) { reachOut.call(m, at, yaw, pitch, place, dt, haste); return; }
@@ -177,5 +202,5 @@ export function celebrate(match: unknown) {
   // The key for the view counts for afterwards.
   m.turnView = () => { if (now) stop(); turnView.call(m); };
   m.hud.crosshair = (show, ...more) => cross.call(m.hud, show && !now, ...more);
-  return { get now() { return now; }, get dead() { return !m.alive && !!now; }, stop };
+  return { get now() { return now; }, /** For drawing the hit zones. */ get over() { return now && zonesAt(now.t); }, get dead() { return !m.alive && !!now; }, stop };
 }

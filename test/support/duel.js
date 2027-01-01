@@ -27,7 +27,7 @@ export function duel(t, a, b = 'loi', gap = 6, extra = []) {
   const eye = (x) => [x.x, x.y + PLAYER.eye, x.z];
   const slot = (x, id) => AGENTS[x.agent].skills.findIndex((s) => s.id === id);
   const use = (x, id, pitch = 0, k = 1) => { const i = slot(x, id); assert.ok(i >= 0, id); if (AGENTS[x.agent].skills[i].ult) x.ult = ULT.full; room.skill(x, i, eye(x), dir(x.yaw, pitch), now, k); };
-  const fire = (x, pitch = -0.08) => { const w = WEAPONS[AGENTS[x.agent].weapons[x.w]]; room.shoot(x, eye(x), Array.from({ length: w.pellets }, () => dir(x.yaw, pitch)), now, now); now += 60000 / w.rpm; };
+  const fire = (x, pitch = -0.08) => { const w = WEAPONS[room.wid(x, now)]; room.shoot(x, eye(x), Array.from({ length: w.pellets }, () => dir(x.yaw, pitch)), now, now); now += 60000 / w.rpm; };
   const got = (type, to) => log.filter((m) => m.t === type && (!to || m.to === to));
   return { room, p, q, more, run, use, fire, got, place, now: () => now };
 }

@@ -14,10 +14,31 @@ Bộ công cụ để xem nhân vật, chỉnh dáng, đổi skin và thử tr�
 | `http://localhost:5173/?try=loi` | Vào thẳng phòng tập, có bảng debug |
 | `http://localhost:5173/dev/guns.html` | Xem súng |
 | `http://localhost:5173/dev/maps.html` | Xem bản đồ |
+| `http://localhost:5173/dev/monitor.html` | Monitor súng, cho bot đánh thử |
 
 Nếu cổng 5173 đang bận, terminal sẽ in ra địa chỉ khác. Server game của bản dev chạy ở cổng 8090, đổi bằng biến môi trường `GAME_PORT`.
 
 Sửa code giao diện thì trang tự cập nhật. Sửa `server/` hoặc các file `dev/*.mjs` thì phải tắt rồi chạy lại `npm run dev`.
+
+## Monitor súng
+
+`/dev/monitor.html` cộng dồn số liệu súng của mọi trận trên bản dev; hết trận cũng hiện bảng của riêng trận đó. Bản `npm run play` không ghi gì.
+
+- **Ghi những gì:** mỗi phát bắn (khoảng cách, đứng, chạy, ngồi, nhảy, ngắm hay không, ghìm hay không, viên thứ mấy, trúng đâu) và mỗi lần đấu súng. Phát nào không có địch gần tâm thì không tính vào tỉ lệ trúng.
+- **Lưu ở đâu:** `dev/monitor-log/`, mỗi trận một file, không có tên người chơi, không lên GitHub. Xoá file nào thì mất trận đó.
+- **Tỉ lệ thắng** chỉ tính khi hai bên cầm súng khác nhau và cùng loại (người với người, bot với bot). Số nhỏ bên cạnh là khoảng sai số.
+- **Đổi số của súng** thì số liệu cũ của khẩu đó tự bị bỏ ra, trừ khi bật **Tính cả trước khi đổi số súng**.
+- **Trận thử** (map test, bất tử, đạn vô hạn, kỹ năng không hồi, bot đứng yên) không được cộng, trừ khi bật **Tính cả trận thử**.
+- **Chỗ thiếu súng:** ô càng hay gặp mà càng ít súng tốt thì điểm càng cao, là gợi ý cho súng mới.
+- **So sánh súng:** chọn tối đa 4 súng để xem chung trên các biểu đồ và một bảng. Biểu đồ nào cũng có **Xem bảng số**.
+- **So với:** chọn một lượt khác để xem trước và sau khi đổi số súng. Súng có dấu ★ là đổi rõ, hơn mức sai số.
+
+**AI đánh giá:** nút **Phân tích bằng Claude** gửi bảng số đang lọc cho Claude Opus 5.6 rồi hiện nhận xét từng súng, đề xuất đổi số (chỉ hiện, không tự sửa), chỗ thiếu súng và lượt nên thử tiếp. Chỉ gửi chỉ số súng, số đếm, tên map và nhân vật; không gửi tên người chơi. Lời dặn cho AI nằm đầu `dev/review.js`. Bài viết lưu ở `dev/monitor-log/reviews/`, không lên GitHub.
+
+- Cần đăng nhập Claude API một lần, tính tiền theo lượt: `ant auth login` (hoặc đặt `ANTHROPIC_API_KEY`), công cụ ant: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart. Xong thì chạy lại `npm run dev`. Không ghi khoá vào file trong repo.
+- Không muốn dùng API: bấm **Chép số liệu cho AI** rồi dán vào claude.ai, hoặc nhờ Claude Code đọc `/dev/ai-brief` và lưu bài bằng `keep()` trong `dev/review.js`.
+
+**Cho bot đánh thử:** chọn nhân vật, súng, bản đồ, số bot, có kỹ năng hay không, rồi bấm **Chạy**. Mỗi lần hồi sinh, bot đổi ngẫu nhiên nhân vật và súng trong danh sách đã chọn. Trận chạy nhanh trong tiến trình riêng (`dev/lab.js`, `dev/labmatch.mjs`), không xem trực tiếp được. Bot đi đứng như bot của game, còn bắn thì có giật, tản và tay run như người (`dev/hand.js`, dùng chung với `dev/balance.mjs`). Cách chúng chọn tư thế và nhận ra địch ở xa là số ước lượng, và chúng ít khi áp sát dưới 6 m, nên kết quả để so các súng với nhau, không thay được trận của người.
 
 ## Bố cục trang Dáng
 
@@ -228,7 +249,7 @@ Ví dụ: `/?try=sen&map=medina&bots=5`. Không ghi `map` thì vào Toscana kh�
 
 `/?try=<mã>&map=yard`, ví dụ `loi`, `so7`, `robot` (Meowchanic). Bảng "Map test" bên phải giống nhau cho mọi người: chọn nhân vật (kể cả nhóm "Đang thử"), súng, các ô bật tắt và nút như mục "Bảng debug" dưới đây. Đổi sang Meowchanic hay đổi về thì trang tải lại vài giây, vẫn đứng đúng chỗ cũ.
 
-**Số 7 ăn mừng:** chạy nhanh rồi nhảy thì Số 7 xoay nửa vòng trên không còn camera vòng ngược lại ra sau lưng, thấy số áo lúc nó đáp đất dang chân và hô "siuuu", xong tự về góc cũ. Bắn, ngắm hoặc bấm phím mới là thoát ngay. Code ở `dev/siuu.ts`, tiếng hô do `dev/siuvoice.js` tự tổng hợp, không thu của ai. Chỉ người chơi thấy hình của mình, hitbox chưa theo động tác này.
+**Số 7 ăn mừng:** chạy nhanh rồi nhảy thì Số 7 xoay nửa vòng trên không còn camera vòng ngược lại ra sau lưng, thấy số áo lúc nó đáp đất dang chân và hô "siuuu", xong tự về góc cũ. Bắn, ngắm hoặc bấm phím mới là thoát ngay. Code ở `dev/siuu.ts`, tiếng hô do `dev/siuvoice.js` tự tổng hợp, không thu của ai. Trong lúc đó không nhận sát thương nào, kể cả rơi cao; đạn trúng vẫn báo trúng nhưng 0 sát thương. Hitbox đi theo cả động tác, bật "Hiện vùng trúng đạn" là thấy. Chỉ người chơi thấy hình của mình, người khác vẫn thấy nhảy thường. Số đo hitbox của Số 7 và Số 10 ở `dev/hit-trials.json`, không lẫn vào `shared/`; nút đo lại hitbox ở tab "Vùng trúng đạn" đo luôn Số 7 và Số 10, xong thì chạy lại `npm run dev`.
 
 Meowchanic chạy riêng trên máy, chưa qua server, nên có hai chỗ bị mờ: "Trận không kết thúc" (vốn không có giờ) và "Bị bot kết liễu" (chưa có động tác). Bỏ tick "Bot đứng yên" thì bot đi lại hoặc bắn trả. Mục "Riêng Meowchanic" ở cuối bảng có giáp, nhiệt, góc nhìn, tay súng, thả rơi. Bảng ở `dev/panel.ts`.
 
@@ -238,9 +259,10 @@ Meowchanic chạy riêng trên máy, chưa qua server, nên có hai chỗ bị m
 
 - **Nhân vật, súng:** đổi ở bảng "Map test", súng nào cũng cầm được; Meowchanic chỉ có minigun.
 - **9 bia** cách vạch 5, 10, 15, 20, 25, 30, 40, 50, 60 m, mỗi bia 9 vòng, mỗi vòng 5 cm, tâm 9 điểm.
+- **Phòng tối:** nút "Phòng tối" hoặc F9, vào thẳng bằng `/?try=loi&map=yard&dark`. Làn bắn được bịt kín và tắt nắng để nhìn rõ lửa đầu nòng, tia đạn, vết trúng; tường chặn người và đạn. Bật thì về vạch bắn. Tường phòng chắn một bên dãy tường tập vượt, nên tắt đi khi thử vượt tường. Code ở `dev/darkroom.ts`.
 - **Bảng tính:** độ toả tâm lúc này và bề rộng của nó ở bia vừa bắn, bề rộng cụm đạn, dame thân và đầu ở từng khoảng cách, số phát và thời gian để hạ 150 máu. F8 xoá điểm.
 
-Vị trí bia và cách tính ở `dev/targets.js`, hình và bảng ở `dev/range.ts`. Bia chỉ có trong trang dev, không nằm trong map.
+Vị trí bia, kích thước phòng tối và cách tính ở `dev/targets.js`, hình và bảng ở `dev/range.ts`. Bia chỉ có trong trang dev, không nằm trong map.
 
 ### Bảng debug
 
@@ -327,13 +349,23 @@ Muốn đưa dáng mới cho người khác thì commit `src/pose.json` và `src
 
 ## Nhân vật thử
 
-"Số 7" (nhóm "Đang thử") có ở `/dev/` và trong map test (đánh như Volt), khai báo trong `dev/newcomers.js`, chưa chọn được trong game. Thân và mặt lấy từ Universal Base Characters của Quaternius (CC0, https://quaternius.com); tóc, áo, quần, giày dựng trong `art/agentseven.py`. Muốn dựng lại thì tải gói miễn phí, rồi đặt `SEVEN_BODY` trỏ tới `Male.glb`.
+"Số 7" và "Số 10" (nhóm "Đang thử") có ở `/dev/` và trong map test (đánh như Volt), khai báo trong `dev/newcomers.js`, chưa chọn được trong game. Thân và mặt lấy từ Universal Base Characters của Quaternius (CC0, https://quaternius.com); tóc, áo, quần, giày dựng trong `art/agentseven.py`. Muốn dựng lại thì tải gói miễn phí, rồi đặt `SEVEN_BODY` trỏ tới `Male.glb`. Hai người dùng chung cách dựng, khác nhau ở bảng `SEVEN` và `TEN` cuối file; Số 10 thấp hơn (1,66 m, Số 7 là 1,82 m, tính cả tóc) nên hitbox cũng thấp theo.
 
 ## Súng thử
 
-Ở `/dev/`, cuối danh sách súng có mục "Mới: ...". Trong trận thử thì thêm `&gun=<mã>`, súng thử hiện thay cho khẩu nó định thế chỗ, số liệu giữ nguyên: `/?try=sen&map=yard&gun=smg2`. Danh sách ở `TRIALS` trong `src/weapons/guns.ts`, file ở `dev/guns_new/`; người chơi thật không thấy.
+Ở `/dev/`, cuối danh sách súng có mục "Mới: ...". Trong trận thử thì thêm `&gun=<mã>`, súng thử hiện thay cho khẩu nó định thế chỗ, với số liệu riêng: `/?try=sen&map=yard&gun=smg2`. Người khác và bot vẫn dùng khẩu cũ với số cũ. Tên, số liệu và khẩu nó thế chỗ ở `dev/trialguns.js`, model ở `dev/guns_new/`; người chơi thật không thấy. Cách đặt tên: chữ L (Luke, người làm), một chữ riêng của khẩu đó (không khẩu nào trùng), rồi số bản; số bắt đầu từ 1, mỗi lần được yêu cầu sửa bất kỳ gì ở khẩu đó thì tăng một quãng bất kỳ từ 1 đến 10 (ví dụ LR-3 lên LR-10), đến khi được duyệt vào game thì giữ luôn tên lúc đó. Đã dùng: R (`ar2`), A (`ar3`), S (`smg2`). Không đặt biệt danh.
 
-`smg2` (thử thay V9 Ong Vàng) dựng từ "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) của Léonard_Doye (Leoskateman), giấy phép CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Đã sửa: thân thấp và thon hơn, tay cầm dốc hơn, báng nhỏ lại, băng đạn ngắn lại; bỏ hai tay cầm bên, thước ngắm và biểu tượng; thêm hai nòng, ray, kính ngắm; sơn lại toàn bộ. Phải giữ dòng ghi tên này khi dùng. File gốc không nằm trong repo; dựng lại bằng `blender -b --factory-startup -P art/smg2.py -- <light-auto-gun.glb>`.
+`smg2` (LS-20, thử thay V9 Ong Vàng) dựng từ "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) của Léonard_Doye (Leoskateman), giấy phép CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Đã sửa: thân thấp và thon hơn, tay cầm dốc hơn, báng nhỏ lại, băng đạn ngắn lại; bỏ hai tay cầm bên, thước ngắm và biểu tượng; thêm hai nòng, ray, kính ngắm; sơn lại toàn bộ. Phải giữ dòng ghi tên này khi dùng. File gốc không nằm trong repo; dựng lại bằng `blender -b --factory-startup -P art/smg2.py -- <light-auto-gun.glb>`.
+
+`ar3` (LA-15, thử thay KR-7 Diều Hâu, `/?try=loi&map=yard&gun=ar3`) dựng từ "Sci-Fi AK Rifle gameready (Free)" (https://sketchfab.com/3d-models/sci-fi-ak-rifle-gameready-free-2d0d3410970d49c6865d00be15048f72) của Egor Likhachev, dựng theo bản vẽ của Eldar Safin (https://www.artstation.com/ravenor), giấy phép CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/). Đã sửa: băng đạn cong thành thẳng và ngắn, ốp tay, nòng và phần trên ngắn, thấp lại; bỏ thước ngắm, chữ, biểu tượng ngọn lửa và hơn chục chi tiết nhỏ; thêm đầu nòng, ray, kính ngắm, đế băng đạn; sơn lại toàn bộ. Phải giữ dòng ghi tên này khi dùng. File gốc không nằm trong repo; dựng lại bằng `blender -b --factory-startup -P art/ar3.py -- <sci-fi-ak.glb>`.
+
+## Cân bằng súng
+
+`node dev/balance.mjs` gộp mọi yếu tố của súng thành một điểm: tỉ lệ thắng khi đấu tay đôi với các súng chính, 50 là cân bằng. Nó cho tay giả giống người bắn hàng trăm trận ở 4, 9, 18, 32 và 50 m bằng đúng công thức giật và tản của game. Thử số mới mà không đụng game: `node dev/balance.mjs smg.dmg=22 br.free.up=0.6`. Xem từng yếu tố của một súng đáng bao nhiêu điểm: `node dev/balance.mjs yeuto=ar` (khoảng nửa phút). Tỉ lệ các khoảng cách (`FIGHTS`) và tay người (`HAND`) là ước lượng, đến khi có số liệu từ trận thật.
+
+Vai trò: súng trường ở mức trung bình, đều mọi cự ly. Tiểu liên rút, ngắm và xả đạn nhanh, bù lại yếu và tản ở xa. Súng máy đạn mạnh, băng to, bắn nhanh ngang súng trường, nhưng rút, ngắm và đi chậm hơn. Súng thiện xạ nằm giữa súng trường và bắn tỉa.
+
+Số của súng trong game ở `WEAPONS` trong `shared/config.js`; `draw` (giây rút súng), `aim` (giây đưa kính lên mắt), `walk` (tốc độ đi khi cầm) bỏ trống thì lấy ở `HANDLING`.
 
 ## Tay nữ (thử)
 

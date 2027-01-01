@@ -6,10 +6,10 @@ import { setBeat } from '../../shared/shapes.js';
 import { rayPlayer, rayWire } from '../../shared/hit.js';
 import { sound } from '../audio';
 import { SKILLS, actionOf, label, type Action } from '../core/keys';
-import { AGENTS, BLIZZARD, COMBO, CONJURED, DRUM, F, FOE, MOVE, ORB, OWN, PLAYER, PROJ, QUAKE, SHIELD, SLAM, STRIKE, TARGETS, THORNS, ULT, WEAPONS, boost, gunsOnly, nadeCount, skillName, spare, stock } from '../core/defs';
+import { AGENTS, BLIZZARD, COMBO, CONJURED, DRUM, F, FOE, MOVE, ORB, OWN, PLAYER, PROJ, QUAKE, SHIELD, SLAM, STRIKE, TARGETS, THORNS, ULT, WEAPONS, boost, gunsOnly, handlingOf, nadeCount, skillName, spare, stock } from '../core/defs';
 import { load, save } from '../core/store';
 import { AURAS, appear, arc, beat, bond, burst, cast, dart, drift, heard, lunge, mend, pulse, raise, rally, reborn, saved, settle, sprawl, swap, taken, tremble } from '../effects/casts';
-import { Fx } from '../effects/fx';
+import { Fx, type Streak } from '../effects/fx';
 import type { Hud, Tag } from '../ui/hud';
 import type { Blip } from '../ui/minimap';
 import type { Msg, Net } from '../net/net';
@@ -18,7 +18,7 @@ import { OwnBody } from '../characters/ownbody';
 import { Soldier, posesOf } from '../characters/soldier';
 import { Things } from '../effects/things';
 import { handling } from '../weapons/handling';
-import { recoilOf, spreadOf } from '../weapons/gunplay';
+import { Grip, recoilOf, spreadOf, type Stance } from '../weapons/gunplay';
 import { CASTS, ViewModel } from '../weapons/viewmodel';
 import { newProbe, type World } from '../world/world';
 import { Drone } from './drone';
@@ -94,7 +94,7 @@ export class Match {
   private p = V(); private v = V();
   private yaw = 0; private pitch = 0;
   /** How far recoil has thrown the view, where it is heading, and how many shots into the burst we are. */
-  /** What the last shots have yet to throw the view, in radians. */ private thrown = { x: 0, y: 0 }; private burst = 0; /** Shots since the trigger was pulled. */ private pulls = 0; private sway = 0;
+  /** What the last shots have yet to throw the view, in radians. */ private thrown = { x: 0, y: 0 }; private burst = 0; /** Shots since the trigger was pulled. */ private pulls = 0; private sway = 0; private grip = new Grip();
   private eye = PLAYER.eye;
   /** How far the camera still trails behind a step the feet have taken. */
   private stepLag = 0;
@@ -130,6 +130,10 @@ export class Match {
   private third = load('ss.view') === '3'; private figure: Soldier | null = null;
   /** Whether the last picture was seen through a scope. */
   private glass = false;
+  /** Streaks of the bullets fired in this frame. */
+  private fresh: Streak[] = [];
+  /** Size of the flash the shot of this frame gives the figure seen from outside, 0 for none. */
+  private flare = 0;
   /** How far the camera is behind and beside whoever it follows; walls push it in at once, and it comes back slowly. */
   private arm = { back: 0, side: 0, up: 0 };
   /** The shoulder the player wants the gun at, and with it the camera: 1 right, -1 left. */
@@ -355,6 +359,7 @@ export class Match {
     const half = (fov: number) => Math.tan((fov * Math.PI) / 360), k = (0.0021 * this.sens * half(this.camera.fov)) / half(FOV);
     this.yaw -= dx * k;
     this.tilt(-dy * k);
+    this.grip.pull(dy * k);
     this.lookX += dx * k;
     this.lookY += dy * k;
   }
@@ -908,10 +913,12 @@ export class Match {
   /** hands: where the weapon of `by` is from now on, for lightning that stays tied to it. */
   private impact(from: THREE.Vector3, e: number[], color?: number, w = '', by = this.me(), hands: () => V3 = () => arr(this.muzzle())) {
     const p: V3 = [e[0], e[1], e[2]];
-    if (w === 'beam') this.things.beam(by, hands, p); else if (w === 'blade') this.things.blade(arr(from), p); else this.fx.tracer(from, p, color);
+    let streak: Streak | undefined;
+    if (w === 'beam') this.things.beam(by, hands, p); else if (w === 'blade') this.things.blade(arr(from), p); else streak = this.fx.tracer(from, p, color);
     if (e[3] === 0) this.fx.impact(p, from);
     else if (e[3] === 2) { this.fx.strike(p, 0x90d8ff, 6); this.things.shieldHit(); }
     else if (e[3] === 1 || e[3] === 3) this.fx.strike(p, e[3] === 3 ? 0x9fd8ff : 0xffb070, 7);
+    return streak;
   }
 
   /* ---------- Per frame ---------- */
@@ -931,6 +938,14 @@ export class Match {
     this.things.update(dt, this.time, this.camera.position, (kind, at) => sound.beat(kind, at));
     this.fx.update(dt, this.camera.position);
     this.placeCamera(dt);
+    // The shot has thrown the gun up by now, and the picture about to be drawn shows it there.
+    if (this.fresh.length || this.flare) {
+      const at = this.muzzle();
+      for (const t of this.fresh) this.fx.lead(t, at);
+      if (this.flare) this.fx.muzzle(at, this.flare);
+      this.fresh = [];
+      this.flare = 0;
+    }
     this.shades();
     this.world.moment = now - this.interp;
     this.world.update(this.camera, this.fx.lamps);
@@ -973,14 +988,14 @@ export class Match {
     const gun = WEAPONS[this.wid];
     // Working the bolt or changing guns takes the sight off the eye only until that is done. So does reloading a gun with a scope, which would hide it all.
     const aiming = this.aimHeld && !!(gun.scope || gun.sight) && !this.busy && !(reloading && gun.scope) && t >= this.boltAt && this.vm.ready && this.dashT <= 0 && !this.pull;
-    this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-(gun.scope ? 11 : 16) * dt));
+    this.ads += ((aiming ? 1 : 0) - this.ads) * (1 - Math.exp(-Math.LN10 / handlingOf(gun).aim * dt));
     // The trigger does not end a sprint: whoever wants to shoot lets go of the key, aims or slides. Only a skill in the hand does.
     const sprinting = this.sprinting = keys.has('sprint') && forward && moving && !slowed && !aiming && !this.crouched && !(this.fireHeld && this.held) && !reloading;
     this.sprint += ((sprinting ? 1 : 0) - this.sprint) * (1 - Math.exp(-12 * dt));
 
     if (this.pull) this.reel(dt);
     else if (this.dashT <= 0) {
-      const top = this.agent.speed * this.boost('speed') * (held ? 0 : slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.aimed) * this.ads) * (keys.has('back') && !forward ? 0.85 : 1);
+      const top = this.agent.speed * handlingOf(gun).walk * this.boost('speed') * (held ? 0 : slowed ? MOVE.slow : 1) * (sprinting ? MOVE.sprint : this.crouched ? MOVE.crouch : 1 - (1 - MOVE.aimed) * this.ads) * (keys.has('back') && !forward ? 0.85 : 1);
       if (this.slideT > 0) {
         const s = Math.hypot(this.v.x, this.v.z) || 1, to = MOVE.slide * (0.45 + 0.55 * (this.slideT / MOVE.slideTime)) * this.boost('slide');
         this.v.x *= to / s;
@@ -1094,12 +1109,13 @@ export class Match {
     if (drone) this.net.send({ t: 'fly', x: r(drone.p.x), y: r(drone.p.y), z: r(drone.p.z), yaw: r(this.yaw), pitch: r(this.pitch) });
   }
 
-  private spread() {
+  private stance(): Stance {
     const air = !this.ground, sure = air && this.trait() === 'steady';
-    return spreadOf(WEAPONS[this.wid], {
+    return {
       speed: sure ? 0 : Math.hypot(this.v.x, this.v.z) / this.agent.speed, crouched: this.crouched && !air, air: air && !sure, aimed: this.ads, burst: this.burst, dazed: this.ill('daze'),
-    });
+    };
   }
+  private spread() { return spreadOf(WEAPONS[this.wid], this.stance()); }
 
   /** Recoil throws the view, and there it stays: only the mouse brings it back. */
   private kick() {
@@ -1107,13 +1123,15 @@ export class Match {
     const n = this.pulls++, calm = this.has('bulwark') ? 0.5 : 1;
     this.burst++;
     if (n < 1) this.sway = Math.random() < 0.5 ? 1 : -1;
-    const { up, side } = recoilOf(WEAPONS[this.wid], n, this.crouched && this.ground, this.ads, this.sway);
+    const { up, side } = recoilOf(WEAPONS[this.wid], n, this.stance(), this.sway, this.grip.held);
+    this.grip.rise(up * calm);
     this.thrown.y += up * calm;
     this.thrown.x += side * calm;
   }
   private settle(dt: number) {
     const w = WEAPONS[this.wid], t = performance.now();
     if (!this.fireHeld) this.pulls = 0;
+    this.grip.step(dt);
     // A late frame in the middle of a burst is not the end of it.
     const spraying = w.auto && this.fireHeld && !this.reloadAt && !this.sprinting && t - this.firedAt < 600;
     if (!spraying && t > this.nextShot + 40) this.burst = Math.max(0, this.burst - dt * 16);
@@ -1193,7 +1211,8 @@ export class Match {
     if (this.has('phase') || this.busy) { if (this.firePressed) this.away(); return; }
     if (special) { if (this.loaded <= 0) return; } else if (!conjured && this.ammo[this.slot] <= 0) { if (this.firePressed) sound.click(null, 3000); this.reload(); return; }
     const gap = 60000 / w.rpm / this.boost('rate');
-    this.nextShot = Math.max(t, this.nextShot + gap > t ? this.nextShot : t) + gap;
+    // While the trigger stays down the beat goes on from when the shot was due, not from the frame that got round to it, or every gun would fire slower than its numbers say.
+    this.nextShot = (w.auto && this.fireHeld && t - this.nextShot < Math.min(gap, 50) ? this.nextShot : t) + gap;
     if (special) this.loaded--;
     else if (!conjured) this.ammo[this.slot]--;
 
@@ -1219,10 +1238,14 @@ export class Match {
       setTimeout(() => { if (this.alive && WEAPONS[this.wid]?.bolt && !this.reloadAt) { this.vm.bolt(ms); sound.bolt(null, ms); } }, 130);
     }
 
-    const muzzle = this.ads > 0.7 && !this.outside ? eye.clone().addScaledVector(fwd, 0.6).addScaledVector(up, -0.06) : this.muzzle();
-    if (this.outside && handling(this.wid).flash) this.fx.muzzle(muzzle, handling(this.wid).flash * 2);
+    // Through a scope there is no gun to be seen, so the streak comes from just below the eye.
+    const muzzle = this.glass ? eye.clone().addScaledVector(fwd, 0.6).addScaledVector(up, -0.06) : this.muzzle();
+    if (this.outside && handling(this.wid).flash) this.flare = handling(this.wid).flash * 2;
     else if (handling(this.wid).flash) { this.fx.light(arr(muzzle), 0xffb060, 12, 26); this.fx.wisp(muzzle, fwd); }
-    for (const d of dirs) this.impact(muzzle, this.trace(eye, d, pierce), pierce ? 0x9f7bff : undefined, this.wid);
+    for (const d of dirs) {
+      const streak = this.impact(muzzle, this.trace(eye, d, pierce), pierce ? 0x9f7bff : undefined, this.wid);
+      if (streak && !this.glass) this.fresh.push(streak);
+    }
     if (!conjured && this.ammo[this.slot] === 0) setTimeout(() => { if (this.alive && this.ammo[this.slot] === 0) this.reload(); }, 250);
   }
 
@@ -1485,6 +1508,8 @@ export class Match {
   }
   private soaking = new Map<number, number>();
 
+  /** Where the lines of the crosshair stand, as an angle: it follows the spread a little softened. */
+  private gape = 0;
   private drawHud(dt: number, now: number) {
     const { hud } = this, me = this.me(), room = this.room(), ffa = room.mode === 'ffa', t = performance.now();
     if (!this.who(me)) return;
@@ -1530,7 +1555,8 @@ export class Match {
     // Over the shoulder there is only the crosshair, up to the moment a scope is at the eye.
     const gun = WEAPONS[this.wid], cross = this.outside ? !(gun.scope && this.ads > 0.86) : this.ads < 0.6 && !(gun.bolt && !this.drone);
     const astray = this.vm.astray > 0.3 || (this.outside && !!this.climb);
-    hud.crosshair(this.alive && cross && !this.caught && !astray, on, locked);
+    this.gape += (this.spread() - this.gape) * (1 - Math.exp(-35 * dt));
+    hud.crosshair(this.alive && cross && !this.caught && !astray, on, locked, this.gape * (innerHeight / 2) / Math.tan((cam.fov * Math.PI) / 360));
     hud.blocked(this.outside && cross && !this.caught && !astray ? this.shielded() : null);
 
     /* Radar */

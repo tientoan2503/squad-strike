@@ -24,7 +24,7 @@ Game bắn súng 3D trên trình duyệt, làm cho vui, phi thương mại. Tr�
 ## Đang ở đâu (1/1/2027)
 
 - **Meowchanic** (đang thử, `/?try=robot&map=yard`): mèo lái robot Tuna Can. Bắt đầu trong robot; robot hỏng thì mèo văng ra, cầm cờ lê 120 sát thương; đập chết một địch thì bấm R gọi robot mới rơi xuống trong 0,9 giây (`CALL` trong `dev/robotkit.js`).
-- **Số 7** (đang thử): có ở `/dev/` và map test, đánh như Volt.
+- **Số 7, Số 10** (đang thử): có ở `/dev/` và map test, đánh như Volt; Số 10 thấp hơn.
 - **Trường bắn:** `/?try=loi&map=yard&range`.
 - **Chưa làm:** đưa robot vào trận thật (cần chiêu cuối có nạp, hitbox từng phần cho robot, phần server).
-- Model gốc dùng để dựng lại mèo và Số 7 không nằm trong repo; chơi và sửa code không cần tới.
+- Model gốc dùng để dựng lại mèo, Số 7 và Số 10 không nằm trong repo; chơi và sửa code không cần tới.

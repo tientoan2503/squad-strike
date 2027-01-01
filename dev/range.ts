@@ -1,6 +1,8 @@
 // The shooting range of the test map: draws its nine boards, keeps the score and shows damage and spread. Used by dev/debug.ts (everybody in the game) and dev/robot.ts (Tuna Can).
 import * as THREE from 'three';
+import type { World } from '../src/world/world';
 import { BOXES, rayShot, sight, useMap } from '../shared/map.js';
+import { DarkRoom } from './darkroom';
 import { BOARD, BOARDS, STAND, TOUGH, across, group, harm, landing, solidsOf } from './targets.js';
 
 export interface Gun { name: string; dmg: number; head: number; pellets: number; range: number; rpm: number }
@@ -12,6 +14,8 @@ const CSS = `
 #range { position: fixed; left: 12px; top: 12px; z-index: 49; width: 226px; box-sizing: border-box; padding: 10px 12px; background: rgba(24,36,43,.92); color: #eef0ea; font: 13px/1.4 system-ui, sans-serif; border-radius: 4px; pointer-events: auto; max-height: calc(100vh - 24px); overflow-y: auto; }
 #range button { font: inherit; color: inherit; background: #2b3b44; border: 1px solid #43565f; border-radius: 3px; padding: 3px 6px; min-width: 0; cursor: pointer; }
 #range .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; margin: 0 0 6px; }
+#range .acts :last-child { grid-column: 1 / -1; }
+#range [aria-pressed=true] { background: #ffd166; color: #18242b; }
 #range canvas { display: block; width: 132px; height: 132px; margin: 6px auto; }
 #range p { margin: 0 0 5px; font-variant-numeric: tabular-nums; }
 #range b { color: #ffd166; font-weight: 600; }
@@ -19,6 +23,8 @@ const CSS = `
 #range th, #range td { width: auto; font: 12px/1.4 system-ui, sans-serif; letter-spacing: 0; text-transform: none; text-align: right; padding: 0 2px; border: 0; background: none; }
 #range th { color: #a9b8bd; }
 #range tr[data-on] { color: #ffd166; }`;
+/** What is left of the light of the boards in the dark room. */
+const DIM = 0.4;
 const SIDE = 512, PAPER = '#f1ead8', INK = '#24313c', HEART = '#d8452e';
 const num = (v: number, n = 1) => v.toLocaleString('vi', { maximumFractionDigits: n }), cm = (v: number) => `${num(v * 100, v < 0.1 ? 1 : 0)} cm`;
 
@@ -58,9 +64,10 @@ export class Range {
   private view: CanvasRenderingContext2D;
   private info = document.createElement('div');
   private rows = document.createElement('table'); private foot = document.createElement('p');
+  private room: DarkRoom; private paints: THREE.MeshBasicMaterial[] = []; private lamp = document.createElement('button');
   private on = 0; private missed = 0; private last = 0; private was = ''; private held = '';
 
-  constructor(scene: THREE.Scene, private o: Setup) {
+  constructor(world: World, private o: Setup) {
     useMap('yard');
     const seen = sight().boxes as object[], post = new THREE.MeshBasicMaterial({ color: 0x6b5236 }), all = new THREE.Group();
     for (const b of BOARDS) {
@@ -76,6 +83,7 @@ export class Range {
       paintBoard(sheet);
       this.sheets.push(sheet);
       const front = new THREE.Mesh(new THREE.PlaneGeometry(BOARD.r * 2, BOARD.r * 2), new THREE.MeshBasicMaterial({ map }));
+      this.paints.push(front.material);
       front.position.set(b.x - 0.004, b.y, b.z);
       front.rotation.y = -Math.PI / 2;
       for (const s of solid) {
@@ -85,7 +93,9 @@ export class Range {
       }
       all.add(front, this.sign(b));
     }
-    scene.add(all);
+    world.scene.add(all);
+    this.paints.push(post);
+    this.room = new DarkRoom(world);
 
     const style = document.createElement('style');
     style.textContent = CSS;
@@ -95,18 +105,29 @@ export class Range {
     const acts = document.createElement('div'), c = document.createElement('canvas');
     acts.className = 'acts';
     for (const [name, f] of [['Ra vạch (F7)', () => o.stand()], ['Xoá điểm (F8)', () => this.clear()]] as const) { const b = document.createElement('button'); b.type = 'button'; b.textContent = name; b.onclick = () => { f(); b.blur(); }; acts.append(b); }
+    Object.assign(this.lamp, { type: 'button', textContent: 'Phòng tối (F9)', onclick: () => { this.dark(!this.room.on); this.lamp.blur(); } });
+    this.lamp.setAttribute('aria-pressed', 'false');
+    acts.append(this.lamp);
     c.width = c.height = 264;
     this.view = c.getContext('2d')!;
     this.el.append(acts, c, this.info, this.rows, this.foot);
     document.body.append(this.el);
     addEventListener('keydown', (e) => {
-      if (this.el.hidden || (e.code !== 'F7' && e.code !== 'F8')) return;
+      if (this.el.hidden || !['F7', 'F8', 'F9'].includes(e.code)) return;
       e.preventDefault();
-      if (!e.repeat) { if (e.code === 'F7') o.stand(); else this.clear(); }
+      if (!e.repeat) { if (e.code === 'F7') o.stand(); else if (e.code === 'F8') this.clear(); else this.lamp.click(); }
     });
     this.update(true);
   }
 
+  /** Puts the dark room up around the lane, with the shooter inside, or takes it away again. */
+  dark(on: boolean) {
+    // The boards are lit from within; at full strength they would blind
+    for (const m of this.paints) m.color.multiplyScalar(on === this.room.on ? 1 : on ? DIM : 1 / DIM);
+    this.room.set(on);
+    this.lamp.setAttribute('aria-pressed', String(on));
+    if (on) this.o.stand();
+  }
   /** Its number and distance above a board, the larger the further away it stands. */
   private sign(b: (typeof BOARDS)[number]) {
     const c = document.createElement('canvas'), g = c.getContext('2d')!;

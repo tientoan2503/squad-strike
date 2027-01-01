@@ -1111,8 +1111,8 @@ $('dropIt').onclick = dropIt;
 $('setDrop').dispatchEvent(new Event('input'));
 
 // The shooting range: the same boards as for everybody else, who are chosen here too
-const line = () => { if (mode !== 'in') fresh(); me.p.set(STAND.at[0], STAND.at[1], STAND.at[2]); me.v.set(0, 0, 0); me.yaw = STAND.yaw; me.pitch = 0; leap.way = null; leap.floor = leap.peak = me.p.y; };
-const range = new Range(world.scene, { stand: line, cone: strays, gun: () => ({ name: 'Minigun', dmg: BULLET, head: 1, pellets: 1, range: Infinity, rpm: 60 / GUN.every }) });
+const line = () => { if (mode !== 'in') fresh(); me.p.set(STAND.at[0], STAND.at[1], STAND.at[2]); me.v.set(0, 0, 0); me.yaw = STAND.yaw; me.pitch = 0; settle(); leap.way = null; leap.floor = leap.peak = me.p.y; };
+const range = new Range(world, { stand: line, cone: strays, gun: () => ({ name: 'Minigun', dmg: BULLET, head: 1, pellets: 1, range: Infinity, rpm: 60 / GUN.every }) });
 
 /* ---------- The panel of the test map ---------- */
 const marks: ReturnType<typeof hitboxes>[] = [];
@@ -1177,6 +1177,7 @@ start();
   // On from where the last one stood, if the robot has room there
   const spot = takeSpot(), at = spot && dropSpot({ x: spot.p[0], y: spot.p[1], z: spot.p[2] }, spot.yaw, TALL, 0);
   if (at) { me.p.set(at.x, at.y, at.z); me.yaw = spot!.yaw; me.pitch = spot!.pitch; settle(); leap.floor = leap.peak = at.y; } else if (q.has('range')) line();
+  if (q.has('dark')) range.dark(true);
 }
 r.setAnimationLoop((t) => {
   const dt = clamp((t - last) / 1000, 0.001, 0.05);

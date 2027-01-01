@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BOARD, BOARDS, STAND, across, group, harm, landing, points, solidsOf } from '../dev/targets.js';
+import { BOARD, BOARDS, STAND, across, group, harm, landing, points, sidesOf, solidsOf } from '../dev/targets.js';
 import { WEAPONS } from '../shared/config.js';
-import { BOXES, overlaps, rayShot, useMap } from '../shared/map.js';
+import { BOXES, overlaps, rayShot, raySolid, useMap } from '../shared/map.js';
 
 const EYE = [STAND.at[0], STAND.at[1] + 1.6, STAND.at[2]];
 const aim = (x, y, z) => { const d = [x - EYE[0], y - EYE[1], z - EYE[2]], l = Math.hypot(...d); return d.map((v) => v / l); };
@@ -19,6 +19,17 @@ test('nine boards, each further away, none hidden from the line', () => {
       const k = BOARD.r * 0.98, d = aim(b.x, b.y + w * k, b.z + u * k);
       assert.equal(landing(EYE, d, rayShot(EYE, d))?.n, b.n, `board ${b.n} from the line`);
     }
+  }
+});
+
+test('the dark room closes the lane in and leaves the line and the boards alone', () => {
+  const sides = sidesOf(), [x, y, z] = STAND.at, apart = (a, b) => a.max.some((v, k) => v <= b.min[k]) || a.min.some((v, k) => v >= b.max[k]);
+  const me = { min: [x - 0.6, y, z - 0.6], max: [x + 0.6, y + 2.6, z + 0.6] };
+  for (const s of sides) for (const b of [me, ...BOARDS.flatMap(solidsOf)]) assert.ok(apart(s, b));
+  // Whichever way one looks but down, there is a wall
+  for (let i = 0; i < 400; i++) {
+    const a = i * 2.4, up = (i % 20) / 20, d = [Math.cos(a) * Math.sqrt(1 - up * up), up, Math.sin(a) * Math.sqrt(1 - up * up)];
+    assert.ok(sides.some((s) => raySolid(EYE, d, s) < 70));
   }
 });
 

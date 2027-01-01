@@ -4,6 +4,7 @@ import { AGENTS } from '../shared/config.js';
 import { JOINTS, MOTIONS, NUMBERS, STEPS, useHits, useVaults } from '../shared/hit.js';
 import { RANGE, sound } from './hitrange.js';
 import { local } from './local.mjs';
+import { NEWCOMERS } from './newcomers.js';
 
 const FILE = new URL('../shared/hitbox.json', import.meta.url), STANCES = MOTIONS;
 const isObj = (a) => !!a && typeof a === 'object' && !Array.isArray(a);
@@ -25,10 +26,19 @@ export function zones(next) {
   return all && { all, own };
 }
 
+const TRIALS = new URL('./hit-trials.json', import.meta.url);
+const keepTrials = (next) => fs.writeFileSync(TRIALS, JSON.stringify(next).replace(/\],\[/g, '],\n[').replace(/\},"/g, '},\n"') + '\n');
+/** Agents on trial are not in the files of the game. */
+function keep({ all, own }) {
+  const mine = Object.entries(own), on = ([id]) => Object.hasOwn(NEWCOMERS, id), trials = JSON.parse(fs.readFileSync(TRIALS, 'utf8')), hits = Object.fromEntries(mine.filter(on));
+  fs.writeFileSync(FILE, written({ all, own: Object.fromEntries(mine.filter((e) => !on(e))) }));
+  if (JSON.stringify(hits) !== JSON.stringify(trials.hits)) keepTrials({ ...trials, hits });
+}
+
 export const saveHit = local(400000, (m) => {
   const next = zones(m);
   if (!next) return 'Số không hợp lệ';
-  fs.writeFileSync(FILE, written(next));
+  keep(next);
   // The game server runs in this same process and decides the hits, so it follows without a restart.
   useHits(next);
 });
@@ -36,22 +46,26 @@ export const saveHit = local(400000, (m) => {
 const PATHS = new URL('../shared/hitvault.json', import.meta.url);
 /** Every pose that has zones measured for it. */
 const SHOT = [...MOTIONS, 'vaultLow', 'vaultHigh'];
+const frames = (l, most = 30) => Array.isArray(l) && l.length > 1 && l.length < most && l.every((f) => Array.isArray(f) && f.length === NUMBERS.length && sound(Object.fromEntries(NUMBERS.map((k, i) => [k, f[i]]))));
+// Whole centimetres for every joint, at moments spread evenly over two steps.
+const steps = (l) => Array.isArray(l) && l.length > 3 && l.length < 30 && l.every((f) => Array.isArray(f) && f.length === JOINTS.length * 3 && f.every((v) => Number.isInteger(v) && Math.abs(v) < 150));
+/** own: motions only this agent has. */
+const path = (a, own = []) => isObj(a) && Object.keys(a).length === 7 + own.length && isObj(a.from) && Object.keys(a.from).length === SHOT.length && SHOT.every((m) => typeof a.from[m] === 'string' && a.from[m].length < 12)
+  && Array.isArray(a.pace) && a.pace.length === 2 && a.pace.every((v) => v > 0.2 && v < 4) && [a.low, a.high, a.kill].every((l) => frames(l)) && own.every((m) => frames(a[m], 60))
+  && Array.isArray(a.gait) && a.gait.length === 4 && a.gait.every((v) => v >= 0 && v <= 1) && isObj(a.steps) && Object.keys(a.steps).length === STEPS.length && STEPS.every((k) => steps(a.steps[k]));
 /** True for the zones of every agent through the motions with a start and an end, as dev/fit.ts measures them. */
-export const pathZones = (next) => {
-  const frames = (l) => Array.isArray(l) && l.length > 1 && l.length < 30 && l.every((f) => Array.isArray(f) && f.length === NUMBERS.length && sound(Object.fromEntries(NUMBERS.map((k, i) => [k, f[i]]))));
-  // Whole centimetres for every joint, at moments spread evenly over two steps.
-  const steps = (l) => Array.isArray(l) && l.length > 3 && l.length < 30 && l.every((f) => Array.isArray(f) && f.length === JOINTS.length * 3 && f.every((v) => Number.isInteger(v) && Math.abs(v) < 150));
-  return isObj(next) && Object.keys(next).length === Object.keys(AGENTS).length && Object.keys(AGENTS).every((id) => {
-    const a = next[id];
-    return isObj(a) && Object.keys(a).length === 7 && isObj(a.from) && Object.keys(a.from).length === SHOT.length && SHOT.every((m) => typeof a.from[m] === 'string' && a.from[m].length < 12)
-      && Array.isArray(a.pace) && a.pace.length === 2 && a.pace.every((v) => v > 0.2 && v < 4) && [a.low, a.high, a.kill].every(frames)
-      && Array.isArray(a.gait) && a.gait.length === 4 && a.gait.every((v) => v >= 0 && v <= 1) && isObj(a.steps) && Object.keys(a.steps).length === STEPS.length && STEPS.every((k) => steps(a.steps[k]));
-  });
+export const pathZones = (next) => isObj(next) && Object.keys(next).length === Object.keys(AGENTS).length && Object.keys(AGENTS).every((id) => path(next[id]));
+/** The same for those on trial: { hits, paths }, each by agent. */
+export const trialZones = (next) => {
+  const ids = Object.keys(NEWCOMERS);
+  return isObj(next) && isObj(next.hits) && isObj(next.paths) && [next.hits, next.paths].every((l) => Object.keys(l).length === ids.length) && ids.every((id) => isObj(next.hits[id]) && STANCES.every((s) => sound(next.hits[id][s])) && path(next.paths[id], NEWCOMERS[id].own));
 };
+/** Only the page that measured them reloads; the server needs to be started again to go by them. */
+export const saveTrials = local(2000000, (m) => { if (!trialZones(m)) return 'Số không hợp lệ'; keepTrials(m); }, false);
 export const saveFit = local(2000000, (m) => {
   const hits = isObj(m) && zones(m.hits);
   if (!hits || !pathZones(m.paths)) return 'Số không hợp lệ';
-  fs.writeFileSync(FILE, written(hits));
+  keep(hits);
   // One line for each moment.
   fs.writeFileSync(PATHS, JSON.stringify(m.paths).replace(/\],\[/g, '],\n[').replace(/\},"/g, '},\n"') + '\n');
   useHits(hits);

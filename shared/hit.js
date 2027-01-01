@@ -146,9 +146,9 @@ function shape(n) {
  * The zones of an agent at one moment. All of it but f may be left out.
  * f: flags. motion: from `follow`, or the name of one for somebody who does nothing else. pitch: how far they look up.
  * steps: where in their steps they are; motion.steps if left out.
- * over: in a motion with a start and an end: from `crossing`, or kill for finishing somebody off.
+ * over: in a motion with a start and an end: from `crossing`, or kill for finishing somebody off, or as: the name of one that an agent on trial has in VAULTS. That one looks where it wants.
  * @param {string} agent
- * @param {{ f: number, motion?: ReturnType<typeof still> | string, pitch?: number, steps?: number, over?: { k: number, rest: number, high?: number, kill?: boolean } | null }} s
+ * @param {{ f: number, motion?: ReturnType<typeof still> | string, pitch?: number, steps?: number, over?: { k: number, rest: number, high?: number, kill?: boolean, as?: string } | null }} s
  */
 export function bodyOf(agent, { f, motion, pitch, steps, over }) {
   const n = new Array(NUMBERS.length).fill(0), add = (list, k) => { for (let i = 0; i < n.length; i++) n[i] += list[i] * k; };
@@ -162,9 +162,10 @@ export function bodyOf(agent, { f, motion, pitch, steps, over }) {
   }
   if (rest < 1) {
     const moment = (list, k) => { const u = over.k * (list.length - 1), i = Math.min(list.length - 2, Math.floor(u)); add(list[i], k * (1 - u + i)); add(list[i + 1], k * (u - i)); }, sets = VAULTS[agent];
-    if (over.kill) moment(sets.kill, 1 - rest); else { moment(sets.low, (1 - rest) * (1 - over.high)); moment(sets.high, (1 - rest) * over.high); }
+    if (over.kill || over.as) moment(sets[over.as ?? 'kill'], 1 - rest); else { moment(sets.low, (1 - rest) * (1 - over.high)); moment(sets.high, (1 - rest) * over.high); }
   }
-  if (pitch) lean(n, pitch);
+  const look = (pitch ?? 0) * (over?.as ? rest : 1);
+  if (look) lean(n, look);
   return shape(n);
 }
 

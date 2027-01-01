@@ -253,6 +253,8 @@ class Gun:
         self.cage = None  # how far the bake looks outward, when large round parts need more than coarse gives
         self.relief = None  # a normal map the shapes already have, on their uv layer 'UVMap'
         self.ink = None  # a grey picture on the same uv layer: how dark its grooves and holes are
+        self.black = None  # the paint for places where that picture is full white: dark areas, not grooves
+        self.clean = False  # takes out single odd texels, which the bake leaves along the edges between flat triangles
         self.coarse = 1  # how many times larger than a weapon it is: the margins of the bake grow with it
 
     def part(self, name, shape, mat, cut=(), bevel=.0014, group='body', angle=32, uvk=1.0, wear=1.0, lo_bevel=True):
@@ -573,6 +575,9 @@ def shade(g, maps, size, mats):
             for axis, way in ((0, 1), (0, -1), (1, 1), (1, -1)):
                 near, empty = np.roll(v, way, axis), v[..., :3].max(2) <= 0
                 v[empty] = near[empty]
+        if g.clean:
+            near = np.stack([np.roll(v[..., :3], (dy, dx), (0, 1)) for dy in (-1, 0, 1) for dx in (-1, 0, 1)])
+            v[..., :3] = np.median(near, 0)
         small[k] = v
     half = lambda k, c: small[k][iy // 2, ix // 2, c]
     edge, cav, ao = 1 - half('mask', 0), 1 - half('mask', 1), half('ao', 0)
@@ -592,6 +597,9 @@ def shade(g, maps, size, mats):
         deep = mask
         for _ in range(5): deep = deep & np.roll(deep, 1, 0) & np.roll(deep, -1, 0) & np.roll(deep, 1, 1) & np.roll(deep, -1, 1)
         dirt = np.clip(maps['ink'][iy, ix, 0], 0, 1) * deep[iy, ix]
+        if g.black:
+            full = maps['ink'][iy, ix, 0] > .85
+            mid[full], dirt[full] = order.index(g.black), 0
     ink = {}
     for m in g.marks:
         k = m[0]

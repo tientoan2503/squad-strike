@@ -2,8 +2,8 @@
 import bpy, os, sys, time
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import agentkit as K, agentbake, agentlooks
-from agentseven import so7   # on trial, see there
-ALL = dict(agentlooks.ALL, so7=(so7, 'male'))
+from agentseven import so7, so10   # on trial, see there
+ALL = dict(agentlooks.ALL, so7=(so7, 'male'), so10=(so10, 'male'))
 src, out, *ids = sys.argv[sys.argv.index('--') + 1:]
 for id in ids:
     t = time.time()
