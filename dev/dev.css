@@ -20,16 +20,41 @@ header > :last-child { margin-left: auto; }
 header select { width: 160px; }
 header .row { gap: 4px; }
 
-#pick, .side { display: flex; flex-direction: column; min-height: 0; }
-#pick { grid-area: pick; border-right: 1px solid #34454e; }
+/* Who is on show, and the panel of portraits to choose from. */
+#agents { display: flex; gap: 4px; }
+.who { display: flex; align-items: center; gap: 8px; width: 190px; padding: 3px 9px 3px 4px; text-align: left; }
+.who > :nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.face { display: grid; place-items: center; overflow: hidden; background: #18242b; border-radius: 3px; color: #b3bfc1; }
+.face img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.who .face { width: 26px; height: 26px; }
+.who .face img { object-position: 50% 20%; }
+#cast { position: fixed; inset: auto; margin: 0; width: min(664px, calc(100vw - 16px)); max-height: calc(100vh - 80px); overflow-y: auto; padding: 14px; color: inherit; background: #1c2a31; border: 1px solid #43565f; border-radius: 6px; box-shadow: 0 10px 30px #0008; }
+#cast > :is(.groups, p) { margin-top: 14px; }
+/* Small groups share a line; one that grows takes a line of its own. */
+.groups { display: flex; flex-wrap: wrap; gap: 16px 24px; }
+.cards { display: flex; flex-wrap: wrap; gap: 8px; }
+.cards button { position: relative; width: 91px; display: grid; gap: 5px; padding: 5px; font-size: 13px; line-height: 1.25; text-align: center; }
+.cards .face { width: 100%; aspect-ratio: 1; font-size: 30px; }
+/* Changes that are not saved yet. */
+.cards .unsaved::after, #agents:has(.unsaved) .who::after { content: ""; width: 9px; height: 9px; flex: none; border-radius: 50%; background: #ff8a70; }
+.cards .unsaved::after { position: absolute; right: 9px; top: 9px; }
+
+#pick, #guest, .side { display: flex; flex-direction: column; min-height: 0; }
+#pick, #guest { grid-area: pick; border-right: 1px solid #34454e; }
 .side { grid-area: edit; border-left: 1px solid #34454e; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 14px; }
 .foot { padding: 12px 14px; border-top: 1px solid #34454e; }
 #kinds { padding: 14px 14px 0; }
 .field { justify-content: space-between; margin-bottom: 16px; }
 .field select { width: 118px; }
+/* Somebody who can only be looked at. */
+body:not(.guest) #guest, body.guest :is(#pick, .side, #gun, #try, #line, #small, #swap, label:has(> #pitch), #looks, #shows label:not([data-id=grid], [data-id=spin], [data-id=hit])) { display: none; }
+body.guest:not(.zoned) #shows [data-id=hit] { display: none; }
+#guestFacts p { margin: 0 0 8px; font-size: 13px; color: #b3bfc1; }
+#guestFacts b { display: block; color: #fff; }
+#guestLine { margin: 6px 0 0; }
 /* Nothing to change here, so the picture gets the room of the sliders. */
-body.viewing { grid-template-columns: 224px minmax(0, 1fr) 0; }
+body:is(.viewing, .guest) { grid-template-columns: 224px minmax(0, 1fr) 0; }
 body.viewing .side, body.hitting #edit, body.finishing #edit, body:not(.finishing) #finish, body:not(.hitting) #hits, body.third #edit, body:not(.third) #seats, body:not(.third) #dot, body.third #show { display: none; }
 #seatSave { width: 100%; }
 body.hitting :is(#swap, #small), body.finishing :is(#swap, #small, label:has(> #pitch)) { display: none; }
@@ -100,7 +125,7 @@ body.fp .out, body:not(.fp) .in, body:not(.vaulting) .over { display: none !impo
 
 @media (max-width: 880px) {
   body { height: auto; grid: "top top" auto "view view" 60vh "pick edit" auto / 1fr 1fr; }
-  body.viewing { grid-template: "top top" auto "view view" 60vh "pick pick" auto / 1fr 1fr; }
+  body:is(.viewing, .guest) { grid-template: "top top" auto "view view" 60vh "pick pick" auto / 1fr 1fr; }
   #pick { border: 0; }
   .scroll { overflow: visible; }
 }
@@ -127,3 +152,8 @@ body.drop main { outline: 3px dashed #f0b429; outline-offset: -8px; }
 
 .twin { width: 100%; margin-top: 10px; }
 .gap { margin-top: 16px; }
+dialog { max-width: 420px; padding: 18px; color: inherit; background: #1c2a31; border: 1px solid #43565f; border-radius: 6px; }
+dialog::backdrop { background: #0009; }
+dialog h2 { margin: 0 0 8px; font-size: 16px; color: #fff; }
+dialog .two { margin-top: 14px; }
+dialog .two button[value=stop] { grid-column: 1 / -1; }

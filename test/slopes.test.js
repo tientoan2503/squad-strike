@@ -1,3 +1,4 @@
+import { MOVE, PLAYER } from '../shared/config.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MAPS } from '../shared/maps.js';
@@ -94,4 +95,12 @@ test('running over raised ground counts as standing on it, also in the long step
     }
     assert.ok(tried > 1, `${map.id}: nothing to run on`);
   }
+});
+
+test('whoever stands still stays on the ground however short a frame is', () => {
+  useMap('yard');
+  const p = { x: -3.5, y: 2.5, z: 13 }, v = { x: 0, y: 0, z: 0 }, step = (dt) => { v.y -= MOVE.grav * dt; return moveBody(p, v, dt, PLAYER.h); };
+  for (let i = 0; i < 60; i++) step(1 / 60);
+  const y = p.y;
+  for (const dt of [0.006, 0.001, 0.006, 0.0005, 0.0001, 0.002, 0.016]) { assert.equal(step(dt), true, `${dt * 1000} ms`); assert.ok(Math.abs(p.y - y) < 1e-6); }
 });

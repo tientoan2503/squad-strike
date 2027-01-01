@@ -7,8 +7,10 @@ import { knife } from '../weapons/knife';
 import { LINE, SIDE, bend, gripOf, holdArm, reach } from './arms';
 import { Act, type Role } from './execute';
 import { fallPose, planFall, type Fall, type Hit } from './fall';
+import { follow, type bodyOf } from '../../shared/hit.js';
+import { crossing } from '../../shared/mantle.js';
 import { finished, overOf, palm, planted, share, vaultFoot, vaultRoll, vaultStance, type Over, type Way } from './vault';
-import { APART, cadence, shuffle, sidestep, step as tread, type Foot } from './gait';
+import { APART, pacing, sidestep, step as tread, type Foot } from './gait';
 import { kitOf, whenKit, type Kit } from './kit';
 import { Light, own, relight, type Probe } from './light';
 import { Mood, bodyMaterial, liningMaterial, outlineMaterial } from './materials';
@@ -73,7 +75,9 @@ export const posesOf = (id: string): Stances => ({ ...POSES.all, ...OWN[id] });
 
 const SIZE = 1.08;
 
-export interface Pose { vx: number; vz: number; pitch: number; flags: number }
+type Going = Parameters<typeof bodyOf>[1]['over'];
+/** steps: where in their steps they are, for somebody whose steps are counted elsewhere. */
+export interface Pose { vx: number; vz: number; pitch: number; flags: number; steps?: number }
 
 export class Soldier {
   root = new THREE.Group();
@@ -352,6 +356,9 @@ export class Soldier {
   }
   /** On the way over something, for how many seconds. */
   private over: { way: Way; t: number; set: Over } | null = null;
+  /** How far into each way to stand or move the body is, and where in a motion with a start and an end: for the hit zones. */
+  get motion() { return { ...this.c, steps: this.phase }; }
+  get crossing(): Going { return this.act?.crossing ?? (this.over && crossing(this.over.way, this.over.t)); }
   /** Goes over something low. The root has to be moved along the same way. */
   vault(way: Way) { this.over = { way, t: 0, set: overOf(posesOf(this.agent), way) }; }
   /** Where in its steps the figure is, in radians: 0 is the right leg farthest ahead, a quarter turn its middle on the ground. What shakes with the steps follows this. */
@@ -365,7 +372,7 @@ export class Soldier {
 
   /** vx, vz: velocity in the soldier's own frame, vz forward and vx to the soldier's left. */
   update(dt: number, s: Pose) {
-    const c = this.c, k = (r: number) => 1 - Math.exp(-r * dt), f = s.flags, down = this.dead >= 0, to = (n: 'crouch' | 'slide' | 'ads' | 'sprint' | 'air', bit: number, r: number) => { c[n] += ((f & bit ? 1 : 0) - c[n]) * k(r); };
+    const c = this.c, k = (r: number) => 1 - Math.exp(-r * dt), f = s.flags, down = this.dead >= 0;
     if (down) this.dead += dt;
     if (this.still && this.fall && this.dead >= this.fall.length) return;
     if (this.act?.over) this.act = null;
@@ -373,12 +380,10 @@ export class Soldier {
     if (act && !down) act.step(dt);
     if (this.knife) this.knife.visible = !!act?.armed;
     if (!down) { this.time += dt; this.pitch = s.pitch * (act?.usual ?? 1); }
-    const speed = Math.hypot(s.vx, s.vz);
     // The dead keep the stance they were hit in.
     if (!down) {
-      to('crouch', F.CROUCH, 12); to('slide', F.SLIDE, 12); to('ads', F.ADS, 12); to('sprint', F.SPRINT, 9); to('air', F.AIR, 12);
-      c.speed += (speed - c.speed) * k(12);
-      if (speed > 0.3) { c.dx += (s.vx / speed - c.dx) * k(10); c.dz += (s.vz / speed - c.dz) * k(10); }
+      // The hit zones go by the same rule.
+      follow(c, dt, f, s.vx, s.vz);
     }
     this.kick = Math.max(0, this.kick - dt * 9);
     const sd = this.side;
@@ -386,7 +391,7 @@ export class Soldier {
     if (!down) sd.step(dt, !!(f & F.LEFT), this.reload.d > 0 || this.swap < 1);
     // Every number that points sideways is meant for the right shoulder and is multiplied by this.
     const h = sd.k, flip = sd.flip, arc = sd.arc;
-    this.phase += dt * this.pace * (c.speed > 0.2 && !down ? 1 : 0);
+    if (s.steps !== undefined && !down) this.phase = s.steps; else this.phase += dt * this.pace * (c.speed > 0.2 && !down ? 1 : 0);
 
     /* Effects: armour is a faint shell, power a warm rim, slow a cold tint. */
     const u = this.mood.u, armor = f & F.ARMOR, power = f & F.POWER;
@@ -433,14 +438,9 @@ export class Soldier {
     // From the world to the frame of the body, which faces +z.
     const inside = (x: number, y: number, z: number, out: THREE.Vector3) => { const a = this.root.rotation.y, s = Math.sin(a), c = Math.cos(a); return out.set(-x * c + z * s, y, -x * s - z * c); };
     for (const n of STEPS) step[n] = mix(mix(mix(mix(walk(n), aimWalk[n], c.ads), dash[n], sprint), mix(sneak[n], sneakAds[n], c.ads), c.crouch), 1, Math.max(c.air, c.slide));
-    // A real run, with both feet off the ground between steps. Below a jog there is none.
-    const real = (walk('gait') * (1 - sprint) + dash.gait * sprint) * (1 - c.ads) * (1 - c.crouch) * (1 - c.air) * (1 - c.slide) * ease(c.speed, 1.5, 3.2) * (act ? 0 : 1);
-    c.gait += (real - c.gait) * k(8);
-    const gait = act ? 0 : c.gait;
-    // Straight to the side it is no run at all: the hips stay to the front and the feet shuffle.
-    if (!down && speed > 0.3) c.strafe += (ease(Math.abs(s.vx) / speed, 0.8, 0.96) - c.strafe) * k(10);
-    const strafe = act ? 0 : c.strafe * (1 - c.air) * (1 - c.slide);
-    if (!down) this.pace = mix(cadence(c.speed, gait, aft), shuffle(c.speed), strafe);
+    const pace = pacing(c, dt, [run.gait, back.gait, side.gait, dash.gait], down ? 0 : s.vx, down ? 0 : s.vz, !!act);
+    if (!down) this.pace = pace;
+    const gait = act ? 0 : c.gait, strafe = act ? 0 : c.strafe * (1 - c.air) * (1 - c.slide);
     // Seen from the eyes the chest stays square and upright, or the empty sleeve would come forward and the legs disappear behind.
     if (this.self) { st.twist = 0; st.lean = Math.min(0, st.lean); }
     const arm = this.arm;
@@ -487,7 +487,7 @@ export class Soldier {
     if (rl.busy) head.rotation.set(head.rotation.x + rl.busy * 0.28, head.rotation.y + rl.busy * 0.1 * h, head.rotation.z, 'YXZ');
     const off = T2.set(
       (-st.gunSide + (pistol ? 0.05 : 0)) * h,
-      -st.gunDrop + (pistol ? -0.05 : 0.015) * rl.busy + rl.hit * 0.018 - 0.07 * arc,
+      -st.gunDrop + (pistol ? -0.05 : 0.015) * rl.busy - rl.low + rl.hit * 0.018 - 0.07 * arc,
       st.gunOut + (pistol ? 0.16 : 0) - this.kick * 0.045 - (pistol ? 0.1 : 0.02) * rl.busy - rl.back * 0.012 + rl.shut * 0.012 + 0.09 * arc,
     );
     // The arms give, so the gun rocks with the shoulders and rides out part of the bounce.

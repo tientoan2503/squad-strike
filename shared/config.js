@@ -4,17 +4,20 @@ export const TICK_MS = 50;
 export const RESPAWN_MS = 8000;
 /** Changing sides in a match: how long since the last hit, and until one may change again. */
 export const TURN = { calm: 5000, again: 15000 };
-export const MATCH_MS = 10 * 60 * 1000;
-export const END_MS = 14000;
 export const PICK_MS = 45000;
-export const LIMITS = { tdm: 40, squad: 50, ffa: 20 };
+/** What ends a match, as the host of a room may set it: kills, and minutes. Whichever comes first. */
+export const KILLS = [5, 10, 15, 20, 30, 40, 50, 60, 80, 100], MINUTES = [3, 5, 10, 15, 20, 30], MATCH_MIN = 10;
+/** Kills each mode starts out with. */
+export const LIMITS = { tdm: 40, squad: 50, ffa: 20, guns: 40 };
+/** Whether a mode is fought with guns alone: no skills, no traits, no orbs and no grenades. */
+export const gunsOnly = (mode) => mode === 'guns';
 export const MAX_PLAYERS = 12;
 /** Players per team when everyone takes a different role. */
 export const SQUAD = 5;
 
 export const PLAYER = { h: 1.75, hCrouch: 1.25, eye: 1.6, eyeCrouch: 1.1, r: 0.32 };
 /** Share of a bullet's damage each part of the body takes. The head uses the multiplier of the weapon instead. */
-export const PARTS = { head: 0, chest: 1, belly: 0.9, arm: 0.8, leg: 0.7 };
+export const PARTS = { head: 0, neck: 1, chest: 1, belly: 0.9, upper: 0.8, fore: 0.8, thigh: 0.7, shin: 0.7, foot: 0.7 };
 export const partDamage = (w, part) => w.dmg * (part === 'head' ? w.head : PARTS[part]);
 export const REGEN = { delay: 5000, rate: 18, fastDelay: 2500, fastRate: 36 };
 
@@ -264,7 +267,7 @@ export const AGENTS = {
     name: 'Falcon', role: 'scout', line: 'Đánh từ trên cao, và luôn mang theo cả bầu trời.',
     combo: { name: 'Bá chủ bầu trời', steps: ['hawk', 'strike', 'jet'], desc: 'Thần ưng tìm ra ai, Ưng kích đuổi theo người đó. Bắn kẻ bị hất tung đau hơn 25%, hạ địch lúc đang bay thì có lại Tung cánh.' }, hard: 2,
     hp: 145, speed: 4.9, weapons: ['dmr', 'revolver'], color: 0x3a80d0, skills: kit('strike', 'jet', 'hawk', 'feather'),
-    passive: { id: 'steady', name: 'Cưỡi gió', desc: 'Bắn chính xác trên không, giữ Space để lượn xuống.' },
+    passive: { id: 'steady', name: 'Cưỡi gió', desc: 'Bắn chính xác trên không, giữ Space để lượn xuống, rơi không mất máu.' },
   },
   voithep: {
     name: 'Mammoth', role: 'guard', line: 'Nặng gần hai tạ tính cả giáp. Chỗ anh ta đứng là chiến tuyến.',
@@ -310,8 +313,12 @@ export const nadeCount = (agent) => (AGENTS[agent].passive.id === 'bandolier' ? 
 export const F = { MOVING: 1, CROUCH: 2, ADS: 4, CLOAK: 8, AIR: 16, SPRINT: 32, SLIDE: 64, SLOW: 128, BLIND: 256, POWER: 512, ARMOR: 1024, BURN: 2048, FRAIL: 4096, WARD: 8192, CHARGED: 16384, COLD: 32768, REEL: 65536, CONJURED: 131072, BOUND: 262144, AWAY: 524288, /** Gun at the left shoulder. Like the first seven, set by the player. */ LEFT: 1048576, /** Dazed or held fast, so that they can be finished off from any side. */ STUN: 2097152, /** On the way over something low. Set by the player. */ VAULT: 4194304 };
 
 export const MOVE = { sprint: 1.38, crouch: 0.5, aimed: 0.6, slide: 9.2, slideTime: 0.65, jump: 7, grav: 20, slow: 0.5, glide: 2.4 };
-/** Going over low, thin things. min, max: how high they are above the feet; reach: from how far away; deep: how thick at most; drop: how much lower the ground behind may be; square: how head-on, 1 is straight; speed: across the top. */
-export const MANTLE = { min: 0.47, max: 1.5, reach: 0.7, deep: 1.45, drop: 1.2, square: 0.6, speed: 6 };
+/** Going over low things. min, max: how high they are above the feet; reach: from how far away; deep: up to how thick they are crossed at once, on thicker ones people end up on top; square: how head-on, 1 is straight; speed: across the top. */
+export const MANTLE = { min: 0.47, max: 1.5, reach: 0.7, deep: 1.45, square: 0.6, speed: 6 };
+
+/** What a fall does: nothing up to `safe` metres, then so much for every further metre. */
+export const FALL = { safe: 3, per: 12 };
+export const fallHurt = (drop, times = 1) => Math.round(Math.max(0, drop - FALL.safe) * FALL.per * times);
 
 /** Damage multiplier by distance: full inside `range`, down to 50% at twice the range. */
 export function falloff(w, dist) {

@@ -1,11 +1,14 @@
 // Skins: recolour an agent or give it another picture, keep the result under a name, and choose which one the game shows. /dev/skins.html
 import * as THREE from 'three';
 import { colorsOf, kitOf, loadAgents } from '../src/characters/kit';
+import { armsPicture } from '../src/characters/sleeves';
 import { AGENTS, F } from '../src/core/defs';
 import { url } from '../src/core/files';
 import { loadGuns } from '../src/weapons/guns';
 import BOOK from '../src/skins.json';
 import { Soldier } from '../src/characters/soldier';
+import { picker } from './picker';
+import { PLAYERS } from './roster';
 import { PLAIN, Recolor, type Swap } from './recolor';
 import { viewer } from './viewer';
 
@@ -93,7 +96,7 @@ function list() {
     return b;
   }));
   for (const b of $('agents').querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.id === agent));
-  $<HTMLAnchorElement>('try').href = `/?try=${agent}`;
+  $<HTMLAnchorElement>('try').href = `/?try=${agent}&map=yard`;
   history.replaceState(null, '', `?agent=${agent}&skin=${skin}`);
 }
 function rows() {
@@ -205,7 +208,20 @@ async function send(m: object, reloads = true) {
 async function picture() {
   field('plain').checked = false;
   pen.putImageData(base!.paint(swaps, grade), 0, 0);
-  const b = await new Promise<Blob | null>((f) => sheet.toBlob(f, 'image/webp', 0.92));
+  return packed(sheet);
+}
+/** The arms of first person, with the same changes of colour as the body. */
+async function arms() {
+  let reply = await fetch(url(armsPicture(agent, skin)), { cache: 'no-cache' }), image = reply.ok ? await createImageBitmap(await reply.blob()).catch(() => null) : null;
+  // A skin made before arms had pictures starts from the agent's own.
+  if (!image) { reply = await fetch(url(armsPicture(agent, '')), { cache: 'no-cache' }); image = await createImageBitmap(await reply.blob()); }
+  const c = document.createElement('canvas');
+  c.width = c.height = SIZE;
+  c.getContext('2d')!.putImageData(new Recolor(dataOf(image)).paint(swaps, grade), 0, 0);
+  return packed(c);
+}
+async function packed(c: HTMLCanvasElement) {
+  const b = await new Promise<Blob | null>((f) => c.toBlob(f, 'image/webp', 0.92));
   if (b?.type !== 'image/webp') throw new Error('Trình duyệt này không lưu được WebP. Dùng Chrome hoặc Edge.');
   const s = await new Promise<string>((f) => { const x = new FileReader(); x.onload = () => f(x.result as string); x.readAsDataURL(b); });
   return s.slice(s.indexOf(',') + 1);
@@ -214,11 +230,11 @@ async function picture() {
 btn('add').onclick = () => go(async () => {
   const name = field('name').value.trim();
   sessionStorage.setItem('dev.skin', JSON.stringify([agent, name]));
-  await send({ do: 'save', name, image: await picture() });
+  await send({ do: 'save', name, image: await picture(), arm: await arms() });
 });
 btn('over').onclick = () => go(async () => {
   if (!confirm(`Ghi đè skin ${nameOf(skin)}?`)) return;
-  await send({ do: 'save', id: skin, image: await picture() }, false);
+  await send({ do: 'save', id: skin, image: await picture(), arm: await arms() }, false);
   await open(skin);
   tell('Đã ghi đè.');
 });
@@ -227,15 +243,10 @@ btn('drop').onclick = () => { if (confirm(`Xoá skin ${nameOf(skin)}? Không l�
 
 /* ---------- Figure ---------- */
 
-for (const [id, a] of Object.entries(AGENTS)) {
-  const b = document.createElement('button');
-  b.textContent = a.name;
-  b.dataset.id = id;
-  b.onclick = () => { if (id !== agent && leave()) go(() => choose(id, book.use[id] ?? '')); };
-  $('agents').append(b);
-}
+const people = picker($('agents'), PLAYERS, (id) => { if (leave()) go(() => choose(id, book.use[id] ?? '')); });
 async function choose(id: string, s: string) {
   agent = id;
+  people.show(id);
   // Until the new agent is there, nothing of the old one may be changed or saved under the new name.
   base = original = null;
   skin = '';

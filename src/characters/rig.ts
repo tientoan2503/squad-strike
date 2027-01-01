@@ -27,7 +27,7 @@ export class Rig {
   joints: Joints;
   /** How much a long coat hangs by its own weight, 0 to 1. At 0 it goes wherever the thighs go. */
   drape = 0;
-  constructor(kit: Kit, root: THREE.Object3D) {
+  constructor(kit: Pick<Kit, 'bones' | 'joints'>, root: THREE.Object3D) {
     const j = (this.joints = kit.joints), q = new THREE.Quaternion(), dist = (a: V3, b: V3) => vec(a).distanceTo(vec(b));
     const at = (n: string, p: V3, r = q.identity()) => { this.rest[n] = { p: vec(p), back: r.clone().invert() }; };
     const limb = (n: string, a: V3, b: V3, z: THREE.Vector3) => at(n, a, basis(vec(b).sub(vec(a)), z, q));

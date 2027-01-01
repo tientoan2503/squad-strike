@@ -26,6 +26,9 @@ Gói miễn phí cho Durable Object 100.000 request mỗi ngày. Cứ 20 tin ng�
 - **Đấu đội:** ai thích nhân vật nào thì chọn, đội hạ đủ 40 địch trước thì thắng.
 - **Chọn vai 5v5:** mỗi đội 5 người, mỗi người giữ một vai khác nhau. Ghế trống do bot ngồi. Thắng khi đủ 50.
 - **Hỗn chiến:** một mình chống tất cả.
+- **Đấu súng:** đấu đội chỉ bằng súng, không kỹ năng, chiêu cuối, nội tại, ngọc hay lựu đạn. Đội hạ đủ 40 địch trước thì thắng.
+
+Trong phòng chờ, chủ phòng chỉnh được trận kết thúc khi nào: đủ 5 đến 100 mạng, hoặc hết 3 đến 30 phút, tuỳ cái nào tới trước. Các con số ở trên là mức ban đầu, thời gian ban đầu là 10 phút. Hết trận, mỗi người xem kết quả bao lâu tuỳ ý rồi bấm **Về phòng chờ**; chủ phòng bắt đầu trận mới thì ai còn xem cũng vào theo.
 
 ## Thung Lũng Rồng
 
@@ -65,6 +68,8 @@ Phím kỹ năng xếp như Valorant. Đổi phím trong menu tạm dừng (Esc)
 
 Trong phòng, game chặn các phím tắt của trình duyệt như Ctrl + R (tải lại), Ctrl + S. Riêng Ctrl + W (đóng tab), Ctrl + T, Ctrl + N thì trình duyệt chỉ nhường khi chơi toàn màn hình trên Chrome hoặc Edge: tick **Tự vào toàn màn hình khi chơi** ở màn hình tạm dừng, hoặc dùng Z để ngồi.
 
+Rơi cao thì mất máu: tới 3 m không sao, sau đó mỗi mét mất 12 (rơi 5 m mất 24, 8 m mất 60). Falcon không bị, và đang được Phi trảo kéo hay đang lướt Ám bộ thì cú rơi tính lại từ đầu. Số ở `FALL` trong `shared/config.js`, luật ở `server/fall.js`.
+
 Bắn theo tâm ngắm giữa màn hình: đứng yên thì viên đầu đi đúng tâm, di chuyển hoặc nhảy thì đạn tản rộng, ngồi hoặc ngắm thì súng ít giật và chụm hơn. Bắn trúng thì hiện dấu X và số sát thương (vàng là trúng đầu, đỏ là hạ gục), nhưng game không cho biết địch còn bao nhiêu máu. Khi bị hạ, camera theo một đồng đội còn sống, chuột trái để đổi người. Số liệu từng súng ở `shared/config.js`, công thức ở `src/weapons/gunplay.ts`.
 
 ## Phát triển
@@ -91,7 +96,7 @@ Chỉ `npm run dev` có các công cụ này. Khi đang chạy dev, ai cùng m�
 - `src/`: phần chạy trong trình duyệt, chia theo chức năng:
   - `core/`: kiểu dữ liệu, lưu cài đặt, phím bấm (`keys.ts`), tải file. `net/`: WebSocket và đường truyền qua artifact (`live.ts`).
   - `match/`: điều khiển và vòng lặp trận, lái cú (`drone.ts`). `ui/`: sảnh, HUD, icon, demo kỹ năng. `styles/`: CSS của từng phần.
-  - `characters/`: tải nhân vật, xương, vật liệu, chuyển động; `looks.ts` là màu, cách phối mảng và độ thon của từng người, `physique.ts` nắn dáng khi tải, `fall.ts` là cách ngã, `ownbody.ts` và `trunk.ts` là thân mình thấy khi nhìn xuống. `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất, vỏ đạn, dao phóng (`blades.ts`); `finishes.ts` là màu sơn, `handling.ts` là cách từng khẩu loé lửa, `reload.ts` là động tác thay đạn. Số đo các dáng ở `src/pose.json`, `src/stands.json`, `src/skins.json`, chỉnh ở `/dev/`.
+  - `characters/`: tải nhân vật, xương, vật liệu, chuyển động; `looks.ts` là màu, cách phối mảng và độ thon của từng người, `physique.ts` nắn dáng khi tải, `fall.ts` là cách ngã, `ownbody.ts` và `trunk.ts` là thân mình thấy khi nhìn xuống, `sleeves.ts` là đôi tay góc nhìn thứ nhất dùng chung cho mọi người (mỗi người một ảnh `public/agents/<mã>_arm.webp`). `weapons/`: mẫu súng, tay và súng góc nhìn thứ nhất, vỏ đạn, dao phóng (`blades.ts`); `finishes.ts` là màu sơn, `handling.ts` là cách từng khẩu loé lửa, `reload.ts` là động tác thay đạn. Số đo các dáng ở `src/pose.json`, `src/stands.json`, `src/skins.json`, chỉnh ở `/dev/`.
   - `world/`: bản đồ, đồ vật rời (`props.ts`), ánh sáng, sân khấu ở sảnh. `effects/`: `casts.ts` là hiệu ứng lúc dùng từng kỹ năng, ghép từ hoạ tiết (`marks.ts`), mảnh bay (`pieces.ts`) và khối mọc từ đất (`growths.ts`). Đồ đặt ra sân: `models.ts` là hình, `living.ts` là chuyển động, `things.ts` quản lý. `fx.ts`: hạt, đạn, đèn; `zones.ts`: vùng trên mặt đất; `aiming.ts`: đường bay và vòng rơi khi giữ phím; `beams.ts`: luồng sét của Volt; `ribbon.ts`: dải băng cả hai cùng dùng; `waves.ts`: sóng xuyên tường (Dạ triều, Chấn hồn); `sweeps.ts`: sóng âm chạy trên mặt đất và tường (vẽ trong `world/mapshader.ts`); `sound.ts`: cột âm thanh, mặt trống, đá vỡ của Tempo. `render/`: các bước dựng hình, mức chất lượng, đoạn shader dùng chung (`surface.ts`), nạp trước lên card đồ hoạ (`preload.ts`).
   - `audio/`: âm thanh 3D. `engine.ts` lo hướng, khoảng cách, tường chặn và tiếng vang của từng bản đồ; `samples.ts` tải bản thu; `surface.ts` tìm mặt sàn dưới chân cho tiếng bước. Nghe thử ở `/dev/sound.html` khi chạy `npm run dev`.
 - `dev/`: công cụ dev, và trang xem riêng từng khẩu súng, bản đồ khi chỉnh hình. `faces.html` dựng lại chân dung ở sảnh; đổi `looks.ts` thì mở trang này, lưu ảnh vào `public/agents`.
@@ -119,6 +124,8 @@ Sửa khối va chạm trong `shared/maps.js` hay `shared/maps/` thì phải ch�
 ## Nguồn
 
 Bản đồ: mặt bằng tự thiết kế. Vật liệu: tự vẽ bằng `art/paint.py`, phần còn lại từ Poly Haven (CC0), vẽ lại bằng `art/stylise.py`. Cơ thể gốc: Human Base Meshes của Blender Studio (CC0). Font: Big Shoulders Display, Be Vietnam Pro (OFL).
+
+Súng đang thử `smg2`, chưa có trong game: "Cyberpunk light auto gun" (https://sketchfab.com/3d-models/cyberpunk-light-auto-gun-4a87c7587a824786a7e8eda2036e0665) của Léonard_Doye (Leoskateman), CC-BY-4.0 (https://creativecommons.org/licenses/by/4.0/), đã sửa dáng và sơn lại.
 
 Âm thanh, tất cả là bản thu thật:
 

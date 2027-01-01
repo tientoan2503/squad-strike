@@ -60,7 +60,7 @@ export function execute(room, p, id, seen, now) {
   for (const k in q.fx) if (k !== 'burn' && k !== 'bound' && q.fx[k] > now) q.fx[k] = Math.max(q.fx[k], now + struck * 1000 + 200);
   room.place(p, [spot.x, spot.y, spot.z], now);
   room.place(q, [q.x, q.y, q.z], now);
-  const exe = { killer: p, victim: q };
+  const exe = { killer: p, victim: q, at: now, times: tm };
   for (const s of [p, q]) Object.assign(s, { exe, yaw, pitch: 0, f: s.f & F.LEFT, reloadUntil: 0, protectUntil: 0 });
   room.cast({ t: 'exe', k: p.id, v: q.id, at: at(q), stand: at(p), yaw: r3(yaw), ...was, tm });
   room.timers.push({ at: now + struck * 1000, run: (t) => strike(room, exe, t) });

@@ -6,10 +6,10 @@
 <link rel="stylesheet" href="./dev.css">
 <header>
   <nav class="row" aria-label="Trang dev"><a class="go" href="/dev/" aria-current="page">Dáng</a><a class="go" href="/dev/skins.html">Skin</a></nav>
-  <div class="row" id="agents" role="group" aria-label="Nhân vật"></div>
+  <div id="agents" role="group" aria-label="Nhân vật"></div>
   <select id="gun" aria-label="Súng"></select>
   <div class="row">
-    <a class="go" id="try" href="/">Vào phòng tập</a>
+    <a class="go" id="try" href="/">Vào map test</a>
     <select id="pages" aria-label="Trang khác"><option value="">Trang khác…</option><option value="/dev/guns.html">Xem súng</option></select>
   </div>
 </header>
@@ -43,12 +43,20 @@
   </div>
   <div class="scroll" id="toHit" role="tabpanel" aria-label="Chỉnh vùng trúng đạn">
     <h2>Vùng của tư thế</h2><div class="list" id="zones"></div>
-    <label class="field">Xem khi đang <select id="zoneMove"></select></label>
     <h2>Màu</h2><div id="legend"></div>
     <h2>Kéo thả</h2><p class="quiet">Kéo chấm to để dời một phần. Kéo chấm trắng ở mép để phần đó to, nhỏ. Kéo chỗ trống để xoay.</p>
     <h2 class="gap">Bắn thử</h2><p class="quiet">Bấm vào nhân vật, ngoài các chấm.</p><p id="struck" role="status"></p>
   </div>
   <div class="foot"><p id="twist" class="quiet" role="status"></p></div>
+</nav>
+<nav id="guest" aria-labelledby="guestName">
+  <div class="scroll">
+    <h2 id="guestName"></h2><p class="quiet" id="guestRole"></p><p id="guestLine"></p>
+    <div class="list gap" id="guestForms"></div>
+    <h2 class="gap">Động tác</h2><div class="list" id="guestMoves"></div>
+    <a class="go" id="guestPage" href="/"></a>
+    <h2 class="gap">Hồ sơ</h2><div id="guestFacts"></div>
+  </div>
 </nav>
 <main>
   <div id="view">
@@ -69,6 +77,7 @@
     <label class="in">Phóng to <input id="zoom" type="range" min="-1.5" max="2.5" step="0.01" value="0"></label>
     <button id="whole" class="in">Về góc trong game</button>
     <button id="small" class="out" aria-pressed="false">Cầm súng lục, treo súng chính</button>
+    <button id="lady" class="in" aria-pressed="false">Tay nữ (thử)</button>
     <button id="swap" aria-pressed="false">Vai trái (Caps Lock)</button>
     <label class="out">Ngẩng, cúi <input id="pitch" type="range" min="-1.4" max="1.4" step="0.01" value="0"></label>
   </div>
@@ -108,10 +117,16 @@
   <div class="scroll" id="zoneTune"></div>
   <div class="foot">
     <p id="zoneSaved" class="quiet" role="status"></p>
+    <button id="fit" title="Đo từ dáng thật của mọi động tác. Số kéo tay ở đây sẽ bị thay, trừ chỗ và cỡ của đầu khi đứng.">Đo lại tự động cho mọi nhân vật</button>
     <h2>Lưu vào game</h2>
     <div class="two"><button id="zoneMine"></button><button id="zoneAll">Áp dụng cho tất cả</button></div>
     <details class="more"><summary>Quay lại số cũ</summary><div><button id="zoneUndo">Bỏ mọi thay đổi ở đây</button><button id="zoneFirst">Đưa tất cả về số gốc</button><button id="zoneCommon">Dùng lại số chung</button></div></details>
   </div>
 </section>
+<dialog id="askFit" aria-labelledby="askFitTitle">
+  <h2 id="askFitTitle">Cập nhật hitbox theo hoạt ảnh này không?</h2>
+  <p id="askFitWhat"></p>
+  <form method="dialog" class="two"><button value="yes" class="go">Cập nhật hitbox</button><button value="no">Giữ hitbox cũ</button><button value="stop">Chưa lưu nữa</button></form>
+</dialog>
 <script type="module" src="./index.ts"></script>
 </html>

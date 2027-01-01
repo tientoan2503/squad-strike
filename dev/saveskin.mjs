@@ -23,9 +23,10 @@ export function apply(m, book) {
     return { book: tidy(), drop: file(m.id) };
   }
   if (m.do !== 'save') return 'Không hiểu yêu cầu';
-  const image = Buffer.from(typeof m.image === 'string' ? m.image : '', 'base64');
-  if (image.length > MAX || image.toString('latin1', 0, 4) !== 'RIFF' || image.toString('latin1', 8, 12) !== 'WEBP') return 'Ảnh không hợp lệ';
-  if (m.id) return at < 0 ? 'Không có skin này' : { book: next, write: file(m.id), image };
+  const [image, arm] = [m.image, m.arm].map((s) => Buffer.from(typeof s === 'string' ? s : '', 'base64')), bad = (b) => b.length > MAX || b.toString('latin1', 0, 4) !== 'RIFF' || b.toString('latin1', 8, 12) !== 'WEBP';
+  if (bad(image) || (m.arm !== undefined && bad(arm))) return 'Ảnh không hợp lệ';
+  const pictures = m.arm === undefined ? { image } : { image, arm };
+  if (m.id) return at < 0 ? 'Không có skin này' : { book: next, write: file(m.id), ...pictures };
   const name = typeof m.name === 'string' ? m.name.trim().slice(0, 40) : '';
   if (!name) return 'Skin cần có tên';
   if (list.some((s) => s.name === name)) return 'Đã có skin tên này';
@@ -33,16 +34,18 @@ export function apply(m, book) {
   let id = plain;
   for (let n = 2; list.some((s) => s.id === id); n++) id = `${plain}-${n}`;
   list.push({ id, name });
-  return { book: next, write: file(id), image };
+  return { book: next, write: file(id), ...pictures };
 }
 
-export const saveSkin = local(MAX * 1.4, (m) => {
+/** The arms of first person have a picture of their own next to it. */
+const armOf = (f) => new URL(f.replace(/\.webp$/, '_arm.webp'), DIR);
+export const saveSkin = local(MAX * 2.8, (m) => {
   const now = fs.readFileSync(BOOK, 'utf8'), r = apply(m, JSON.parse(now));
   if (typeof r === 'string') return r;
   // The picture comes first, so that the list never names one that is not there.
-  if (r.write) { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(new URL(r.write, DIR), r.image); }
+  if (r.write) { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(new URL(r.write, DIR), r.image); if (r.arm) fs.writeFileSync(armOf(r.write), r.arm); }
   // Writing the file reloads every open page, so only when it says something new.
   const text = JSON.stringify(r.book, null, 2) + '\n';
   if (text !== now) fs.writeFileSync(BOOK, text);
-  if (r.drop) fs.rmSync(new URL(r.drop, DIR), { force: true });
+  if (r.drop) for (const f of [new URL(r.drop, DIR), armOf(r.drop)]) fs.rmSync(f, { force: true });
 });

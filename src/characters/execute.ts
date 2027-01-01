@@ -1,7 +1,7 @@
 // Finishing someone off from behind: an arm around the neck, a knife from above, and letting go.
 // Two figures share one clock. Both poses are functions of it, so any moment can be shown again on /dev/.
 import * as THREE from 'three';
-import { clock, moments, type Times } from '../../shared/execute.js';
+import { KILL, clock, moments, type Times } from '../../shared/execute.js';
 import { TIP_AT } from '../weapons/knife';
 import { reach } from './arms';
 import type { Kit } from './kit';
@@ -98,6 +98,8 @@ export class Act {
   /** The moment of the motion that belongs to. */
   private get now() { return clock(this.t, this.times); }
   get over() { return this.gone >= 1 || (this.role === 'killer' && this.t >= moments(this.times).done); }
+  /** Where in it the killer is, for the hit zones. */
+  get crossing() { return this.role === 'killer' ? { kill: true, k: Math.min(1, this.now / KILL), rest: this.gone } : null; }
   get armed() { return this.gone < 0.5 && this.role === 'killer' && this.now > 0.21 && this.now < 0.93; }
   /** How much of the usual pose is left. */
   get usual() { return 1 - force(this.role, this.now) * (1 - this.gone); }

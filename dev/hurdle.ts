@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { MANTLE, MOVE } from '../shared/config.js';
 import { BOXES } from '../shared/map.js';
-import { findMantle, mantleAt } from '../shared/mantle.js';
+import { crossing, findMantle, mantleAt } from '../shared/mantle.js';
 import type { OwnBody } from '../src/characters/ownbody';
 import { posesOf, type Soldier } from '../src/characters/soldier';
 import { HIGH, LOW, eyeOver, grasp, headOver, highness, overOf, overViewOf, paced, type Way } from '../src/characters/vault';
@@ -11,7 +11,8 @@ import { AGENTS, F, PLAYER } from '../src/core/defs';
 import type { ViewModel } from '../src/weapons/viewmodel';
 
 /** Seconds of running before and behind it, and of one step of the reckoning. */
-const RUN = 0.4, STEP = 1 / 60;
+export const RUN = 0.4;
+const STEP = 1 / 60;
 /** Metres before it where the player jumps. */
 const JUMP = 0.35;
 interface Clocks { phase: number; time: number; kick: number; shot: number; reload: { t: number; d: number }; over: unknown }
@@ -47,24 +48,29 @@ export class Hurdle {
     BOXES.splice(0, BOXES.length, ...map);
     this.way = free && paced(posesOf(agent), free);
   }
+  /** What the hit zones go by at this moment, as the server would. */
+  get state() { const over = this.way && crossing(this.way, this.t - RUN), q = this.at(Math.max(0, this.t)); return { f: q.over ? F.VAULT | F.AIR | F.CROUCH : q.air ? F.AIR : 0, over }; }
   /** Seconds of falling behind it. */
   private get fall() { return Math.sqrt((2 * this.way!.top) / MOVE.grav); }
-  get length() { return this.way ? RUN + this.way.time + this.fall + RUN : RUN * 2; }
+  /** Whether it is so thick that people end up on top of it. */
+  private get onto() { return !!this.way && this.way.far < this.start + this.deep / 2 + PLAYER.r - 0.01; }
+  get length() { return this.way ? RUN + this.way.time + (this.onto ? 0 : this.fall) + RUN : RUN * 2; }
   /** The share of the whole at which the legs are right over it. */
   get middle() { return this.way ? (RUN + this.way.time * 0.55) / this.length : 1; }
   /** What the sliders for low and for high things have to say about it. */
   get note() {
     const k = Math.round(highness(this.tall) * 100), m = (v: number) => `${String(v).replace('.', ',')} m`;
-    if (!this.way) return this.tall > MANTLE.max ? `Cao quá ${m(MANTLE.max)}: không vượt, bị chặn lại.` : `Dày quá ${m(MANTLE.deep)}: không vượt, bị chặn lại.`;
-    return k <= 0 ? 'Dùng số của Vật thấp.' : k >= 100 ? 'Dùng số của Vật cao.' : `Pha ${100 - k}% số Vật thấp, ${k}% số Vật cao (pha từ ${m(LOW)} tới ${m(HIGH)}).`;
+    if (!this.way) return this.tall > MANTLE.max ? `Cao quá ${m(MANTLE.max)}: không vượt, bị chặn lại.` : 'Thấp: bước qua được, không cần vượt.';
+    return (this.onto ? 'Dày: trèo lên đứng trên mặt. ' : '') + (k <= 0 ? 'Dùng số của Vật thấp.' : k >= 100 ? 'Dùng số của Vật cao.' : `Pha ${100 - k}% số Vật thấp, ${k}% số Vật cao (pha từ ${m(LOW)} tới ${m(HIGH)}).`);
   }
 
   private at(t: number) {
     const { way, speed, start } = this, c = t - RUN;
     if (c < 0 || !way) return { y: 0, z: way ? start - c * speed : Math.max(this.deep / 2 + PLAYER.r, start - c * speed), over: false, air: false };
     if (c < way.time) { const q = mantleAt(way, c); return { y: q.y, z: q.z, over: true, air: true }; }
-    const s = c - way.time, y = Math.max(0, way.top - (MOVE.grav * s * s) / 2);
-    return { y, z: way.z - way.far - s * speed, over: false, air: y > 0 };
+    // On top they stop before the far edge.
+    const s = c - way.time, z = way.z - way.far - s * speed, low = this.onto ? this.tall : 0, y = Math.max(low, way.top - (MOVE.grav * s * s) / 2);
+    return { y, z: this.onto ? Math.max(z, -this.deep / 2) : z, over: false, air: y > low };
   }
   private step(c: Cast, dt: number) {
     const was = this.t - RUN;

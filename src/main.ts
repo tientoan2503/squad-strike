@@ -9,7 +9,7 @@ import './styles/hud.css';
 import * as THREE from 'three';
 import { sound } from './audio';
 import { codes } from './core/keys';
-import { AGENTS, FOE, LIMITS, OWN, TEAMS } from './core/defs';
+import { AGENTS, FOE, LIMITS, OWN, TEAMS, gunsOnly } from './core/defs';
 import { url } from './core/files';
 import { Hud } from './ui/hud';
 import { LiveLink } from './net/live';
@@ -21,6 +21,7 @@ import { LEVELS, Quality } from './render/quality';
 import { MAPS, MAP_IDS } from '../shared/maps.js';
 import { loadGuns } from './weapons/guns';
 import { loadAgents } from './characters/kit';
+import { whenSleeves } from './characters/sleeves';
 import { Soldier } from './characters/soldier';
 import { Stage } from './world/stage';
 import { load, save } from './core/store';
@@ -47,8 +48,9 @@ async function boot() {
   const world = new World(renderer, quality), stage = new Stage(world), net = LIVE ? new Net(() => new LiveLink()) : new Net(), hud = new Hud(faces);
 
   let me = 0, first = true, wantBots = 0, left = false, ready = false;
-  let room: RoomInfo = { code: '', mode: 'tdm', map: MAP_IDS[0], phase: 'none', host: 0, score: { red: 0, blue: 0 }, left: 0, limit: 40 };
-  let endAt = 0;
+  let room: RoomInfo = { code: '', mode: 'tdm', map: MAP_IDS[0], phase: 'none', host: 0, score: { red: 0, blue: 0 }, left: 0, limit: 40, minutes: 10 };
+  /** Whether the result of the last match is still on this screen. The room itself is open again by then. */
+  let result = false;
   const players = new Map<number, Player>();
   const list = () => [...players.values()];
 
@@ -69,6 +71,7 @@ async function boot() {
     join(code) { join({ code }); },
     practice(mode) { save('ss.mode', mode); wantBots = mode === 'squad' ? 9 : 7; join({ mode, map: ui.map }); },
     send: (m) => net.send(m),
+    back() { result = false; refresh(); },
     leave() { left = true; document.exitPointerLock(); net.leave(); },
     resume() { lock(true); if (load('ss.full') === '1' && !document.fullscreenElement) void full(); },
     autoFull(on) { save('ss.full', on ? '1' : ''); },
@@ -161,7 +164,7 @@ async function boot() {
     stage.set([{ key: 'me', agent: players.get(me)!.next, tint: 0, label: '' }], 'solo');
     ui.draft(room, list(), me);
   }
-  const refresh = () => { if (room.phase === 'lobby') showLobby(); if (room.phase === 'pick') showDraft(); };
+  const refresh = () => { if (result) return; if (room.phase === 'lobby') showLobby(); if (room.phase === 'pick') showDraft(); };
   function enterMatch() {
     stage.clear();
     ui.play();
@@ -188,7 +191,7 @@ async function boot() {
     ui.pause(players.get(me)?.next ?? ui.agent, first, {
       refused: pressed,
       ends: LIVE && room.host === me && list().some((p) => !p.bot && p.id !== me),
-      fixed: room.mode === 'squad',
+      fixed: room.mode === 'squad', guns: gunsOnly(room.mode),
       team: room.mode === 'ffa' ? '' : players.get(me)?.team, said,
     });
     pressed = false;
@@ -219,6 +222,7 @@ async function boot() {
 
   const applyRoom = (r: RoomInfo) => {
     const was = room.phase;
+    if (r.phase !== 'lobby') result = false;
     room = r;
     match.score = r.score;
     match.endsAt = net.now() + r.left;
@@ -252,11 +256,11 @@ async function boot() {
   net.on('pl', (m) => { players.delete(m.id); match.forget(m.id); refresh(); });
   net.on('board', (m) => {
     room.score = match.score = m.score;
-    for (const [id, k, d, a, u] of m.ps) { const p = players.get(id); if (p) Object.assign(p, { k, d, a, u }); }
+    for (const [id, k, d, a, o, h] of m.ps) { const p = players.get(id); if (p) Object.assign(p, { k, d, a, o, h }); }
   });
   net.on('end', (m) => {
     room = m.room;
-    endAt = net.now() + room.left;
+    result = true;
     match.stop();
     match.paused = true;
     const mine = players.get(me)!, ffa = room.mode === 'ffa', win = ffa ? m.winner === me : m.winner === mine.team;
@@ -269,6 +273,7 @@ async function boot() {
   let poll = 0;
   net.onOpen = () => {
     room = { ...room, phase: 'none' };
+    result = false;
     players.clear();
     left = false;
     stage.clear();
@@ -322,7 +327,6 @@ async function boot() {
     }
     stage.update(dt);
     ui.names(stage.labels());
-    if (room.phase === 'end') ui.endCount((endAt - net.now()) / 1000);
     if (room.phase === 'pick') ui.draftCount((match.endsAt - net.now()) / 1000);
     view.draw(stage.camera, false);
   });
@@ -333,12 +337,12 @@ async function boot() {
   }
 
   /* ---------- First load: one map and one agent, the rest while the menu is open ---------- */
-  await loadAgents([ui.agent], () => {}).catch(() => {});
+  await Promise.all([loadAgents([ui.agent], () => {}), whenSleeves(ui.agent)]).catch(() => {});
   ready = true;
   net.connect();
   await scenery(ui.map);
   for (const id of IDS) {
-    await loadAgents([id]).then(() => { const s = new Soldier(id, FOE); preload(renderer, s.root); s.dispose(); }).catch((e) => console.warn(String(e)));
+    await Promise.all([loadAgents([id]), whenSleeves(id)]).then(() => { const s = new Soldier(id, FOE); preload(renderer, s.root); s.dispose(); }).catch((e) => console.warn(String(e)));
     await new Promise((f) => setTimeout(f, 60));
   }
 }

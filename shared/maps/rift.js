@@ -61,7 +61,7 @@ const AREAS = [
   ...mine('Bệ Hồi Sinh', { look: 'temple', y: HIGH, ...SLAB, o: HALL }).map((a, i) => ({ ...a, c: i ? 0xb8848c : 0x7484c4, t: i ? '#b0523c' : '#3f6cb8' })),
 ];
 /** The bridge that takes the middle lane over the river: it rises to its middle, and people walk through below. */
-const BRIDGE = { s0: -6, s1: 6, d: 7, open: 5.4, gap: 1.8, floor: LAND, crown: 3.25, spring: 1.9, top: 2.8, bed: BED, ...SLAB, wall: 'mudwall', wallc: 0xa08c9c };
+export const BRIDGE = { s0: -6, s1: 6, d: 7, open: 5.4, gap: 1.8, floor: LAND, crown: 3.25, spring: 1.9, top: 2.8, bed: BED, ...SLAB, wall: 'mudwall', wallc: 0xa08c9c };
 
 // Loose things of blue's half: [id, x, z, turn, scale, colour, height if not on the floor]
 const LANE = [

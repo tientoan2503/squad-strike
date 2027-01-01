@@ -13,12 +13,13 @@ both = lambda v, c, r: near(v, c, r) + near(v, c * V(-1, 1, 1), r)
 
 # ---------------------------------------------------------------- shared pieces
 
-def head(a, skin, lip=0x9a5348, blush=.5, stubble=0, shade=None, freckles=0, age=0, full=1.0, extra=None):
-    """shade: colour of the eyelids. freckles, age (lines and folds): 0..1. full: thickness of the lips."""
+def head(a, skin, lip=0x9a5348, blush=.5, stubble=0, shade=None, freckles=0, age=0, full=1.0, extra=None, shut=False):
+    """shade: colour of the eyelids. freckles, age (lines and folds): 0..1. full: thickness of the lips. shut: brings the lips together, whatever gap the scan left."""
     m, z0 = a.mark, a.j['neck'][2]
     o = a.subject('head', lambda c: (c[:, 2] > z0 - .075) & (abs(c[:, 0]) < .14))
     K.modify(o, 'SUBSURF', levels=2, render_levels=2)
     K.apply(o)
+    if shut: close_lips(a, o)
     base = lin(skin)
     deep, warm, light = base * V(.56, .42, .40), base * V(1.10, .70, .64), np.minimum(base * 1.22 + .02, 1)
     spots = np.random.default_rng(3)
@@ -66,6 +67,31 @@ def head(a, skin, lip=0x9a5348, blush=.5, stubble=0, shade=None, freckles=0, age
     return o
 
 
+def close_lips(a, o):
+    """Moves both lips to the line that paint draws between them."""
+    m, tree, v = a.mark, K.bvh(o), K.coords(o)
+    wide = abs(m['corner'][0])
+    X, mid, gap = np.linspace(-wide * .95, wide * .95, 41), [], []
+    line = lambda x: m['mouth'][2] + (np.clip(abs(x) / (wide * .86), 0, 1.2) ** 2) * np.where(np.asarray(x) > 0, *a.corner_up)
+    for x in X:
+        z = np.arange(line(x) - .006, line(x) + .006, .0002)
+        y = np.array([(lambda h: h[1] if h else 9)(tree.ray_cast(Vector((x, -.4, q)), Vector((0, 1, 0)), .6)[0]) for q in z])
+        deep = np.where(y > np.median(np.sort(y)[:20]) + .0035)[0]
+        mid.append((z[deep[-1]] + z[deep[0]]) / 2 if len(deep) else np.nan)
+        gap.append((z[deep[-1]] - z[deep[0]]) if len(deep) else 0)
+    # Where the lips already touch, both sides move as one, so the skin past the corners does not tear.
+    mid, gap = np.array(mid), np.array(gap)
+    ok = ~np.isnan(mid)
+    mid = np.interp(X, X[ok], mid[ok])
+    gap *= np.clip((1 - abs(X) / (wide * .95)) / .12, 0, 1)
+    soft = lambda q: np.convolve(np.pad(q, 2, 'edge'), [.1, .2, .4, .2, .1], 'valid')
+    z, to, mid, half = v[:, 2], line(v[:, 0]), np.interp(v[:, 0], X, soft(mid)), np.interp(v[:, 0], X, soft(gap), 0, 0) / 2
+    up, dn, over = mid + half, mid - half, .0003 * np.clip(half / .0006, 0, 1)
+    near_ = np.exp(-(np.maximum(abs(v[:, 0]) - wide * .9, 0) / .004) ** 2) * (v[:, 1] < m['corner'][1] + .03)
+    v[:, 2] += near_ * np.where(z > mid, (to - over - up) * np.exp(-(np.maximum(z - up, 0) / .007) ** 2), (to + over - dn) * np.exp(-(np.maximum(dn - z, 0) / .008) ** 2))
+    K.set_coords(o, v)
+
+
 def lid_line(a, s, n=13):
     """Points along the edge of the upper eyelid, from the nose outward, and the directions they face."""
     e, r = a.eye * V(s, 1, 1), a.eye_ball
@@ -97,13 +123,14 @@ def lashes(a, color=0x120d0e, width=.0030, wing=.004):
         a.add(K.clump(pts, out, width, thick=.45, tip=.10, root=.45, belly=.62), 'hair', color, bone='head')
 
 
-def eyes(a, iris, glow=0):
+def eyes(a, iris, glow=0, inward=.02):
+    """inward: how far the pupils turn toward the nose."""
     for s in (1, -1):
         c, r = a.eye * V(s, 1, 1), a.eye_ball
         o = K.place(K.lathe([(0, -r)] + [(r * math.sin(t), -r * math.cos(t)) for t in np.linspace(0, math.pi, 35)[1:-1]] + [(0, r)], 40, 'eye'), c, axes=((1, 0, 0), (0, 0, 1), (0, -1, 0)))
         def col(v, c=c, s=s):
             p = (v - c) / r
-            d = np.where(p[:, 1] < 0, np.hypot(p[:, 0] + s * .02, p[:, 2]), 9)
+            d = np.where(p[:, 1] < 0, np.hypot(p[:, 0] + s * inward, p[:, 2]), 9)
             out = mix(np.broadcast_to(lin(0xece6e2), v.shape), lin(0x8f8791), smoothstep(.10, .62, p[:, 2]) * .75)
             low = np.clip(.5 - p[:, 2] / .9, 0, 1)
             ring = lin(iris) * (.35 + 1.35 * low ** 1.4)[:, None] + low[:, None] ** 3 * .10
@@ -914,15 +941,14 @@ def hoaho(base):
 # ---------------------------------------------------------------- Sương
 
 def suong(base):
-    a = Agent('suong', base, 1.02, face=dict(eyes=1.30, lid=.66, tilt=.0040, slim=.018, chin=.004, nose=.84, bridge=.0034, lips=.0012, cheeks=.0045, hollow=.004, low=.945, smile=0))
+    a = Agent('suong', base, 1.02, face=dict(eyes=1.36, lid=.60, tilt=.0022, slim=.013, chin=.002, nose=.84, bridge=.0024, ears=.010, lips=.0016, cheeks=.0030, low=.90, smile=.0016, seam=.0034, sculpt=mist_face))
     skin, white, ice, slate = 0xefc6ae, 0xe9eef3, 0x79c4e6, 0x3a4656
     m, z0 = a.mark, a.j['neck'][2]
-    head(a, skin, lip=0xb06a7a, shade=0x7fb4d6, blush=.45)
-    eyes(a, 0x7fd0f5)
-    lashes(a, 0x37424f, width=.0036, wing=.0065)
-    brows(a, 0x9aa8b6, .0066, .0034, rise=.0050, low=.0040)
+    head(a, skin, lip=0xc27583, shade=0xc9aab0, blush=.8, shut=True, extra=painted_brows(a, 0x8d8f9c))
+    eyes(a, 0x7fd0f5, inward=.10)
+    lashes(a, 0x39404c, width=.0032, wing=.0024)
     skull, silver = K.Scalp(a.body), 0xf4f9fe
-    haircap(a, skull, 0xd3e2f0, offset=.008)
+    haircap(a, skull, 0xdfe8f2, offset=.003, lo=330)
     legs = K.bvh(trousers(a, slate, loose=.010, ease=.08, hem=.315))
     boots(a, 0xdfe5ea, trim=ice, top=.36)
     gloves(a, slate)
@@ -933,7 +959,7 @@ def suong(base):
         return c
     j = jacket(a, white, hem, .055, offset=.014, ease=.06, paint=cloth, seams=[((s * .022, 0, 0), (1, 0, 0), lambda x, y, z: abs(x) < .06 and y < 0) for s in (1, -1)] + [a.sleeve_cut(s, .70) for s in (1, -1)])
     t = K.bvh(j)
-    a.add(K.ring(t, (0, 0, hem + .025), (0, 0, 1), width=.050, thick=.008, n=36), 'leather', slate)
+    a.add(K.ring(t, (0, 0, hem + .025), (0, 0, 1), width=.050, thick=.013, n=48), 'leather', slate)
     h, n = hit(K.bvh(a.parts[-1].hi), (0, -.6, hem + .025), (0, 1, 0))
     a.add(K.place(K.lathe([(0, -.012), (.026, 0), (0, .014)], 6), h, axes=((1, 0, 0), (0, 0, 1), n)), 'glow', ice, bone='hips', glow=.8, team=1)
     # Long coat, open in front, with an ice-blue lining and border.
@@ -941,13 +967,21 @@ def suong(base):
     both_.hide_render = True
     low = a.j['knee'][2] - .10
     border_ = lambda v, c: mix(c, lin(ice), (v[:, 2] < low + .035 + .02 * np.cos(np.arctan2(v[:, 0], v[:, 1]) * 2)) * 1.0)
-    drapery(a, K.bvh(both_), hem + .02, lambda x: low + .10 * max(0, math.cos(math.radians(x))) ** 2, (32, 328), flare=.12, folds=(12, .012), cols=76, rows=18, lift=.020, color=white, paint=border_, lo=1500)
-    # Standing collar and lapels.
-    rows = []
-    for r, z in ((.086, -.030), (.096, .010), (.112, .062), (.118, .066), (.103, .010), (.092, -.034)):
-        rows.append([V(r * math.sin(x) * 1.0, a.j['neck'][1] - r * math.cos(x) * 1.02 + .006, z0 + z - .02 * max(0, math.cos(x))) for x in np.linspace(math.radians(26), math.radians(334), 30)])
+    drapery(a, K.bvh(both_), hem + .012, lambda x: low + .10 * max(0, math.cos(math.radians(x))) ** 2, (32, 328), flare=.12, folds=(12, .012), cols=76, rows=18, lift=.023, color=white, paint=border_, lo=1500, tuck=True)
+    # The trousers shrink back where the coat hides them, so a lifted knee does not push through it.
+    for p in a.parts:
+        if not p.hi.name.startswith('trousers'): continue
+        for o in (p.hi, p.lo):
+            v = K.coords(o)
+            round_ = np.degrees(np.arctan2(abs(v[:, 0]), -v[:, 1]))
+            hide = smoothstep(36, 56, round_) * smoothstep(a.j['hip'][2] - .26, a.j['hip'][2] - .14, v[:, 2]) * (1 - smoothstep(hem - .03, hem, v[:, 2]))
+            K.set_coords(o, v - K.normals(o) * (.030 * hide)[:, None])
+    # Soft standing collar, open in front, low enough behind for the hair to fall over it.
+    rows, ny = [], a.j['neck'][1]
+    for r, z in ((.080, -.040), (.079, -.012), (.081, .014), (.087, .036), (.091, .040), (.095, .034), (.092, .012), (.090, -.012), (.092, -.042)):
+        rows.append([V(r * math.sin(x), ny - r * math.cos(x) * 1.04 + .004, z0 + z - .030 * max(0, math.cos(x)) ** 1.5) for x in np.linspace(math.radians(30), math.radians(330), 40)])
     c = K.fix_normals(K.loft(rows + [rows[0]], closed=False, name='collar'))
-    a.add(c, 'cloth', white, paint=lambda v, k: mix(k, lin(ice), (np.linalg.norm((v - V(0, a.j['neck'][1], 0))[:, :2], axis=1) < .098 + .28 * np.clip(v[:, 2] - z0, 0, .06)) * (v[:, 2] > z0) * 1.0), bone={'torso': .75, 'neck': .25})
+    a.add(c, 'cloth', white, lo=330, paint=lambda v, k: mix(k, lin(ice), (np.linalg.norm((v - V(0, ny + .004, 0))[:, :2], axis=1) < .0875) * (v[:, 2] > z0 - .045) * 1.0), bone={'torso': .75, 'neck': .25})
     # Crystals growing from the left shoulder.
     sh, el = a.joint('shoulder', 1), a.joint('elbow', 1)
     d = unit(el - sh)
@@ -961,29 +995,139 @@ def suong(base):
         p, _ = hit(t, sh + d * .04 + rt * x + u * y + out * .3, -out)
         sx = unit(np.cross(ax, (0, 1, .2)))
         a.add(K.place(K.lathe([(r * .8, -.01), (r, l * .55), (0, l)], 6, 'crystal'), p + out * .012, axes=(sx, np.cross(ax, sx), ax)), 'glow', 0xa8e4ff, bone=B, glow=.55, team=.6)
-    # Side-swept fringe, long loose hair behind and a braid over the right shoulder.
-    fall = lambda az, p: V(p[0] * 1.2, .35 + max(0, p[1]) * 2, -1)
-    rows = [((20, 34, 48), 46, lambda az, p: V(1.0, .05, -.75), .17, .040), ((4, -12, -28, -44), 47, lambda az, p: V(-1.0, .10, -.65), .17, .044), ((62, 80, 100), 34, fall, .20, .046), ((-62, -80, -100), 34, fall, .18, .046), ((30, 80, 130), 70, lambda az, p: V(p[0] * 3 + .3, .7, -.35), .17, .054), ((-30, -80, -130), 70, lambda az, p: V(p[0] * 3 - .3, .7, -.35), .17, .054)]
-    locks(a, skull, silver, rows, lift=(.008, .016), droop=.12)
-    man = K.bvh(K.join([K.copy(p.hi, 'x') for p in a.parts if p.hi.name.startswith(('jacket', 'collar', 'drape'))], 'probe2'))
+    man = K.bvh(K.join([K.copy(p.hi, 'x') for p in a.parts if p.hi.name.startswith(('jacket', 'collar'))], 'probe2'))
     bpy.data.objects['probe2'].hide_render = True
-    for k, x in enumerate(np.linspace(118, 242, 9)):
-        for el_, L in ((30, .46), (52, .56)):
-            p, n = skull.point(x + (6 if el_ > 40 else 0), el_)
-            q = [p + n * .012]
-            for i in range(1, 12):
-                z = p[2] - L * i / 11
-                c0 = V(0, a.j['neck'][1] + .01, z)
-                dr = unit(V(math.sin(math.radians(x)) * .55, -math.cos(math.radians(x)), 0))
-                g, _, _, dist = man.ray_cast(Vector(c0 + dr * .45), Vector(-dr), .45)
-                s_, _, _, ds = a.tree.ray_cast(Vector(c0 + dr * .45), Vector(-dr), .45)
-                r = max(.45 - dist if g is not None else 0, .45 - ds if s_ is not None and z > z0 else 0, .085) + .016 + (.008 if el_ > 40 else 0)
-                q.append(c0 + dr * r + V(math.sin(i * .8 + k) * .006, 0, 0))
-            P = K.smooth_path(q, 13)
-            N = np.array([unit(b_ * V(.6, 1, 0) + V(0, .02, .02)) for b_ in P - V(0, a.j['neck'][1], 0)])
-            w = lambda v, top=z0 + .05: (lambda o: (o.__setitem__((slice(None), K.IDX['head']), np.clip((v[:, 2] - z0 + .06) / .10, 0, 1)), o.__setitem__((slice(None), K.IDX['torso']), 1 - np.clip((v[:, 2] - z0 + .06) / .10, 0, 1)), o)[2])(np.zeros((len(v), len(K.BONES))))
-            a.add(K.clump(P, N, .052, .35, tip=.2, root=.8, belly=.4), 'hair', silver, weights=w, paint=lambda v, c: mix(c, lin(ice), np.clip((z0 - .16 - v[:, 2]) / .22, 0, 1) * .75))
+    mist_hair(a, skull, man, silver, ice)
     return a
+
+
+def painted_brows(a, color, wide=.0031, arch=.0040, drop=.0012, long=.037):
+    """Soft brows drawn on the skin: full near the nose, thin at the temple."""
+    m = a.mark['brow']
+    def f(v, c):
+        t = (abs(v[:, 0]) / a.scale - .0125) / long
+        k = np.clip(t, 0, 1)
+        z = v[:, 2] - (m[2] - drop + arch * np.sin(k * math.pi * .85) - .0030 * np.maximum(0, k - .7) / .3)
+        half = wide * (1 - .72 * k ** 1.8)
+        hairs = .86 + .14 * np.sin(v[:, 0] * 2600 + z * 1500)
+        return mix(c, lin(color), smoothstep(-.10, .10, t) * (1 - smoothstep(.93, 1.04, t)) * (1 - smoothstep(half * .55, half * 1.25, abs(z))) * (v[:, 1] < -.05) * hairs * .88)
+    return f
+
+
+def mist_face(v, G, m, eye):
+    """A soft oval: rounder cheeks, a small chin, a short upper lip and a light nose."""
+    k = G(m['mouth'] * V(0, 1, 1), (.036, .05, .013))
+    v[:, 0] -= v[:, 0] * .15 * k
+    v[:, 2] += .0036 * k
+    m['corner'][0] *= .87
+    for n in ('mouth', 'corner'): m[n][2] += .0036
+    for s in (1, -1):
+        S = V(s, 1, 1)
+        v[:, 0] -= s * .0055 * G(m['chin'] * V(0, 1, 1) + V(s * .034, .012, .004), (.020, .04, .024))          # corners of the chin
+        v[:, 1] -= .0040 * G(m['cheek'] * S + V(-s * .012, 0, -.020), (.022, .04, .022))                       # full under the cheekbone
+        v[:, 1] += .0020 * G(eye * S + V(s * .004, 0, .024), (.024, .04, .010))                                # a flatter brow ridge
+        v[:, 0] -= s * .0016 * G(m['nose'] * V(0, 1, 1) + V(s * .013, .012, -.006), (.007, .02, .009))         # smaller wings of the nose
+    v[:, 2] += .0050 * G(m['nose'] + V(0, .004, -.006), (.020, .03, .013))                                     # a short nose, tip a little up
+    v[:, 1] += .0020 * G(m['nose'] + V(0, .004, .016), (.012, .03, .012))
+    v[:, 1] -= .0014 * G(m['mouth'] + V(0, 0, .005), (.010, .03, .005)) + .0020 * G(m['mouth'] + V(0, 0, -.006), (.012, .03, .006))
+    v[:, 1] -= .0030 * G(V(0, eye[1], eye[2] + .055), (.045, .05, .030))                                       # rounded forehead
+
+
+def mist_hair(a, skull, man, silver, ice):
+    """Long hair with a side parting: one unbroken sheet from the parting down the back, and loose locks round the face."""
+    z0, ny, up = a.j['neck'][2], a.j['neck'][1], 21
+    way = lambda az, el: V(math.sin(math.radians(az)) * math.cos(math.radians(el)), -math.cos(math.radians(az)) * math.cos(math.radians(el)), math.sin(math.radians(el)))
+    def onto(d, lift):
+        d = unit(d)
+        h, _, _, _ = skull.tree.ray_cast(Vector(skull.c + d * .4), Vector(-d), .4)
+        return np.array(h) + d * lift
+    part = K.smooth_path([way(17, 50), way(19, 68), way(40, 84), way(180, 76)], 41)
+    bone = lambda v: (lambda o, t: (o.__setitem__((slice(None), K.IDX['head']), t), o.__setitem__((slice(None), K.IDX['torso']), 1 - t), o)[2])(np.zeros((len(v), len(K.BONES))), smoothstep(z0 - .05, z0 + .07, v[:, 2]))
+    cold = lambda v, c: mix(c, lin(ice), smoothstep(z0 - .10, z0 - .34, v[:, 2]) * .7)
+    cols, rows = 145, 46
+    A = np.linspace(-1, 1, cols)                    # -1 the edge at their right temple, 0 the middle of the back, 1 the left temple
+    tuft = lambda x, n, seed: (lambda i: (lambda r: (r[i % 97], abs((x * n) % 1 - .5) * 2))(np.random.default_rng(seed).random(97)))(int(math.floor(x * n)))
+    paths = []
+    for u in A:
+        s, k = (1 if u >= 0 else -1), abs(u)        # k: 0 back .. 1 temple
+        az = 180 - 116 * k
+        root = V(*(np.interp((1 - k ** .8) * 40, np.arange(41), part[:, i]) for i in range(3)))
+        end = way(s * az, 8 - 4 * k)
+        P = []
+        for t in np.linspace(0, 1, 7):
+            P.append(onto(root * (1 - t) + end * t + unit(root + end) * .25 * math.sin(math.pi * t), (.020 - .007 * k ** 2) * math.sin(math.pi * min(1, t * .62 + .06)) + (.0005 if t == 0 else 0)))
+        # Below the ears everything gathers behind the neck and hangs down the back.
+        rnd, edge = tuft(u + 2, 9, 4)
+        bottom = z0 - .33 + .10 * k ** 2 + .045 * edge + .030 * rnd
+        top = P[-1][2]
+        for i, z in enumerate(np.linspace(top, bottom, 10)[1:]):
+            f = smoothstep(top, z0 + .02, z)
+            g = (180 - s * (1 - f) * (180 - az) - s * f * 62 * k)
+            d = V(math.sin(math.radians(g)), -math.cos(math.radians(g)), 0)
+            c0 = V(0, ny + .004, z)
+            r = 0
+            for tree in (man, a.tree):
+                h, _, _, dist = tree.ray_cast(Vector(c0 + d * .45), Vector(-d), .45)
+                if h is not None and (tree is man or z > z0 - .02): r = max(r, .45 - dist)
+            P.append(c0 + d * (max(r, .082) + .017))
+        # A strand never dives back in under a wider place faster than hair can fall.
+        paths.append(K.smooth_path(P, rows))
+    G_ = np.array(paths)                            # cols x rows x 3
+    for _ in range(5):
+        G_[1:-1] = G_[:-2] * .25 + G_[1:-1] * .5 + G_[2:] * .25
+        G_[:, 1:-1] = G_[:, :-2] * .25 + G_[:, 1:-1] * .5 + G_[:, 2:] * .25
+    du, dt = np.gradient(G_, axis=0), np.gradient(G_, axis=1)
+    N = np.cross(du, dt)
+    N /= np.linalg.norm(N, axis=2, keepdims=True) + 1e-9
+    if N[cols // 2, rows // 2][1] < 0: N = -N
+    # At the parting the strands start on top of each other, so the way out comes from the skull there.
+    away = G_ - skull.c
+    away /= np.linalg.norm(away, axis=2, keepdims=True)
+    by = smoothstep(.02, .14, np.linspace(0, 1, rows))[None, :, None]
+    N = away * (1 - by) + N * by
+    N /= np.linalg.norm(N, axis=2, keepdims=True)
+    T = np.linspace(0, 1, rows)
+    # Bundles of strands: rounded ridges that wander a little on their way down, coarse ones and fine ones.
+    ridge = lambda n, wob, ph: np.abs(np.sin(np.pi * (n * A[:, None] / 2 + wob * np.sin(T[None] * 5 + A[:, None] * 7 + ph)))) ** .75
+    H = (ridge(17, .20, 0) * .0066 + ridge(43, .28, 1.7) * .0016) * smoothstep(0, .16, T)[None]
+    H = H * (1 - .75 * smoothstep(.45, .85, abs(A))[:, None] * (1 - smoothstep(.10, .36, T))[None])          # flat where the front locks lie on it
+    out = G_ + N * H[..., None]
+    fade = np.clip((1 - T) / .14, .12, 1)[None, :, None] * np.clip((1 - abs(A)) / .06, .25, 1)[:, None, None]
+    inn = G_ - N * .011 * fade
+    out = G_ + (out - G_) * np.clip((1 - T) / .10, .1, 1)[None, :, None]
+    ring = [list(out[:, r]) + list(inn[::-1, r]) for r in range(rows)]
+    o = K.loft(ring, closed=True, caps=(True, True), name='mane')
+    if (K.normals(o)[[(rows // 2) * 2 * cols + c for c in range(20, cols - 20)]] * N[20:cols - 20, rows // 2]).sum() < 0: o.data.flip_normals()
+    # Which way the strands run, for the streaks.
+    lay, wide = o.data.uv_layers.new(name='strip').data, 2 * cols
+    at = np.empty(len(o.data.loops), int)
+    o.data.loops.foreach_get('vertex_index', at)
+    c_ = np.where(at % wide < cols, at % wide, wide - 1 - at % wide)
+    lay.foreach_set('uv', np.stack([at // wide / (rows - 1) * .55, c_ / (cols - 1) * 6], 1).ravel())
+    a.add(o, 'hair', silver, lo=1750, weights=bone, paint=cold)
+    a.parts[-1].cast, a.parts[-1].cage = False, .035
+
+    strands = [(-1, 0), (-.80, .40), (-.52, .40), (-.24, .70), (.06, .58), (.36, .72), (.62, .42), (.84, .40), (1, 0), (0, -.35)]
+    def lock(pts, width, thick=.36, tip=.05, belly=.42, root=.26, n=19):
+        P = K.smooth_path(pts, n)
+        nn = np.array([unit((p - V(0, skull.c[1] + .01, min(p[2], skull.c[2]))) * V(1, 1, .8)) for p in P])
+        t = np.linspace(0, 1, n)
+        k = np.where(t < belly, root + (1 - root) * np.sin(np.minimum(t / belly, 1) * math.pi / 2) ** .8, 1 - (1 - tip) * (np.maximum(t - belly, 0) / (1 - belly)) ** 1.8) * width / 2
+        a.add(K.sweep(P, [(x, y * thick) for x, y in strands], nn, [(q, q) for q in k], name='lock'), 'hair', silver, weights=bone, paint=cold)
+    S, m = skull, a.mark
+    def fringe(s, az0, el0, over, temple, low, width, fwd):
+        """From the parting over the forehead (over: azimuth, elevation), past the temple and down beside the cheek to height low."""
+        P = [onto(way(az0, el0), .002), onto(way(*over), .020), onto(way(s * temple[0], temple[1]), .017)]
+        x, y, z = P[-1]
+        for t in (.33, .66, 1.0): P.append(V(x + s * (.006 * math.sin(t * 2.6) - .016 * t ** 2), y - fwd * math.sin(t * math.pi * .8) + .010 * t, z + (low - z) * t))
+        lock(P, width)
+    chin = m['chin'][2]
+    fringe(-1, 17, 55, (-14, 46), (60, 20), chin - .030, .054, .012)
+    fringe(-1, 18, 63, (-20, 53), (70, 22), chin - .055, .052, .004)
+    fringe(-1, 17, 49, (-12, 39), (47, 23), m['mouth'][2] + .006, .042, .010)
+    fringe(1, 19, 55, (36, 45), (62, 20), chin - .035, .044, .010)
+    fringe(1, 20, 63, (42, 51), (72, 22), chin - .060, .048, .003)
+    fringe(1, 18, 49, (32, 38), (50, 24), m['nose'][2] - .006, .034, .009)
 
 
 # ---------------------------------------------------------------- Sen

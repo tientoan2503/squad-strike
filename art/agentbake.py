@@ -3,7 +3,7 @@
 <id>.json: a JSON array of base64 pieces of a gzip file. Unpacked: u32 header length, header (JSON), then the arrays it lists.
 <id>_c.webp: colour with ambient occlusion. <id>_n.webp: normal x, normal y, roughness.
 """
-import bpy, base64, gzip, json, os, struct, subprocess, time
+import bpy, base64, gzip, json, os, shutil, struct, subprocess, time
 import numpy as np
 import agentkit as K
 from agentkit import V, BONES
@@ -107,7 +107,7 @@ def emit_only(on):
             N.links.new(N.nodes['flat' if on else 'bsdf'].outputs[0], N.nodes['out'].inputs[0])
 
 
-def bake(o, a, size):
+def bake(o, a, size, rays=64):
     sc = bpy.context.scene
     sc.render.engine = 'CYCLES'
     # On the processor: the jobs are small, and a graphics card short of memory fails without stopping the bake.
@@ -125,11 +125,11 @@ def bake(o, a, size):
             t.name = 'target'
     soft = [i for i, p in enumerate(a.parts) if len(p.lo.data.vertices) != len(p.hi.data.vertices)]
     hard = [i for i in range(len(a.parts)) if i not in soft]
-    jobs = [(only(o, 'hardset', set(hard)), None)] + [(only(o, f'soft{i}', {i}), a.parts[i].hi) for i in soft]
+    jobs = [(only(o, 'hardset', set(hard)), None, 0)] + [(only(o, f'soft{i}', {i}), a.parts[i].hi, a.parts[i].cage) for i in soft]
     o.hide_render = True
-    for j, _ in jobs: j.hide_render = True
+    for j, *_ in jobs: j.hide_render = True
     his = [p.hi for p in a.parts]
-    for key, kind, samples in (('c', 'EMIT', 1), ('r', 'ROUGHNESS', 1), ('n', 'NORMAL', 1), ('ao', 'AO', 32)):
+    for key, kind, samples in (('c', 'EMIT', 1), ('r', 'ROUGHNESS', 1), ('n', 'NORMAL', 1), ('ao', 'AO', rays)):
         t0 = time.time()
         emit_only(key == 'c')
         sc.cycles.samples = samples
@@ -137,23 +137,23 @@ def bake(o, a, size):
             if m.use_nodes and 'target' in m.node_tree.nodes:
                 m.node_tree.nodes['target'].image = im[key]
                 m.node_tree.nodes.active = m.node_tree.nodes['target']
-        for low, hi in jobs:
+        for low, hi, cage in jobs:
             low.hide_render = False
             # The set of hard parts stands in for its own originals while it is baked.
             if key != 'ao':
                 for h in his: h.hide_render = h is not hi
             else:
-                for i, h in enumerate(his): h.hide_render = hi is None and i in hard
+                for i, h in enumerate(his): h.hide_render = hi is None and i in hard or not a.parts[i].cast and h is not hi
             solo(low)
             if hi:
                 hi.hide_set(False)
                 hi.select_set(True)
-            bpy.ops.object.bake(type=kind, use_selected_to_active=bool(hi), cage_extrusion=.012 if hi else 0)
+            bpy.ops.object.bake(type=kind, use_selected_to_active=bool(hi), cage_extrusion=cage)
             low.hide_render = True
         print('  baked', key, round(time.time() - t0, 1), 's', len(jobs), 'jobs')
     for h in his: h.hide_render = False
     emit_only(False)
-    for j, _ in jobs: bpy.data.objects.remove(j)
+    for j, *_ in jobs: bpy.data.objects.remove(j)
     out = {}
     for k, i in im.items():
         px = np.empty(size * size * 4, np.float32)
@@ -179,6 +179,14 @@ def spread(px, mask, n=10):
     return px
 
 
+def webp(path, q, alpha=None):
+    """<path>.png to <path>.webp, with cwebp where it is installed, otherwise with the Pillow of the system's Python."""
+    tool = shutil.which('cwebp') or shutil.which('/opt/homebrew/bin/cwebp')
+    if tool: cmd = [tool, '-quiet', '-q', str(q), *(['-sharp_yuv'] if alpha is None else ['-alpha_q', str(alpha)]), '-m', '6', path + '.png', '-o', path + '.webp']
+    else: cmd = ['python', '-c', 'import sys; from PIL import Image; p, q, a = sys.argv[1:]; Image.open(p + ".png").convert("RGB" if a == "-" else "RGBA").save(p + ".webp", quality=int(q), method=6, **(dict(use_sharp_yuv=True) if a == "-" else dict(alpha_quality=int(a))))', path, str(q), '-' if alpha is None else str(alpha)]
+    subprocess.run(cmd, check=True)
+
+
 def write(path, rgb, q):
     h, w, _ = rgb.shape
     im = bpy.data.images.new('out', w, h, is_data=True)
@@ -186,7 +194,7 @@ def write(path, rgb, q):
     im.filepath_raw, im.file_format = path + '.png', 'PNG'
     im.save()
     bpy.data.images.remove(im)
-    subprocess.run(['/opt/homebrew/bin/cwebp', '-quiet', '-q', str(q), '-m', '6', '-sharp_yuv', path + '.png', '-o', path + '.webp'], check=True)
+    webp(path, q)
     os.remove(path + '.png')
 
 
@@ -225,12 +233,19 @@ def four(w):
     return ix.astype(np.uint8), q.astype(np.uint8)
 
 
-def export(a, folder, size=1024, far=4600, log=print):
+def export(a, folder, size=1024, far=4600, log=print, fine=1):
     os.makedirs(folder, exist_ok=True)
     W = [a.weigh(p.lo, p) for p in a.parts]
     o = merge(a)
     unwrap(o, a, .0022)
-    px = bake(o, a, size)
+    px = bake(o, a, size * fine, 64 // fine ** 2)
+    if fine > 1:
+        # Edges between colours come out smooth when several points share a pixel.
+        for k, x in px.items():
+            x = x.reshape(size, fine, size, fine, 4)
+            on = (x[..., 3:] > .5).astype(np.float32)
+            n = on.sum((1, 3))
+            px[k] = np.concatenate([(x[..., :3] * on).sum((1, 3)) / np.maximum(n, 1), (n > 0).astype(np.float32)], 2)
     mask = px['c'][..., 3] > .5
     ao = np.clip(px['ao'][..., :1], 0, 1)
     c = px['c'][..., :3] * (.22 + .78 * ao ** 1.15)

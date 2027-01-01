@@ -7,6 +7,7 @@ const FINISHES: Record<string, Finish> = {
   ar: { paint: 0x7a8048, coat: 0x5f7069 },
   ar2: { paint: 0x7a8048, coat: 0x5f7069 },
   smg: { paint: 0xe0b030, coat: 0xb48d45 },
+  smg2: { paint: 0xe0b030, coat: 0xc79a3e },
   sniper: { paint: 0x3f7040, coat: 0x4b6b5c },
   lmg: { paint: 0xb0a078, coat: 0xa39578 },
   shotgun: { paint: 0x5c3a90, coat: 0x554b78 },

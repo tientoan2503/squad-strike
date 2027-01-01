@@ -24,6 +24,8 @@ export const STEPS = [
   { id: 'grip', at: 1, name: 'Nắm lại súng', min: 0.05, max: 0.3 },
   { id: 'lift', at: 1.2, name: 'Nâng súng lên', min: 0.1, max: 0.5 },
 ];
+/** How long that clock runs. */
+export const KILL = STEPS.at(-1).at;
 export const LINGER = { id: 'linger', name: 'Giữ góc thứ ba sau khi nắm súng', min: 0, max: 0.5 };
 /** The times the action was first made with. */
 export const FIRST = { lower: 0.17, draw: 0.28, hold: 0.08, stab: 0.12, stay: 0.11, sheathe: 0.16, grip: 0.08, lift: 0.2, linger: 0 };

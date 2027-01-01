@@ -1,5 +1,5 @@
 import { sound } from '../audio';
-import { AGENTS, FOE, LIMITS, OWN, PROJ, ROLES, SQUAD, TEAMS, ULT, WEAPONS, type Skill } from '../core/defs';
+import { AGENTS, FOE, KILLS, LIMITS, MINUTES, OWN, PROJ, ROLES, SQUAD, TEAMS, ULT, WEAPONS, gunsOnly, type Skill } from '../core/defs';
 import { SKILLS, type Action } from '../core/keys';
 import { cap, controls } from './controls';
 import { demo } from './demo';
@@ -12,18 +12,19 @@ import { MAP_INFO } from '../world/world';
 import { MAP_IDS } from '../../shared/maps.js';
 
 export interface RoomRow { code: string; mode: string; map: string; phase: string; n: number; host: string }
-export const MODES: Record<string, string> = { tdm: 'Đấu đội', squad: 'Chọn vai 5v5', ffa: 'Hỗn chiến' };
-const MODE_DESC: Record<string, string> = {
-  tdm: `Tự do chọn nhân vật. Đội hạ đủ ${LIMITS.tdm} địch thắng.`,
-  squad: `Mỗi người một vai, bot lấp chỗ trống. Đội hạ đủ ${LIMITS.squad} địch thắng.`,
-  ffa: `Một mình chống tất cả. Hạ đủ ${LIMITS.ffa} địch thắng.`,
+export const MODES: Record<string, string> = { tdm: 'Đấu đội', squad: 'Chọn vai 5v5', ffa: 'Hỗn chiến', guns: 'Đấu súng' };
+const MODE_DESC: Record<string, (kills: number) => string> = {
+  tdm: (n) => `Tự do chọn nhân vật. Đội hạ đủ ${n} địch thắng.`,
+  squad: (n) => `Mỗi người một vai, bot lấp chỗ trống. Đội hạ đủ ${n} địch thắng.`,
+  ffa: (n) => `Một mình chống tất cả. Hạ đủ ${n} địch thắng.`,
+  guns: (n) => `Chỉ dùng súng: không kỹ năng, nội tại hay lựu đạn. Đội hạ đủ ${n} địch thắng.`,
 };
 const PHASE: Record<string, string> = { lobby: 'Đang chờ', pick: 'Đang chọn vai', play: 'Đang đấu', end: 'Vừa xong' };
 
 export interface Actions {
   pick(id: string): void; rename(n: string): void; map(id: string): void;
   create(mode: string): void; join(code: string): void; practice(mode: string): void;
-  send(m: Record<string, unknown> & { t: string }): void; leave(): void; resume(): void; full(): void;
+  send(m: Record<string, unknown> & { t: string }): void; leave(): void; back(): void; resume(): void; full(): void;
   sens(v: number): void; getSens(): number; quality(v: Level | 'auto'): void; getQuality(): Level | 'auto'; fps(on: boolean): void; getFps(): boolean; autoFull(on: boolean): void; getAutoFull(): boolean;
 }
 
@@ -49,6 +50,8 @@ export class Ui {
   /** Which tile of the agent sheet is open; kept while browsing agents, so kits can be compared. */
   private card = 0;
   mode = 'tdm';
+  /** Whether the match behind the menu is fought with guns alone. */
+  private plain = false;
   map = MAP_IDS[0];
   agent = 'loi';
   name = '';
@@ -79,7 +82,7 @@ export class Ui {
   }
 
   /** The kit as a row of tiles. Only the tile under the pointer (or focus) explains itself, in the box below the row. */
-  private sheet(id: string) {
+  private sheet(id: string, guns = false) {
     const a = AGENTS[id], w = WEAPONS[a.weapons[0]], dps = Math.round((w.dmg * w.pellets * w.rpm) / 60);
     const meter = (label: string, k: number, text: string) => el('div', { class: 'meter' }, el('span', {}, label), el('i', { style: `--k:${Math.max(0.04, Math.min(1, k)).toFixed(2)}` }), el('span', {}, text));
     const secs = (n: number) => `${n.toLocaleString('vi')} giây`;
@@ -97,21 +100,21 @@ export class Ui {
       detail.replaceChildren(...(c.id ? [demo(c.id, a.color)] : []), el('b', {}, c.name),
         ...(c.steps ? [el('ol', { class: 'steps' }, ...c.steps.map((s) => el('li', {}, cap(SKILLS[a.skills.findIndex((k) => k.id === s)]), icon(s))))] : []), el('p', {}, c.desc), el('p', { class: 'facts' }, ...c.facts.filter(Boolean).map((f) => el('span', {}, f))));
     };
-    show(this.card);
+    if (!guns) show(this.card);
     return el('section', { class: 'sheet', style: `--hero:${css(a.color)}` },
       el('p', { class: 'role' }, icon(a.role), ROLES[a.role].name, level(a.hard)),
       el('h2', {}, a.name),
-      el('div', { class: 'tiles' }, ...tiles), detail,
+      ...(guns ? [] : [el('div', { class: 'tiles' }, ...tiles), detail]),
       el('div', { class: 'meters' },
         meter('Máu', a.hp / 195, String(a.hp)), meter('Tốc độ', (a.speed - 3.6) / 1.7, `${a.speed.toLocaleString('vi')} m/s`),
         meter('Hoả lực', Math.sqrt(dps / 270), `${dps}/giây`), meter('Tầm bắn', Math.sqrt(w.range / 220), `${w.range} m`)),
       el('p', { class: 'gun' }, el('b', {}, w.name), el('span', {}, `${w.kind}, ${w.mag} viên`)));
   }
   /** One line with the kit of an agent, for places without room for the full sheet. */
-  private brief(id: string) {
+  private brief(id: string, guns = false) {
     const a = AGENTS[id];
     return el('div', { class: 'brief', style: `--hero:${css(a.color)}` }, el('b', {}, a.name), el('span', {}, `${ROLES[a.role].name}, ${a.hp} máu, ${WEAPONS[a.weapons[0]].kind.toLowerCase()}`),
-      el('ul', {}, ...a.skills.map((s, i) => el('li', { title: s.desc }, icon(s.id), cap(SKILLS[i], 'b'), s.name))));
+      !guns && el('ul', {}, ...a.skills.map((s, i) => el('li', { title: s.desc }, icon(s.id), cap(SKILLS[i], 'b'), s.name))));
   }
 
   /* ---------- Modes and maps ---------- */
@@ -120,11 +123,19 @@ export class Ui {
     return el('div', { class: 'modes', role: 'radiogroup', 'aria-label': 'Chế độ chơi' }, ...Object.keys(MODES).map((m) =>
       el('button', { type: 'button', role: 'radio', 'aria-checked': String(m === selected), disabled: !enabled, onclick: () => { sound.ui(); pick(m); } }, MODES[m])));
   }
+  /** What ends the match. The host goes up and down through the choices, the others read them. */
+  private rules(room: RoomInfo, host: boolean) {
+    const row = (text: string, key: 'limit' | 'minutes', all: number[]) => {
+      const at = all.indexOf(room[key]), to = (d: number) => () => this.act.send({ t: 'rules', [key]: all[at + d] });
+      return el('div', { class: 'bots' }, el('span', {}, text), host && this.btn('Giảm', to(-1), '', { disabled: at <= 0, 'aria-label': `Giảm: ${text}` }), host && this.btn('Tăng', to(1), '', { disabled: at >= all.length - 1, 'aria-label': `Tăng: ${text}` }));
+    };
+    return [el('h3', {}, 'Kết thúc trận khi'), row(`Đủ ${room.limit} mạng`, 'limit', KILLS), row(`Hết ${room.minutes} phút`, 'minutes', MINUTES)];
+  }
   private maps(selected: string, pick: (m: string) => void, enabled = true) {
     const m = MAP_INFO[selected];
     return el('div', { class: 'maps' },
       el('div', { class: 'big', style: `background-image:url(${url(`maps/${selected}_card.webp`)})` }, el('b', {}, m.name)),
-      enabled && el('div', { class: 'thumbs', role: 'radiogroup', 'aria-label': 'Bản đồ' }, ...Object.values(MAP_INFO).filter((x) => x.id in MAP_INFO).map((x) =>
+      enabled && el('div', { class: 'thumbs', role: 'radiogroup', 'aria-label': 'Bản đồ' }, ...Object.values(MAP_INFO).filter((x) => !x.test || x.id === selected).map((x) =>
         el('button', { type: 'button', role: 'radio', 'aria-checked': String(x.id === selected), 'aria-label': x.name, title: x.name, style: `background-image:url(${url(`maps/${x.id}_card.webp`)})`, onclick: () => { sound.ui(); pick(x.id); } }))),
       el('p', { class: 'hint' }, m.desc));
   }
@@ -132,7 +143,7 @@ export class Ui {
   private setup() {
     const box = el('div', { class: 'setup' });
     const draw = () => box.replaceChildren(
-      this.modes(this.mode, (m) => { this.mode = m; draw(); }), el('p', { class: 'hint' }, MODE_DESC[this.mode]),
+      this.modes(this.mode, (m) => { this.mode = m; draw(); this.screen.querySelector('.sheet')?.replaceWith(this.sheet(this.agent, gunsOnly(m))); }), el('p', { class: 'hint' }, MODE_DESC[this.mode](LIMITS[this.mode])),
       this.maps(this.map, (m) => { this.map = m; draw(); this.act.map(m); }));
     draw();
     return box;
@@ -159,7 +170,7 @@ export class Ui {
     this.screen.className = 'screen home';
     this.screen.replaceChildren(
       el('header', {}, el('h1', {}, 'Squad Strike')), namer,
-      this.sheet(this.agent),
+      this.sheet(this.agent, gunsOnly(this.mode)),
       el('section', { class: 'play' },
         el('h3', {}, 'Tạo trận mới'), this.setup(),
         this.btn('Tạo phòng', () => this.named(() => this.act.create(this.mode)), 'main'),
@@ -171,8 +182,8 @@ export class Ui {
   /** Refreshes only the parts that depend on the chosen agent, so typed text stays put. */
   picked(id: string) {
     this.agent = id;
-    this.screen.querySelector('.sheet')?.replaceWith(this.sheet(id));
-    this.over.querySelector('.brief')?.replaceWith(this.brief(id));
+    this.screen.querySelector('.sheet')?.replaceWith(this.sheet(id, gunsOnly(this.mode)));
+    this.over.querySelector('.brief')?.replaceWith(this.brief(id, this.plain));
     for (const b of document.querySelectorAll<HTMLElement>('.roster button')) b.setAttribute('aria-checked', String(b.dataset.id === id));
   }
   error(t: string) { this.err.textContent = t; }
@@ -208,14 +219,15 @@ export class Ui {
     this.screen.replaceChildren(
       el('div', { class: 'left' },
         el('div', { class: 'tabs', role: 'tablist' }, tab('team', 'Đội hình'), tab('agent', 'Nhân vật')),
-        this.tab === 'team' ? el('section', { class: 'teams' }, ...(teams ? [col(self.team), col(self.team === 'red' ? 'blue' : 'red')] : [col('none')])) : this.sheet(self.next)),
+        this.tab === 'team' ? el('section', { class: 'teams' }, ...(teams ? [col(self.team), col(self.team === 'red' ? 'blue' : 'red')] : [col('none')])) : this.sheet(self.next, gunsOnly(room.mode))),
       el('section', { class: 'play' },
         el('h3', {}, 'Mời đồng đội'),
         el('p', { class: 'hint' }, this.onLan ? 'Cùng mạng LAN: mở địa chỉ, nhập mã phòng.' : 'Gửi link trang này kèm mã phòng.'),
         el('div', { class: 'share' }, this.live ? this.shareBox : el('b', {}, address), el('b', { class: 'code' }, room.code)),
         this.live && host && el('p', { class: 'hint' }, 'Trận chạy trên máy bạn, hãy giữ tab này mở.'),
         el('h3', {}, 'Trận đấu'),
-        this.modes(room.mode, (m) => this.act.send({ t: 'mode', mode: m }), host), el('p', { class: 'hint' }, MODE_DESC[room.mode]),
+        this.modes(room.mode, (m) => this.act.send({ t: 'mode', mode: m }), host), el('p', { class: 'hint' }, MODE_DESC[room.mode](room.limit)),
+        ...this.rules(room, host),
         this.maps(room.map, (m) => this.act.send({ t: 'map', map: m }), host),
         host && el('div', { class: 'bots' }, el('span', {}, `Bot: ${bots}`), this.btn('Bớt', () => this.act.send({ t: 'bot' }), '', { disabled: !bots }), this.btn('Thêm', () => this.act.send({ t: 'bot', add: true }), '', { disabled: players.length >= cap })),
         host ? this.btn(squad ? 'Vào chọn vai' : 'Bắt đầu', () => this.act.send({ t: 'start' }), 'main', { disabled: !enough }) : el('p', { class: 'wait' }, `Chờ ${players.find((p) => p.id === room.host)?.name ?? 'chủ phòng'} bắt đầu trận`),
@@ -269,8 +281,8 @@ export class Ui {
   board(room: RoomInfo, players: Player[], me: number) {
     const own = players.find((p) => p.id === me)?.team ?? 'red', sorted = [...players].sort((a, b) => b.k - a.k || a.d - b.d);
     const table = (list: Player[], team: string) => el('table', { style: `--team:${this.side(team, own)}` },
-      el('thead', {}, el('tr', {}, el('th', {}, team === 'none' ? 'Người chơi' : `${TEAMS[team]}: ${room.score[team as 'red' | 'blue']}`), el('th', {}, 'Hạ'), el('th', {}, 'Chết'), el('th', {}, 'Hỗ trợ'), el('th', {}, 'Chiêu cuối'))),
-      el('tbody', {}, ...list.map((p) => el('tr', { class: p.id === me ? 'me' : '' }, el('td', {}, this.face(p.agent), p.name, el('span', {}, ` ${AGENTS[p.agent].name}`)), el('td', {}, String(p.k)), el('td', {}, String(p.d)), el('td', {}, String(p.a)), el('td', {}, p.u ? el('b', { class: 'full' }, 'Sẵn sàng') : 'Đang nạp')))));
+      el('thead', {}, el('tr', {}, el('th', {}, team === 'none' ? 'Người chơi' : `${TEAMS[team]}: ${room.score[team as 'red' | 'blue']}`), el('th', {}, 'Hạ'), el('th', {}, 'Chết'), el('th', {}, 'Hỗ trợ'), el('th', { title: 'Sát thương gây ra' }, 'Sát thương'), el('th', { title: 'Sát thương gánh chịu' }, 'Gánh chịu'))),
+      el('tbody', {}, ...list.map((p) => el('tr', { class: p.id === me ? 'me' : '' }, el('td', {}, this.face(p.agent), p.name, el('span', {}, ` ${AGENTS[p.agent].name}`)), el('td', {}, String(p.k)), el('td', {}, String(p.d)), el('td', {}, String(p.a)), el('td', {}, p.o.toLocaleString('vi')), el('td', {}, p.h.toLocaleString('vi'))))));
     return el('div', { class: 'tables' }, ...(room.mode === 'ffa' ? [table(sorted, 'none')] : [own, own === 'red' ? 'blue' : 'red'].map((t) => table(sorted.filter((p) => p.team === t), t))));
   }
 
@@ -278,16 +290,16 @@ export class Ui {
     this.view = 'end';
     this.over.hidden = true;
     this.screen.className = 'screen end';
-    this.screen.replaceChildren(el('h2', { class: 'result' }, title), this.board(room, players, me), el('p', { class: 'wait' }, el('span', { id: 'back' }, 'Sắp quay lại phòng chờ')));
+    this.screen.replaceChildren(el('h2', { class: 'result' }, title), this.board(room, players, me), this.btn('Về phòng chờ', () => this.act.back(), 'main'));
   }
-  endCount(s: number) { const n = document.getElementById('back'), t = `Quay lại phòng chờ sau ${Math.max(0, Math.ceil(s))} giây`; if (n && n.textContent !== t) n.textContent = t; }
 
   /* ---------- In-match menu ---------- */
 
   play() { this.view = 'match'; this.over.hidden = true; this.screen.className = 'screen'; this.screen.replaceChildren(); this.plates.replaceChildren(); }
   get inMatch() { return this.view === 'match'; }
 
-  pause(next: string, first: boolean, { refused = false, ends = false, fixed = false, team = '', said = '' } = {}) {
+  pause(next: string, first: boolean, { refused = false, ends = false, fixed = false, guns = false, team = '', said = '' } = {}) {
+    this.plain = guns;
     const slider = (label: string, min: number, max: number, val: number, fn: (v: number) => void, show: (v: number) => string) => {
       const out = el('output', {}, show(val)), i = el('input', { type: 'range', min, max, step: 0.05 });
       i.value = String(val);
@@ -320,7 +332,7 @@ export class Ui {
           el('div', { class: 'pair' }, this.btn('Toàn màn hình', () => this.act.full()), this.btn(ends ? 'Rời và kết thúc trận của mọi người' : 'Rời trận', () => this.act.leave()))),
         controls()),
       ...(fixed ? [el('p', { class: 'hint' }, 'Ở chế độ chọn vai, nhân vật giữ nguyên tới hết trận.'), this.brief(next)]
-        : [el('h3', {}, 'Đổi nhân vật, áp dụng ở lần hồi sinh kế tiếp'), this.roster(next, (id) => this.act.pick(id)), this.brief(next)])));
+        : [el('h3', {}, 'Đổi nhân vật, áp dụng ở lần hồi sinh kế tiếp'), this.roster(next, (id) => this.act.pick(id)), this.brief(next, guns)])));
   }
   unpause() { this.over.hidden = true; }
   lost() {

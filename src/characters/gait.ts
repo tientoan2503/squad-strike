@@ -1,9 +1,8 @@
 // How a foot goes when someone really runs: a short time on the ground, off the toes, heel up behind, knee forward, and both feet in the air in between.
+export { cadence, pacing } from '../../shared/gait.js';
+
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 const soft = (x: number, a: number, b: number) => { const k = Math.min(1, Math.max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
-
-/** Radians a second. Two steps are one full turn. Runners take longer steps rather than many more of them; backwards the steps are shorter and quicker. */
-export const cadence = (speed: number, gait: number, aft = 0) => mix(2.6 + speed * 1.75, 7.5 + speed * 0.57 + aft * 1.6, gait);
 
 /** Ankle: metres from the hip in the direction of travel, and above where it stands; pitch: heel up, in radians. */
 export interface Foot { z: number; y: number; pitch: number }
@@ -85,8 +84,6 @@ export function step(along: number, phase: number, speed: number, rate: number, 
   return out;
 }
 
-/** Sideways the body keeps facing ahead and the feet shuffle: apart, together, apart, never past each other. Quick and low. Radians a second. */
-export const shuffle = (speed: number) => 8 + speed * 1.5;
 /** How far each foot stays out to its own side, and how far it goes to and fro from there. */
 export const APART = 0.25;
 const REACH = 0.19;
